@@ -18,19 +18,70 @@ extension APIClient {
         try await sendWithoutResponse(.delete, "/api/hls/\(hlsSession)")
     }
 
-    /// Downloads a WebVTT subtitle (`SubtitleTrack.url`) with the Bearer header: the whole text,
-    /// asking again while the server is still extracting it (`subtitlePart`).
-    public func subtitleText(path: String) async throws -> String {
+    /// Downloads a WebVTT subtitle (`SubtitleTrack.url`) with the Bearer header, retrying while
+    /// the server is still extracting it (`Retry-After`): the one answer, as the server has it
+    /// (`subtitlePart`). For a library file's track, which can come in parts, use `followSubtitle`.
+    public func subtitleText(path: String, maxAttempts: Int = 5) async throws -> String {
+        try await subtitlePart(path: path, attempts: maxAttempts).text
+    }
+
+    /// Downloads and parses a WebVTT subtitle.
+    public func subtitleCues(path: String) async throws -> [SubtitleCue] {
+        WebVTT.parse(try await subtitleText(path: path))
+    }
+
+    /// Follows a subtitle track to its whole text, handing every answer to `onPart` (the cues read
+    /// so far, then the whole; it returns false to stop, the caller is gone). A failed ask after
+    /// the first answer keeps what was shown and is asked again after a growing pause
+    /// (`subtitleBackoff`), at most `subtitleMaxFailures` in a row, then it stops quietly. Before
+    /// the first answer, those failures throw, and so does a track that is missing or forbidden.
+    /// Cancelling the task ends it (`CancellationError`).
+    public func followSubtitle(
+        path: String,
+        pause: @Sendable (Double) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+        onPart: @Sendable (SubtitlePart) async -> Bool
+    ) async throws {
+        var shown = false
+        var failures = 0
         while true {
-            let part = try await subtitlePart(path: path)
-            if !part.partial { return part.text }
-            try await Task.sleep(nanoseconds: UInt64(part.retryAfter * 1_000_000_000))
+            try Task.checkCancellation()
+            let part: SubtitlePart
+            do {
+                part = try await subtitlePart(path: path)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failures += 1
+                guard Self.subtitleRetryable(error), failures < Self.subtitleMaxFailures else {
+                    if shown { return }
+                    throw error
+                }
+                try await pause(Self.subtitleBackoff(failures))
+                continue
+            }
+            failures = 0
+            shown = true
+            guard await onPart(part), part.partial else { return }
+            try await pause(part.retryAfter)
         }
     }
 
-    /// Downloads and parses a WebVTT subtitle, whole.
-    public func subtitleCues(path: String) async throws -> [SubtitleCue] {
-        WebVTT.parse(try await subtitleText(path: path))
+    /// Failed asks in a row after which `followSubtitle` lets the track go.
+    static let subtitleMaxFailures = 6
+
+    /// The pause after the n-th failed ask in a row (n from 1): 3, 6, 12, 24, 30 s.
+    static func subtitleBackoff(_ failures: Int) -> Double {
+        min(3 * pow(2, Double(max(failures - 1, 0))), 30)
+    }
+
+    /// Whether another ask may succeed: no answer came, or the server had trouble, timed out or
+    /// limited the rate. Not for a missing or forbidden track, or a sign-in that is gone.
+    static func subtitleRetryable(_ error: Error) -> Bool {
+        switch error as? APIError {
+        case .transport: return true
+        case .server(let status, _, _, _): return status >= 500 || status == 408 || status == 429
+        default: return false
+        }
     }
 
     /// The WebVTT text of a subtitle track as the server has it now. The first extraction of an

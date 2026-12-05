@@ -200,8 +200,8 @@ final class ClientTests: XCTestCase {
     }
 
     /// A track the server is still extracting: nothing yet (503), then the cues so far (marked
-    /// partial), then the whole track. The player asks again until it is whole.
-    func testSubtitlePartsAreAskedAgainUntilWhole() async throws {
+    /// partial), then the whole track. One ask is one answer; the 503 is waited out.
+    func testSubtitlePartsComeAsTheServerHasThem() async throws {
         let vtt = { (text: String) in "WEBVTT\n\n00:00.000 --> 00:05.000\n\(text)\n" }
         let answers = Locked<[MockTransport.Reply]>([
             .json(#"{"error":"Subtitles are being prepared"}"#, status: 503, headers: ["Retry-After": "0.5"]),
@@ -211,24 +211,17 @@ final class ClientTests: XCTestCase {
         let transport = MockTransport { _ in answers.withLock { $0.isEmpty ? .json(vtt("whole")) : $0.removeFirst() } }
         let client = APIClient(baseURL: base, token: "t", transport: transport)
 
-        // the 503 is waited out; the partial answer comes back as such
         let first = try await client.subtitlePart(path: "/api/subs/5/6.vtt")
         XCTAssertEqual(first, SubtitlePart(text: vtt("part"), partial: true, retryAfter: 1))
         let second = try await client.subtitlePart(path: "/api/subs/5/6.vtt")
         XCTAssertEqual(second, SubtitlePart(text: vtt("whole"), partial: false, retryAfter: 5))
         XCTAssertEqual(transport.requests.count, 3)
 
-        // the whole track: asked again past the partial answers
-        answers.withLock {
-            $0 = [
-                .json(vtt("part"), headers: ["X-Vault-Partial": "1", "Retry-After": "0.5"]),
-                .json(vtt("part more"), headers: ["X-Vault-Partial": "1", "Retry-After": "0.5"]),
-                .json(vtt("whole")),
-            ]
-        }
+        // the one-answer download (the addon ways' tracks): no asking again for the rest
+        answers.withLock { $0 = [.json(vtt("part"), headers: ["X-Vault-Partial": "1", "Retry-After": "1"])] }
         let cues = try await client.subtitleCues(path: "/api/subs/5/6.vtt")
-        XCTAssertEqual(cues.map(\.text), ["whole"])
-        XCTAssertEqual(transport.requests.count, 6)
+        XCTAssertEqual(cues.map(\.text), ["part"])
+        XCTAssertEqual(transport.requests.count, 4)
     }
 
     /// Past the attempts the 503 is the answer (the caller says the subtitles could not be loaded).
@@ -242,6 +235,109 @@ final class ClientTests: XCTestCase {
             XCTAssertEqual(error as? APIError, .server(status: 503, message: "busy", code: nil, retryAfter: 0.5))
         }
         XCTAssertEqual(transport.requests.count, 3)
+    }
+
+    private func follow(_ steps: [SubtitleStep], fallback: SubtitleStep = .fail(.timedOut)) async throws -> (parts: [String], pauses: [Double], asked: Int) {
+        let transport = SubtitleTransport(steps, fallback: fallback)
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        let parts = Locked<[String]>([])
+        let pauses = Locked<[Double]>([])
+        try await client.followSubtitle(
+            path: "/api/subs/5/6.vtt",
+            pause: { seconds in pauses.withLock { $0.append(seconds) } },
+            onPart: { part in
+                parts.withLock { $0.append(part.text) }
+                return true
+            }
+        )
+        return (parts.current, pauses.current, transport.asked)
+    }
+
+    /// The parts are asked for until the track is whole, each after the server's Retry-After.
+    func testFollowSubtitleAsksUntilWhole() async throws {
+        let r = try await follow([.part("a", 1), .part("b", 0.5), .whole("c")])
+        XCTAssertEqual(r.parts, [SubtitleStep.vtt("a"), SubtitleStep.vtt("b"), SubtitleStep.vtt("c")])
+        XCTAssertEqual(r.pauses, [1, 0.5])
+        XCTAssertEqual(r.asked, 3)
+    }
+
+    /// A failed ask after the first part keeps what was shown, and is asked again after a growing pause.
+    func testFollowSubtitleKeepsAskingAfterAFailedAsk() async throws {
+        let r = try await follow([.part("a", 1), .fail(.timedOut), .status(502), .part("b", 1), .whole("c")])
+        XCTAssertEqual(r.parts, [SubtitleStep.vtt("a"), SubtitleStep.vtt("b"), SubtitleStep.vtt("c")])
+        XCTAssertEqual(r.pauses, [1, 3, 6, 1])
+    }
+
+    /// Six failed asks in a row end the following without an error: the cues shown stay.
+    func testFollowSubtitleGivesUpAfterTheFailures() async throws {
+        let r = try await follow([.part("a", 1)], fallback: .fail(.networkConnectionLost))
+        XCTAssertEqual(r.parts, [SubtitleStep.vtt("a")])
+        XCTAssertEqual(r.asked, 1 + APIClient.subtitleMaxFailures)
+        XCTAssertEqual(r.pauses, [1, 3, 6, 12, 24, 30])
+    }
+
+    /// Good answers start the count again.
+    func testFollowSubtitleCountsFailuresInARow() async throws {
+        var steps: [SubtitleStep] = [.part("a", 1)]
+        steps += Array(repeating: .fail(.timedOut), count: APIClient.subtitleMaxFailures - 1)
+        steps += [.part("b", 1)]
+        steps += Array(repeating: .fail(.timedOut), count: APIClient.subtitleMaxFailures - 1)
+        steps += [.whole("c")]
+        let r = try await follow(steps)
+        XCTAssertEqual(r.parts.last, SubtitleStep.vtt("c"))
+    }
+
+    /// A missing or forbidden track is not asked for again.
+    func testFollowSubtitleStopsOnAMissingTrack() async throws {
+        for status in [401, 403, 404, 410] {
+            let r = try await follow([.part("a", 1), .status(status), .whole("never")])
+            XCTAssertEqual(r.parts, [SubtitleStep.vtt("a")], "\(status)")
+            XCTAssertEqual(r.asked, 2, "\(status)")
+        }
+        do {
+            _ = try await follow([.status(404)])
+            XCTFail("expected 404")
+        } catch {
+            XCTAssertEqual((error as? APIError)?.statusCode, 404)
+        }
+    }
+
+    /// Nothing shown yet and the asks keep failing: the error comes out (the player says so).
+    func testFollowSubtitleThrowsWhenNothingWasShown() async {
+        do {
+            _ = try await follow([], fallback: .fail(.timedOut))
+            XCTFail("expected a transport error")
+        } catch {
+            guard case .transport = error as? APIError else { return XCTFail("\(error)") }
+        }
+    }
+
+    /// The player is stopped while the next ask waits: the task ends and asks no more.
+    func testFollowSubtitleEndsWhenItsTaskIsCancelled() async {
+        let transport = SubtitleTransport([.part("a", 30)], fallback: .part("never", 30))
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        let shown = Locked<Int>(0)
+        let task = Task {
+            try await client.followSubtitle(path: "/api/subs/5/6.vtt", onPart: { _ in
+                shown.withLock { $0 += 1 }
+                return true
+            })
+        }
+        while shown.current == 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
+        task.cancel()
+        let started = Date()
+        let result = await task.result
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        if case .success = result { XCTFail("the cancelled task should end with CancellationError") }
+        XCTAssertEqual(transport.asked, 1)
+    }
+
+    /// onPart returning false (the model is gone) ends it.
+    func testFollowSubtitleStopsWhenTheCallerIsGone() async throws {
+        let transport = SubtitleTransport([.part("a", 1)], fallback: .part("b", 1))
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        try await client.followSubtitle(path: "/api/subs/5/6.vtt", pause: { _ in }, onPart: { _ in false })
+        XCTAssertEqual(transport.asked, 1)
     }
 
     func testLyricsNotFoundIsNil() async throws {
@@ -482,5 +578,51 @@ final class Counter: @unchecked Sendable {
 
     func next() -> Int {
         value.withLock { current -> Int in current += 1; return current }
+    }
+}
+
+/// One scripted answer of `SubtitleTransport`.
+enum SubtitleStep {
+    case part(String, Double)
+    case whole(String)
+    case status(Int)
+    case fail(URLError.Code)
+
+    static func vtt(_ text: String) -> String { "WEBVTT\n\n00:00.000 --> 00:05.000\n\(text)\n" }
+}
+
+/// Answers a subtitle path with scripted steps (then `fallback`), counting the asks.
+final class SubtitleTransport: HTTPTransport, @unchecked Sendable {
+    private let steps: Locked<[SubtitleStep]>
+    private let fallback: SubtitleStep
+    private let count = Locked<Int>(0)
+
+    init(_ steps: [SubtitleStep], fallback: SubtitleStep) {
+        self.steps = Locked(steps)
+        self.fallback = fallback
+    }
+
+    var asked: Int { count.current }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        count.withLock { $0 += 1 }
+        let step = steps.withLock { $0.isEmpty ? fallback : $0.removeFirst() }
+        var status = 200
+        var headers: [String: String] = [:]
+        var body = ""
+        switch step {
+        case .part(let text, let retryAfter):
+            body = SubtitleStep.vtt(text)
+            headers = ["X-Vault-Partial": "1", "Retry-After": "\(retryAfter)"]
+        case .whole(let text):
+            body = SubtitleStep.vtt(text)
+        case .status(let code):
+            status = code
+            body = #"{"error":"no"}"#
+        case .fail(let code):
+            throw URLError(code)
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        return (Data(body.utf8), response)
     }
 }
