@@ -340,6 +340,17 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(transport.asked, 1)
     }
 
+    /// The following says it asks again for partial answers (the server may answer at once with the
+    /// cues so far); the one-answer download (the addon ways' tracks) does not, and is held until whole.
+    func testSubtitleRequestsSayWhetherTheyAskAgain() async throws {
+        let transport = MockTransport { _ in .json("WEBVTT\n\n00:00.000 --> 00:05.000\na\n") }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        try await client.followSubtitle(path: "/api/subs/5/6.vtt", pause: { _ in }, onPart: { _ in true })
+        _ = try await client.subtitleCues(path: "/api/subs/5/6.vtt")
+        let caps = transport.requests.map { $0.value(forHTTPHeaderField: "X-Vault-Caps") }
+        XCTAssertEqual(caps, ["external-audio,subs-partial", "external-audio"])
+    }
+
     func testLyricsNotFoundIsNil() async throws {
         let transport = MockTransport { _ in .json(#"{"error":"No lyrics"}"#, status: 404) }
         let client = APIClient(baseURL: base, token: "t", transport: transport)

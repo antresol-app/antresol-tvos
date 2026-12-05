@@ -47,7 +47,7 @@ extension APIClient {
             try Task.checkCancellation()
             let part: SubtitlePart
             do {
-                part = try await subtitlePart(path: path)
+                part = try await subtitlePart(path: path, asksAgain: true)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -88,13 +88,19 @@ extension APIClient {
     /// embedded track reads the whole file (minutes): meanwhile the server answers `503` while it
     /// has no cue yet (waited out here, `attempts` times, as `Retry-After` says), and then with
     /// the cues read so far, marked `X-Vault-Partial: 1` (`partial`): they are asked for again
-    /// after `retryAfter` until the answer is whole.
-    public func subtitlePart(path: String, attempts: Int = 300) async throws -> SubtitlePart {
+    /// after `retryAfter` until the answer is whole. `asksAgain`: the caller does that
+    /// (`followSubtitle`), so the request says `subs-partial` and the server may answer with the
+    /// cues so far at once; without it the server holds the request until the track is whole.
+    public func subtitlePart(path: String, attempts: Int = 300, asksAgain: Bool = false) async throws -> SubtitlePart {
         var attempt = 0
         while true {
             attempt += 1
             do {
-                let (data, response) = try await perform(try makeRequest(.get, path))
+                var request = try makeRequest(.get, path)
+                if asksAgain {
+                    request.setValue(Self.capabilities + "," + Self.subtitlePartialCapability, forHTTPHeaderField: "X-Vault-Caps")
+                }
+                let (data, response) = try await perform(request)
                 return SubtitlePart(
                     text: String(decoding: data, as: UTF8.self),
                     partial: response.value(forHTTPHeaderField: "X-Vault-Partial") == "1",
@@ -105,6 +111,9 @@ extension APIClient {
             }
         }
     }
+
+    /// The `X-Vault-Caps` token of a client that asks again for a partial subtitle answer.
+    static let subtitlePartialCapability = "subs-partial"
 
     /// How long to wait before asking again: the server's `Retry-After`, 0.5-30 s (5 s without one).
     static func subtitlePause(_ retryAfter: Double?) -> Double {
