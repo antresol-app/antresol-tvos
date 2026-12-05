@@ -607,10 +607,26 @@ final class VideoPlayerModel {
         guard let path = track.url, let client else { return }
         subtitleTask = Task { [weak self] in
             do {
-                let cues = try await client.subtitleCues(path: path)
-                guard !Task.isCancelled, let self else { return }
-                self.cues = cues
-                self.updateSubtitle()
+                // A track the server is still extracting comes in parts: show the cues so far, ask for the rest.
+                var shown = false
+                while true {
+                    let part: SubtitlePart
+                    do {
+                        part = try await client.subtitlePart(path: path)
+                    } catch where shown && !Task.isCancelled {
+                        // what is shown stays when a later ask fails
+                        try await Task.sleep(nanoseconds: 5_000_000_000)
+                        continue
+                    }
+                    shown = true
+                    let text = part.text
+                    let cues = await Task.detached { WebVTT.parse(text) }.value // a film's cues: not on the main actor
+                    guard !Task.isCancelled, let self else { return }
+                    self.cues = cues
+                    self.updateSubtitle()
+                    guard part.partial else { return }
+                    try await Task.sleep(nanoseconds: UInt64(part.retryAfter * 1_000_000_000))
+                }
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.menus.subtitleIndex = nil

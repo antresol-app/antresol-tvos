@@ -199,6 +199,51 @@ final class ClientTests: XCTestCase {
         }
     }
 
+    /// A track the server is still extracting: nothing yet (503), then the cues so far (marked
+    /// partial), then the whole track. The player asks again until it is whole.
+    func testSubtitlePartsAreAskedAgainUntilWhole() async throws {
+        let vtt = { (text: String) in "WEBVTT\n\n00:00.000 --> 00:05.000\n\(text)\n" }
+        let answers = Locked<[MockTransport.Reply]>([
+            .json(#"{"error":"Subtitles are being prepared"}"#, status: 503, headers: ["Retry-After": "0.5"]),
+            .json(vtt("part"), headers: ["X-Vault-Partial": "1", "Retry-After": "1"]),
+            .json(vtt("whole")),
+        ])
+        let transport = MockTransport { _ in answers.withLock { $0.isEmpty ? .json(vtt("whole")) : $0.removeFirst() } }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+
+        // the 503 is waited out; the partial answer comes back as such
+        let first = try await client.subtitlePart(path: "/api/subs/5/6.vtt")
+        XCTAssertEqual(first, SubtitlePart(text: vtt("part"), partial: true, retryAfter: 1))
+        let second = try await client.subtitlePart(path: "/api/subs/5/6.vtt")
+        XCTAssertEqual(second, SubtitlePart(text: vtt("whole"), partial: false, retryAfter: 5))
+        XCTAssertEqual(transport.requests.count, 3)
+
+        // the whole track: asked again past the partial answers
+        answers.withLock {
+            $0 = [
+                .json(vtt("part"), headers: ["X-Vault-Partial": "1", "Retry-After": "0.5"]),
+                .json(vtt("part more"), headers: ["X-Vault-Partial": "1", "Retry-After": "0.5"]),
+                .json(vtt("whole")),
+            ]
+        }
+        let cues = try await client.subtitleCues(path: "/api/subs/5/6.vtt")
+        XCTAssertEqual(cues.map(\.text), ["whole"])
+        XCTAssertEqual(transport.requests.count, 6)
+    }
+
+    /// Past the attempts the 503 is the answer (the caller says the subtitles could not be loaded).
+    func testSubtitlePartGivesUpAfterTheAttempts() async {
+        let transport = MockTransport { _ in .json(#"{"error":"busy"}"#, status: 503, headers: ["Retry-After": "0.5"]) }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        do {
+            _ = try await client.subtitlePart(path: "/api/subs/5/6.vtt", attempts: 3)
+            XCTFail("expected 503")
+        } catch {
+            XCTAssertEqual(error as? APIError, .server(status: 503, message: "busy", code: nil, retryAfter: 0.5))
+        }
+        XCTAssertEqual(transport.requests.count, 3)
+    }
+
     func testLyricsNotFoundIsNil() async throws {
         let transport = MockTransport { _ in .json(#"{"error":"No lyrics"}"#, status: 404) }
         let client = APIClient(baseURL: base, token: "t", transport: transport)
