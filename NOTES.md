@@ -1606,3 +1606,15 @@ CI), and gone with the fix. `RuntimeTests.setUp` now resets the mock, so a test 
 `testSkipPills` stops at its first failed step (`continueAfterFailure = false`). The CI step that lists the failures
 printed the first 80 lines matching `error:|failed|Test Case`, which the Test Case lines of the skipped tests filled: it
 now prints the `: error: ` lines and the failed Test Cases first.
+
+## The avatar opens «Who's watching?»; Settings has its own tab
+
+The profile's entry in the sidebar (and the tab bar before tvOS 18) is no longer the Settings page: selecting it
+calls `AppState.switchProfile()` and never becomes the shell's selection (`MainShellView.tabSelection` ignores
+`ShellTab.account`), so the tab and pages the user was on stay under the picker and Cancel or Menu there returns to
+them. The old profile page is the new `ShellTab.settings` tab («Settings», `gearshape`; icon only in the tab bar
+before tvOS 18, which has no room for another label). The entry's accessibility label is «<name>, Switch Profile».
+`TabResetCoordinator` resets Settings after five seconds as it did the profile tab, and never the avatar entry. The
+tvOS 27 sidebar header (avatar, name, time) is still not a control; the avatar row below it is the entry.
+Not run in a simulator when this was written: the UI tests (`ProfileSwitchUITests`, and the others now reaching
+Settings by its own entry) are compile-checked only.

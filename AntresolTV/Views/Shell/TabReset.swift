@@ -66,6 +66,9 @@ final class TabResetCoordinator {
         case .nowPlaying:
             return false
         case .account:
+            // The avatar is an entry, not a page.
+            return false
+        case .settings:
             // Settings pages are pushed by its own stack; rebuilding it is cheap (no loads).
             return true
         default:

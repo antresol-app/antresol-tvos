@@ -116,7 +116,7 @@ your own server only. SwiftUI, tvOS 17+, English and Russian.
   own player, whose bar has the stream's Subtitles and Quality (when the addon offers several; a
   switch restarts at the same position) and «Audio & source…», the way's chooser over the stream,
   which goes on from the position it is at. Nothing shows without addons or in a kid's profile.
-- **Settings** (the profile tab):
+- **Settings** (its own tab, before the profile's avatar, which opens «Who's watching?» over the session; Cancel or Menu there returns to the same page):
   - Switch profile, or sign out (which revokes the device token on the server).
   - Default video quality, audio and subtitle languages, and autoplay of the next episode.
   - The film player lists voice-over files beside the video and their cleaned versions

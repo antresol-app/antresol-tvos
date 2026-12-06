@@ -121,14 +121,8 @@ final class ChannelScreenshotTests: XCTestCase {
             sleep(1)
         }
         shot("c-07-sidebar", delay: 2)
-        // The profile page: its photo, large.
-        // (its sidebar entry is «<name>, Profile and Settings», the sidebar's last)
-        for _ in 0..<4 where !focusedLabel.hasPrefix(profile) {
-            remote.press(.down)
-            sleep(1)
-        }
-        remote.press(.select)
-        XCTAssertTrue(app.buttons[t("Switch Profile", "Сменить профиль")].waitForExistence(timeout: 20), "no profile page: \(focusedLabel)")
+        // The profile page: its photo, large (the Settings entry; the profile's own opens «Who's watching?»).
+        XCTAssertTrue(openSection(t("Settings", "Настройки"), showing: app.buttons[t("Switch Profile", "Сменить профиль")]), "no profile page: \(focusedLabel)")
         shot("c-08-settings", delay: 3)
     }
 

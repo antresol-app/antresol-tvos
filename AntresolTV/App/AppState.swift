@@ -398,9 +398,10 @@ final class AppState {
         language = AppLanguage(rawValue: value.effective) ?? .system
     }
 
-    /// Opens the profile picker over the live session: nothing is revoked or forgotten (its
-    /// client, token and `lastUserId` stay), so `cancelSwitch` returns to it and a restart is
-    /// still signed in.
+    /// Opens the profile picker over the live session (the shell's avatar entry, and Settings'
+    /// «Switch Profile»): nothing is revoked or forgotten (its client, token and `lastUserId`
+    /// stay), so `cancelSwitch` returns to it and a restart is still signed in. Cancelling a
+    /// password page signs nobody in, so the session stays as it was.
     func switchProfile() {
         guard server != nil, let user = currentUser, profileClient != nil else { return }
         profileSwitch = ProfileSwitch(from: user)

@@ -47,7 +47,7 @@ final class SettingsScreensTests: XCTestCase {
     func testSettingsOfAKid() {
         launch(server: server)
         signIn(profilesToTheRight: 1)
-        openSettings(name: "Kiddo")
+        openSettings()
         look("settings-kid", settle: 2)
         scrollSettings(to: tr("Acknowledgements"))
         look("settings-kid-end", settle: 1)
@@ -62,7 +62,7 @@ final class SettingsScreensTests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30))
         signIn(profilesToTheRight: 2, alreadyAtPicker: true)
-        openSettings(name: "Family")
+        openSettings()
         look("settings-adult", settle: 2)
         scrollSettings(to: tr("Separate History"))
         look("settings-adult-history-row", settle: 1)
@@ -80,7 +80,7 @@ final class SettingsScreensTests: XCTestCase {
         remote.press(.menu)
         sleep(1)
         // Sign Out asks first
-        openSettings(name: "Family")
+        openSettings()
         remote.press(.left)
         sleep(1)
         let signOut = app.buttons[tr("Sign Out")]
@@ -136,9 +136,9 @@ final class SettingsScreensTests: XCTestCase {
         sleep(3)
     }
 
-    /// The profile entry of the sidebar, then the settings page.
-    private func openSettings(name: String) {
-        XCTAssertTrue(openSection(name, showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
+    /// The Settings entry of the sidebar, then the settings page.
+    private func openSettings() {
+        XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
         sleep(2)
         remote.press(.down)
         sleep(1)

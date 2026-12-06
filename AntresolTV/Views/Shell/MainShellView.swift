@@ -3,8 +3,9 @@ import SwiftUI
 import TVServices
 
 /// The signed-in app: the system sidebar on tvOS 18 and later (the top tab bar before it)
-/// with Search, the library sections, live TV, Now Playing and the profile. Each tab keeps its own
-/// navigation stack; a tab left for five seconds goes back to its first state (`TabResetCoordinator`).
+/// with Search, the library sections, live TV, Now Playing, Settings and the profile. Each tab keeps its
+/// own navigation stack; a tab left for five seconds goes back to its first state (`TabResetCoordinator`).
+/// The profile's avatar is not a page: selecting it opens «Who's watching?» over the shell (`openProfilePicker`).
 struct MainShellView: View {
     let user: User
 
@@ -19,6 +20,22 @@ struct MainShellView: View {
     /// The profile's avatar, drawn once for the profile tab.
     @State private var avatarImage: UIImage?
     @Environment(AppState.self) private var appState
+
+    /// The tab selection the system's tab view sees. The avatar entry (`.account`) never becomes the
+    /// selection: it opens the profile picker over this shell and the current tab stays where it was,
+    /// so Cancel there returns to the same page.
+    private var tabSelection: Binding<ShellTab> {
+        Binding(
+            get: { selection },
+            set: { newValue in
+                if newValue == .account {
+                    appState.switchProfile()
+                } else {
+                    selection = newValue
+                }
+            }
+        )
+    }
 
     var body: some View {
         tabs
@@ -126,7 +143,7 @@ struct MainShellView: View {
 
     @available(tvOS 18.0, *)
     private var sidebarTabs: some View {
-        TabView(selection: $selection) {
+        TabView(selection: tabSelection) {
             Tab("Search", systemImage: "magnifyingglass", value: ShellTab.search, role: .search) {
                 searchTab
             }
@@ -150,8 +167,12 @@ struct MainShellView: View {
                     NowPlayingView(isInTab: true)
                 }
             }
+            Tab("Settings", systemImage: "gearshape", value: ShellTab.settings) {
+                settingsTab
+            }
             Tab(value: ShellTab.account) {
-                accountTab
+                // Never shown: selecting the avatar opens the profile picker (`tabSelection`).
+                Color.clear
             } label: {
                 profileLabel
             }
@@ -161,7 +182,7 @@ struct MainShellView: View {
     }
 
     private var topTabs: some View {
-        TabView(selection: $selection) {
+        TabView(selection: tabSelection) {
             searchTab
                 .tabItem {
                     Image(systemName: "magnifyingglass")
@@ -200,7 +221,16 @@ struct MainShellView: View {
                     .tag(ShellTab.nowPlaying)
             }
 
-            accountTab
+            settingsTab
+                .tabItem {
+                    // Icon only, like Search and Now Playing, so the bar keeps room for the
+                    // profile tab.
+                    Image(systemName: "gearshape")
+                        .accessibilityLabel(Text("Settings"))
+                }
+                .tag(ShellTab.settings)
+
+            Color.clear
                 .tabItem { profileLabel }
                 .tag(ShellTab.account)
         }
@@ -232,12 +262,12 @@ struct MainShellView: View {
         TabNavigation(tab: .music, reset: tabReset) { MusicView() }
     }
 
-    private var accountTab: some View {
+    private var settingsTab: some View {
         SettingsView(user: user)
-            .id(tabReset.generation(of: .account))
+            .id(tabReset.generation(of: .settings))
     }
 
-    /// The profile's name and avatar: the account tab's label.
+    /// The profile's name and avatar: the label of the entry that opens «Who's watching?».
     private var profileLabel: some View {
         Label {
             Text(verbatim: user.name)
@@ -250,7 +280,7 @@ struct MainShellView: View {
                 Image(systemName: "person.crop.circle")
             }
         }
-        .accessibilityLabel(Text(verbatim: String(localized: "\(user.name), Profile and Settings", bundle: .localized)))
+        .accessibilityLabel(Text(verbatim: String(localized: "\(user.name), Switch Profile", bundle: .localized)))
     }
 
     /// Opens a Top Shelf / URL-scheme link: the item's page on the Home tab, playback
@@ -323,7 +353,9 @@ struct MainShellView: View {
 }
 
 enum ShellTab: Hashable {
-    case search, home, movies, shows, tv, music, nowPlaying, account
+    case search, home, movies, shows, tv, music, nowPlaying, settings
+    /// The avatar: never the selection, an entry that opens «Who's watching?».
+    case account
 }
 
 /// A tab's navigation stack with the app's routes registered. The shell's reset
@@ -389,7 +421,7 @@ struct RoutePage: View {
 }
 
 /// The sidebar's header on tvOS 27 and later: the profile's avatar and name with the time,
-/// like the TV app. Earlier systems have no sidebar header; the account tab shows the
+/// like the TV app. Earlier systems have no sidebar header; the avatar entry shows the
 /// profile there.
 private struct SidebarProfileHeader: ViewModifier {
     let user: User

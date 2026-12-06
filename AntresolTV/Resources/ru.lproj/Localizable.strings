@@ -29,6 +29,7 @@
 "Movies" = "Фильмы";
 "Shows" = "Сериалы";
 "Music" = "Музыка";
+"Settings" = "Настройки";
 
 /* Profile tab */
 "Administrator" = "Администратор";
@@ -246,7 +247,7 @@
 "This playlist is empty. Long-press a song anywhere in Music and choose Add to Playlist." = "Плейлист пуст. Удерживайте кнопку на любой песне в разделе «Музыка» и выберите «Добавить в плейлист».";
 "Deleted “%@”" = "Плейлист «%@» удалён";
 "Choose New Playlist, or long-press a song and choose Add to Playlist." = "Выберите «Новый плейлист» или удерживайте кнопку на песне и выберите «Добавить в плейлист».";
-"%@, Profile and Settings" = "%@, профиль и настройки";
+"%@, Switch Profile" = "%@, сменить профиль";
 
 /* TV (live channels) */
 "TV" = "ТВ";

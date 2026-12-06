@@ -29,6 +29,7 @@
 "Movies" = "Movies";
 "Shows" = "Shows";
 "Music" = "Music";
+"Settings" = "Settings";
 
 /* Profile tab */
 "Administrator" = "Administrator";
@@ -246,7 +247,7 @@
 "This playlist is empty. Long-press a song anywhere in Music and choose Add to Playlist." = "This playlist is empty. Long-press a song anywhere in Music and choose Add to Playlist.";
 "Deleted “%@”" = "Deleted “%@”";
 "Choose New Playlist, or long-press a song and choose Add to Playlist." = "Choose New Playlist, or long-press a song and choose Add to Playlist.";
-"%@, Profile and Settings" = "%@, Profile and Settings";
+"%@, Switch Profile" = "%@, Switch Profile";
 
 /* TV (live channels) */
 "TV" = "TV";

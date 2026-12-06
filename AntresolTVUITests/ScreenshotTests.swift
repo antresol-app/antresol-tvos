@@ -63,7 +63,7 @@ final class ScreenshotTests: XCTestCase {
         remote.press(.menu)
         pause(2)
 
-        XCTAssertTrue(openSection(app, "Kiddo", showing: app.buttons["Switch Profile"]))
+        XCTAssertTrue(openSection(app, "Settings", showing: app.buttons["Switch Profile"]))
         XCTAssertTrue(app.buttons["Switch Profile"].waitForExistence(timeout: 20))
         pause(2)
         snapshot(app, "08-account")
@@ -251,8 +251,8 @@ final class ScreenshotTests: XCTestCase {
     func test08Settings() {
         let app = signInAsKid()
 
-        // The profile is the sidebar's last entry.
-        XCTAssertTrue(openSection(app, "Kiddo", showing: app.buttons["Switch Profile"]))
+        // Settings is the entry before the profile's.
+        XCTAssertTrue(openSection(app, "Settings", showing: app.buttons["Switch Profile"]))
         XCTAssertTrue(app.buttons["Switch Profile"].waitForExistence(timeout: 20))
         pause(2)
         snapshot(app, "37-settings")

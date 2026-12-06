@@ -237,7 +237,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertTrue(wait(10) { !all.exists }, "Menu did not close the category list")
 
         // Settings: «Избранные каналы первыми» off.
-        XCTAssertTrue(openSection("Kiddo", prefix: true, showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
+        XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
         sleep(2)
         remote.press(.down)
         sleep(1)
@@ -1128,7 +1128,7 @@ final class RuntimeTests: XCTestCase {
 
         // «My Requests», in the profile's settings: the new request first.
         remote.press(.menu)
-        XCTAssertTrue(openSection("Kiddo", prefix: true, showing: app.buttons["settings.myRequests"]), "no My Requests row: \(focusedLabel)")
+        XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons["settings.myRequests"]), "no My Requests row: \(focusedLabel)")
         sleep(2)
         snapshot("kid-06-settings-row")
         // Right from the profile column lands on the row beside it; the new section is the first of the list.
@@ -1236,7 +1236,7 @@ final class RuntimeTests: XCTestCase {
         signInToMovie(profilesToTheRight: 2, openingMovie: false)
         XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 40), "no Home: \(focusedLabel)")
         sleep(3)
-        XCTAssertTrue(openSection("Family", prefix: true, showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
+        XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
         sleep(2)
         snapshot("owner-10-settings-top")
         let language = setting(tr("Interface Language"))
@@ -1513,7 +1513,7 @@ final class RuntimeTests: XCTestCase {
         openSection(tr("TV"), showing: app.buttons[tr("Guide")])
     }
 
-    /// Opens the sidebar entry labelled `title` (the profile's: beginning with it) and waits
+    /// Opens the sidebar entry labelled `title` (the profile's avatar: beginning with it) and waits
     /// for `marker`.
     private func openSection(_ title: String, prefix: Bool = false, showing marker: XCUIElement) -> Bool {
         let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
@@ -1545,7 +1545,7 @@ final class RuntimeTests: XCTestCase {
 
     /// From the profile column of Settings to the separate-history row, and into its page.
     private func openSeparateHistory() {
-        XCTAssertTrue(openSection("Family", prefix: true, showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
+        XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
         sleep(2)
         remote.press(.down)
         sleep(1)

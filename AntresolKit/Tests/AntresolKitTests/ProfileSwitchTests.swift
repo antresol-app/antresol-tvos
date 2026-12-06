@@ -19,6 +19,26 @@ final class ProfileSwitchTests: XCTestCase {
         XCTAssertFalse(kid.revokesLeftToken(signedInAs: 1))
     }
 
+    /// The avatar opens «Кто смотрит?» over a password profile; a password that is never entered (Cancel) signs
+    /// nobody in. The profile's own tile and its sign-in are the only ways out that keep it: no password asked,
+    /// no token revoked.
+    func testAnAbandonedSwitchFromAPasswordProfileKeepsItsSession() {
+        let anna = ProfileSwitch(from: User(id: 1, name: "Anna", avatar: "grad-1", hasPassword: true))
+        XCTAssertTrue(anna.returnsToCurrent(picking: 1))
+        XCTAssertFalse(anna.revokesLeftToken(signedInAs: 1))
+        // another profile picked and its password cancelled: still no sign-in, so nothing to revoke
+        XCTAssertFalse(anna.returnsToCurrent(picking: 2))
+    }
+
+    /// A password profile is let go (token revoked) only by another profile's sign-in; a passwordless one is kept.
+    func testOnlyASignInAsAnotherProfileLetsAPasswordProfileGo() {
+        let anna = ProfileSwitch(from: User(id: 1, name: "Anna", avatar: "grad-1", hasPassword: true))
+        let boris = ProfileSwitch(from: User(id: 2, name: "Boris", avatar: "grad-2", hasPassword: false))
+        XCTAssertTrue(anna.revokesLeftToken(signedInAs: 2))
+        XCTAssertFalse(boris.revokesLeftToken(signedInAs: 1))
+        XCTAssertFalse(boris.revokesLeftToken(signedInAs: 2))
+    }
+
     func testA401ElsewhereIsAnExpiredSessionOnlyWhenMeSays401() async {
         let ok = MockTransport { _ in .json(#"{"id":1,"name":"Admin","avatar":"grad-1"}"#) }
         let okClient = APIClient(baseURL: base, token: "tok", transport: ok)
