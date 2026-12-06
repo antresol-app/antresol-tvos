@@ -134,11 +134,20 @@ struct MainShellView: View {
     /// Before it: the top tab bar.
     @ViewBuilder
     private var tabs: some View {
-        if #available(tvOS 18.0, *) {
+        if #available(tvOS 18.0, *), !forcesTopTabBar {
             sidebarTabs
         } else {
             topTabs
         }
+    }
+
+    /// UI tests may run the tvOS 17 shell (the top tab bar) on a newer system with `-AntresolTopTabBar YES`.
+    private var forcesTopTabBar: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "AntresolTopTabBar")
+        #else
+        false
+        #endif
     }
 
     @available(tvOS 18.0, *)
@@ -181,8 +190,11 @@ struct MainShellView: View {
         .modifier(SidebarProfileHeader(user: user))
     }
 
+    /// The top tab bar selects a tab when focus reaches it, so the avatar cannot be one of its tabs: it
+    /// would open the picker as soon as focus passed over it. It is a button of its own beside the bar
+    /// (`profileButton`), which opens the picker on Select only; the tab selection never sees it.
     private var topTabs: some View {
-        TabView(selection: tabSelection) {
+        TabView(selection: $selection) {
             searchTab
                 .tabItem {
                     Image(systemName: "magnifyingglass")
@@ -213,8 +225,7 @@ struct MainShellView: View {
             if audio.hasContent {
                 NowPlayingView(isInTab: true)
                     .tabItem {
-                        // Icon only, like Search, so the bar keeps room for the
-                        // profile tab.
+                        // Icon only, like Search, so the bar keeps room.
                         Image(systemName: audio.isPlaying ? "waveform" : "pause.fill")
                             .accessibilityLabel(Text("Now Playing"))
                     }
@@ -223,17 +234,35 @@ struct MainShellView: View {
 
             settingsTab
                 .tabItem {
-                    // Icon only, like Search and Now Playing, so the bar keeps room for the
-                    // profile tab.
+                    // Icon only, like Search and Now Playing, so the bar keeps room.
                     Image(systemName: "gearshape")
                         .accessibilityLabel(Text("Settings"))
                 }
                 .tag(ShellTab.settings)
-
-            Color.clear
-                .tabItem { profileLabel }
-                .tag(ShellTab.account)
         }
+        .overlay(alignment: .topTrailing) {
+            profileButton
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    /// The profile's avatar and name, in the corner of the top tab bar: Select opens «Who's watching?».
+    private var profileButton: some View {
+        Button {
+            appState.switchProfile()
+        } label: {
+            HStack(spacing: 14) {
+                AvatarView(user: user, size: 44)
+                Text(verbatim: user.name)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(PillButtonStyle(kind: .glass))
+        .accessibilityLabel(Text(verbatim: String(localized: "\(user.name), Switch Profile", bundle: .localized)))
+        .accessibilityIdentifier("shell.profile")
+        // the bar's own pill is 68 pt tall at 46 pt from the top: this button's centre sits on its centre line
+        .padding(.top, 42)
+        .padding(.trailing, Theme.Layout.margin)
     }
 
     private var searchTab: some View {

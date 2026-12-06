@@ -304,7 +304,7 @@ final class ScreenshotTests: XCTestCase {
         remote.press(.menu)
         pause(3)
         snapshot(app, "43-home-ru")
-        XCTAssertTrue(openSection(app, "Kiddo", showing: app.buttons["Сменить профиль"]))
+        XCTAssertTrue(openSection(app, "Настройки", showing: app.buttons["Сменить профиль"]))
         pause(2)
         snapshot(app, "44-settings-ru")
 

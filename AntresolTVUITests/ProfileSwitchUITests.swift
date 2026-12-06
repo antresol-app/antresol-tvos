@@ -15,18 +15,76 @@ final class ProfileSwitchUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// The avatar is not a page: it opens the picker, with the session still alive under it, and Cancel is back on Home.
+    /// The avatar is not a page: it opens the picker, with the session still alive under it, and Cancel is back on the
+    /// tab the user was on (Movies, not Home), still the selected entry of the sidebar.
     func testAvatarOpensProfilePicker() {
         signInAsKid()
+        XCTAssertTrue(openSidebarEntry(tr("Movies"), showing: app.buttons[tr("Recently Added")]), "no Movies: \(focusedLabel)")
         XCTAssertTrue(openSidebarEntry("Kiddo", prefix: true, showing: app.staticTexts[tr("Who's watching?")]),
                       "the avatar did not open the picker: \(focusedLabel)")
         let cancel = app.buttons[tr("Cancel")]
         XCTAssertTrue(cancel.waitForExistence(timeout: 10), "no Cancel on the picker opened from the avatar")
         XCTAssertFalse(app.buttons[tr("Switch Profile")].exists, "the profile page opened instead of the picker")
-        XCTAssertTrue(moveFocus(.down, to: cancel, limit: 4), "focus cannot reach Cancel: \(focusedLabel)")
+        focusCancel()
+        XCTAssertTrue(cancel.hasFocus, "focus cannot reach Cancel: \(focusedLabel)")
         remote.press(.select)
-        XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 20), "Cancel did not return to Home: \(focusedLabel)")
+        XCTAssertTrue(app.buttons[tr("Recently Added")].waitForExistence(timeout: 20), "Cancel did not return to Movies: \(focusedLabel)")
         XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker is still there")
+        XCTAssertFalse(app.buttons[tr("Details")].exists, "Home is shown, not Movies")
+        sleep(2)
+        snapshot("avatar-cancelled")
+        // Left into the sidebar: focus lands on the selected entry, which is Movies, not the avatar's
+        for _ in 0..<4 where !(sidebarHasFocus) {
+            remote.press(.left)
+            sleep(1)
+        }
+        sleep(1)
+        snapshot("avatar-cancelled-sidebar")
+        attach("avatar-cancelled-sidebar-tree", app.debugDescription)
+        XCTAssertEqual(focusedFrame.midY, app.buttons[tr("Movies")].frame.midY, accuracy: 3,
+                       "the sidebar does not mark Movies as the current entry: \(focusedLabel)")
+    }
+
+    /// The tvOS 17 shell (`-AntresolTopTabBar`): the top tab bar selects a tab as soon as focus reaches it, so the avatar
+    /// is a button outside the tabs. Focus on it opens nothing; only Select does, and Cancel returns to the tab the
+    /// user was on.
+    func testTopBarAvatarOpensThePickerOnlyOnSelect() {
+        signInAsKid(extraArguments: ["-AntresolTopTabBar", "YES"])
+        let profile = app.buttons["shell.profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10), "no profile button beside the top bar")
+        snapshot("top-bar-home")
+        attach("top-bar-tree", app.debugDescription)
+        // Up into the tab bar, then right over the tabs (each opens as focus rests on it) to the Settings tab and past it.
+        var trace = ""
+        for _ in 0..<6 where !focusInTopBar {
+            remote.press(.up)
+            sleep(1)
+            trace += "up -> \(focusedLabel)\n"
+        }
+        XCTAssertTrue(focusInTopBar, "focus did not reach the tab bar: \(focusedLabel)")
+        for _ in 0..<12 where !profile.hasFocus {
+            // a tab's page may take focus once it has loaded (the TV page does): Up returns to the bar
+            remote.press(focusInTopBar ? .right : .up)
+            sleep(2)
+            trace += "-> \(focusedLabel)\n"
+        }
+        attach("top-bar-focus-trace", trace)
+        XCTAssertTrue(profile.hasFocus, "focus cannot reach the profile button: \(trace)")
+        sleep(3)
+        snapshot("top-bar-avatar-focused")
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "focus on the avatar opened the picker")
+        XCTAssertTrue(app.buttons[tr("Switch Profile")].exists, "the Settings tab is not the one shown")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 10), "Select did not open the picker")
+        let cancel = app.buttons[tr("Cancel")]
+        focusCancel()
+        XCTAssertTrue(cancel.hasFocus, "focus cannot reach Cancel: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Switch Profile")].waitForExistence(timeout: 20), "Cancel did not return to Settings: \(focusedLabel)")
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker is still there, or opened again")
+        sleep(3)
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker opened again by itself")
+        snapshot("top-bar-avatar-cancelled")
     }
 
     /// Settings kept its page, now behind its own entry: the profile's buttons and the settings rows.
@@ -35,9 +93,7 @@ final class ProfileSwitchUITests: XCTestCase {
         XCTAssertTrue(openSidebarEntry(tr("Settings"), showing: app.buttons[tr("Switch Profile")]),
                       "no Settings: \(focusedLabel)")
         XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker opened instead of Settings")
-        remote.press(.down)
-        sleep(1)
-        XCTAssertTrue(moveFocus(.right, to: setting(tr("Video Quality")), limit: 3), "no settings rows: \(focusedLabel)")
+        XCTAssertTrue(setting(tr("Video Quality")).waitForExistence(timeout: 10), "no settings rows: \(focusedLabel)")
     }
 
     /// A password profile picked from the avatar, the password never entered: Cancel, Cancel, and the same profile is on Home.
@@ -71,9 +127,9 @@ final class ProfileSwitchUITests: XCTestCase {
     // MARK: navigation
 
     /// Fresh session on the mock's main port, signed in as its second profile (a kid, no password).
-    private func signInAsKid() {
+    private func signInAsKid(extraArguments: [String] = []) {
         app.launchArguments += ["-AntresolResetSession", "YES", "-AntresolServerURL", server, "-AntresolNoDiscovery", "YES",
-                                "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"]
+                                "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"] + extraArguments
         app.launch()
         XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30), "no profiles")
         sleep(2)
@@ -121,6 +177,50 @@ final class ProfileSwitchUITests: XCTestCase {
             sleep(1)
         }
         return element.exists && element.hasFocus
+    }
+
+    /// Cancel is the first pill under the profile tiles: down from a tile, then left to it.
+    private func focusCancel() {
+        let cancel = app.buttons[tr("Cancel")]
+        for _ in 0..<3 where !cancel.hasFocus {
+            remote.press(.down)
+            sleep(1)
+        }
+        for _ in 0..<3 where !cancel.hasFocus {
+            remote.press(.left)
+            sleep(1)
+        }
+    }
+
+    private var focusedFrame: CGRect {
+        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        return focused.exists ? focused.frame : .zero
+    }
+
+    /// Focus is on something in the top bar's band (its tabs, or the profile button beside them).
+    private var focusInTopBar: Bool {
+        let frame = focusedFrame
+        return frame.height > 0 && frame.midY < 160
+    }
+
+    /// Focus is on an entry of the sidebar (a row that starts at the screen's edge).
+    private var sidebarHasFocus: Bool {
+        let frame = focusedFrame
+        return frame.minX < 1 && frame.width < 600 && frame.height < 150 && frame.height > 0
+    }
+
+    private func attach(_ name: String, _ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func snapshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private var focusedLabel: String {

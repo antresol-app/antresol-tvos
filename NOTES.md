@@ -1609,12 +1609,23 @@ now prints the `: error: ` lines and the failed Test Cases first.
 
 ## The avatar opens «Who's watching?»; Settings has its own tab
 
-The profile's entry in the sidebar (and the tab bar before tvOS 18) is no longer the Settings page: selecting it
-calls `AppState.switchProfile()` and never becomes the shell's selection (`MainShellView.tabSelection` ignores
-`ShellTab.account`), so the tab and pages the user was on stay under the picker and Cancel or Menu there returns to
-them. The old profile page is the new `ShellTab.settings` tab («Settings», `gearshape`; icon only in the tab bar
-before tvOS 18, which has no room for another label). The entry's accessibility label is «<name>, Switch Profile».
-`TabResetCoordinator` resets Settings after five seconds as it did the profile tab, and never the avatar entry. The
-tvOS 27 sidebar header (avatar, name, time) is still not a control; the avatar row below it is the entry.
-Not run in a simulator when this was written: the UI tests (`ProfileSwitchUITests`, and the others now reaching
-Settings by its own entry) are compile-checked only.
+tvOS 18+ (sidebar): the profile's entry is no longer the Settings page: selecting it calls `AppState.switchProfile()` and
+never becomes the shell's selection (`MainShellView.tabSelection` ignores `ShellTab.account`), so the tab and pages the
+user was on stay under the picker and Cancel or Menu there returns to them (the sidebar marks the previous entry again;
+checked in the simulator). The old profile page is the new `ShellTab.settings` tab («Settings», `gearshape`). The
+entry's accessibility label is «<name>, Switch Profile». `TabResetCoordinator` resets Settings after five seconds as it
+did the profile tab, and never the avatar entry. The tvOS 27 sidebar header (avatar, name, time) is still not a
+control; the avatar row below it is the entry.
+
+The top tab bar (tvOS 17, and `-AntresolTopTabBar YES` in a DEBUG build, which shows it on a newer system) selects a tab
+as soon as focus reaches it, so the avatar cannot be a tab there: it would open the picker as focus passed over it. It
+is `MainShellView.profileButton`, a button of its own beside the bar (an overlay, centred on the bar's centre line,
+`shell.profile`) that opens the picker on Select only and never touches the tab selection; the gear is an icon-only
+tab. Moving Right from Settings puts focus on it and opens nothing; after Cancel the Settings tab is still the selected
+one. In the top bar the TV page takes focus into its list once it has loaded (older behaviour): UI tests press Up to get
+back to the bar.
+
+`ProfileSwitchUITests` runs in the simulator (Apple TV, tvOS 27.2; the mock server's main port: Admin has a password,
+Kiddo is a kid): the avatar from Movies and Cancel back to Movies with the sidebar on Movies; Settings reachable; a
+password profile cancelled twice keeps the session; the top bar's button (focus alone opens nothing, Select does, Cancel
+returns to Settings and nothing re-opens). `ScreenshotTests.test09DeepLinkAndRussian` reaches Settings by its own entry.

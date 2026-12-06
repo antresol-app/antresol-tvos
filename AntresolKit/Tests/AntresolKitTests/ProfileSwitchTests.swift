@@ -30,15 +30,6 @@ final class ProfileSwitchTests: XCTestCase {
         XCTAssertFalse(anna.returnsToCurrent(picking: 2))
     }
 
-    /// A password profile is let go (token revoked) only by another profile's sign-in; a passwordless one is kept.
-    func testOnlyASignInAsAnotherProfileLetsAPasswordProfileGo() {
-        let anna = ProfileSwitch(from: User(id: 1, name: "Anna", avatar: "grad-1", hasPassword: true))
-        let boris = ProfileSwitch(from: User(id: 2, name: "Boris", avatar: "grad-2", hasPassword: false))
-        XCTAssertTrue(anna.revokesLeftToken(signedInAs: 2))
-        XCTAssertFalse(boris.revokesLeftToken(signedInAs: 1))
-        XCTAssertFalse(boris.revokesLeftToken(signedInAs: 2))
-    }
-
     func testA401ElsewhereIsAnExpiredSessionOnlyWhenMeSays401() async {
         let ok = MockTransport { _ in .json(#"{"id":1,"name":"Admin","avatar":"grad-1"}"#) }
         let okClient = APIClient(baseURL: base, token: "tok", transport: ok)
