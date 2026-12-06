@@ -135,6 +135,20 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
     public var wayTarget: WayTarget? {
         isOnline ? WayTarget(kind: titleKind, tmdbId: tmdbId, inLibrary: false) : nil
     }
+
+    /// The page a card opens: the library's own page of the item, or, for an online card (id 0: the library has no item),
+    /// the page of the title by its TMDB id. Every screen that opens a card goes by it, never by the item id alone.
+    public var page: CardPage {
+        isOnline ? .title(kind: titleKind, tmdbId: tmdbId) : .item(self)
+    }
+}
+
+/// Where a card leads (see `Card.page`).
+public enum CardPage: Hashable, Sendable {
+    /// The library's page of the card's item.
+    case item(Card)
+    /// The page of a movie or show the library does not have.
+    case title(kind: String, tmdbId: Int)
 }
 
 /// A titled row of cards, used by `/api/home`, `/api/music/home` and `/api/books/home`.

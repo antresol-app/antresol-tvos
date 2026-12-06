@@ -62,7 +62,7 @@ final class HomeModel {
         guard let client = appState.client else { return }
         if case .failed = state { state = .loading }
         do {
-            let home = try await client.home()
+            let home = try await client.home(online: true)
             state = .loaded(HomeContent(home.withoutBooks))
         } catch {
             guard !Task.isCancelled else { return }

@@ -47,7 +47,8 @@ struct TitleRef: Hashable {
 extension Card {
     /// The page a card opens: a title off the library's own page, else the library item's.
     var route: Route {
-        TitleRef(card: self).map(Route.title) ?? .item(self)
+        guard case .title = page, let ref = TitleRef(card: self) else { return .item(self) }
+        return .title(ref)
     }
 }
 

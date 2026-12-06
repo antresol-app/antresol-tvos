@@ -113,7 +113,7 @@ final class OpenableCardsTests: XCTestCase {
         let client = APIClient(baseURL: base, token: "t", transport: transport)
 
         // Home asks for what is watched outside the library: the addons' «Продолжить» and the online «Family»
-        let home = try await client.home()
+        let home = try await client.home(online: true)
         XCTAssertEqual(transport.requests.map(\.pathAndQuery), ["/api/home?addons=1&family=1"])
         XCTAssertEqual(home.shelves.map(\.id), ["continue", "tracked-new", "recent-movies", "recent-series"])
         XCTAssertEqual(home.shelf("tracked-new")?.cards.map(\.tmdbId), [0, 9001, 9002, 9003])
@@ -154,6 +154,64 @@ final class OpenableCardsTests: XCTestCase {
             XCTAssertEqual(plan.sections[1].entries.map(\.card.id), [8, 5])
             XCTAssertTrue(plan.sections.flatMap(\.entries).allSatisfy { $0.displayURL != DeepLink.item(id: 0).url })
         }
+    }
+
+    /// A screen has to opt in to the addons' and the Family's online cards: the plain call asks for neither.
+    func testHomeAsksForTheAddonsAndFamilyOnlyWhenAScreenOptsIn() async throws {
+        let transport = MockTransport { _ in .json(Self.homeJSON) }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        _ = try await client.home()
+        _ = try await client.home(online: true)
+        XCTAssertEqual(transport.requests.map(\.pathAndQuery), ["/api/home", "/api/home?addons=1&family=1"])
+    }
+
+    /// The «See All» grid of a Home shelf lists what the shelf lists, and every card in it opens by `Card.page`: a library
+    /// card its item, an online card (id 0) its title's page, never `/api/items/0`.
+    func testAnOnlineCardInAShelfGridOpensItsTitlePage() async throws {
+        let transport = MockTransport { _ in .json(Self.homeJSON) }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        let cards = try await client.home(online: true).withoutBooks.shelf("tracked-new")?.cards ?? []
+        XCTAssertEqual(cards.map(\.page), [
+            .item(cards[0]),
+            .title(kind: "series", tmdbId: 9001),
+            .title(kind: "series", tmdbId: 9002),
+            .title(kind: "movie", tmdbId: 9003),
+        ])
+        guard case .item(let library) = cards[0].page else { return XCTFail("a library card opens its item") }
+        XCTAssertEqual(library.id, 5)
+        // a library card that carries a TMDB id too still opens its item
+        let both = Card(id: 7, kind: .movie, title: "Film", tmdbId: 603)
+        XCTAssertEqual(both.page, .item(both))
+        // so does anything without a TMDB id, and an album with one: only a movie or show has a title page
+        XCTAssertEqual(Card(id: 0, kind: .movie, title: "Far").page, .item(Card(id: 0, kind: .movie, title: "Far")))
+        let album = Card(id: 0, kind: .album, title: "A", tmdbId: 9)
+        XCTAssertEqual(album.page, .item(album))
+    }
+
+    /// A kid's profile: the server sends it no addon card and no Family shelf, so none shows and none is startable; the
+    /// title's Family comes back empty.
+    func testAKidProfileGetsNoAddonOrFamilyCards() async throws {
+        let kidHome = """
+        {"hero":[{"id":5,"kind":"series","title":"Show"}],"shelves":[
+          {"id":"continue","title":"Continue","cards":[{"id":7,"kind":"movie","title":"Film","progress":0.4}]},
+          {"id":"recent-movies","title":"Movies","cards":[{"id":7,"kind":"movie","title":"Film"}]}]}
+        """
+        let transport = MockTransport { request in
+            switch request.pathAndQuery {
+            case "/api/home?addons=1&family=1": return .json(kidHome)
+            case "/api/title/series/9001/family": return .json(#"{"members":[]}"#)
+            default: return .json("{}", status: 404)
+            }
+        }
+        let client = APIClient(baseURL: base, token: "t", transport: transport)
+        let home = try await client.home(online: true)
+        XCTAssertNil(home.shelf("family"))
+        let cards = home.shelves.flatMap(\.cards)
+        XCTAssertEqual(cards.map(\.id), [7, 7])
+        XCTAssertTrue(cards.allSatisfy { !$0.isOnline && $0.addonId.isEmpty && $0.viewer == nil && $0.onlineStart == nil })
+        let members = try await client.titleFamily(kind: "series", tmdbId: 9001)
+        XCTAssertEqual(members, [])
+        XCTAssertEqual(transport.requests.map(\.pathAndQuery), ["/api/home?addons=1&family=1", "/api/title/series/9001/family"])
     }
 
     // MARK: selecting an online card

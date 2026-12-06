@@ -1769,7 +1769,7 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
 
 ## Titles watched outside the library (Family & TV)
 
-- Home asks `GET /api/home?addons=1&family=1` (`APIClient.home(online:)`, the Top Shelf passes `false`): the addons'
+- Home asks `GET /api/home?addons=1&family=1` (`APIClient.home(online:)`, off by default: Home and the shelves' «See All» grid opt in, the Top Shelf does not): the addons'
   «Продолжить» (core ids 0; `tmdbKind`, `tmdbId`, `addonId`, `key`, season/episode/resumeSec), on the Family profile
   also its members' online places (each with a `viewer`), and the shelf «Семья смотрит» with the online part. A card with
   `id` 0 and a `tmdbId` is `isOnline`: `openable` keeps it (a followed title of «New Releases» too), keyed by its addon's
@@ -1779,7 +1779,8 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   episode. On the Family's member card (`viewer.positionMs > 0`) the member's place is taken first
   (`POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`; a 404 is no error, any other refusal stops with its words).
   With no way to run yet (addons not loaded, or the card is no addon's) the title's page opens; so do the long press
-  («Details») and every card on a poster shelf (`Card.route`).
+  («Details») and every card on a poster shelf or in a shelf's «See All» grid (`Card.route`, from the kit's `Card.page`: never
+  `Route.item` for a card that may be online).
 - The page of a title off the library asks `GET /api/title/{kind}/{tmdbId}/family` (empty for a kid and a library title;
   404/405 from an older core is none): the `FamilyLine` and its sheet as on a library page, each place with `itemId` 0
   and its `addonId`. Continuing takes the place (adopt), then runs that addon's way quick; a next episode or one not

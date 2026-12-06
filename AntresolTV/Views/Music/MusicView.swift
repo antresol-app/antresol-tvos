@@ -240,7 +240,8 @@ struct CardGrid: View {
                     spacing: Theme.Layout.gridRowSpacing
                 ) {
                     ForEach(list.items, id: \.uniqueKey) { card in
-                        NavigationLink(value: Route.item(card)) {
+                        // An online card (a followed title off the library) has no item to open: its title page does.
+                        NavigationLink(value: card.route) {
                             PosterCard(card: card, shape: shape, width: cellWidth)
                         }
                         .buttonStyle(CardButtonStyle())
