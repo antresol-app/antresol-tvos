@@ -8,7 +8,8 @@ import Foundation
 /// the server took the answer: a server without the call (`404`, `405`), or one that could not be
 /// reached, is asked again at the next start, so a server updated later still learns it. A fresh
 /// sign-in does not set the flag for the same reason (the server may have been an older one).
-public final class PlatformReporter: Sendable {
+/// `@unchecked`: `UserDefaults` is thread-safe but not marked `Sendable` (as `WayDefaults`).
+public final class PlatformReporter: @unchecked Sendable {
     private let defaults: UserDefaults
     private let running = Locked<Set<String>>([])
 
