@@ -1,0 +1,59 @@
+{
+    "hero": [],
+    "shelves": [
+        {
+            "id": "continue",
+            "title": "Continue Watching",
+            "cards": [
+                {
+                    "id": 31,
+                    "kind": "episode",
+                    "title": "The Second One",
+                    "subtitle": "Demo Show · S1 E2",
+                    "poster": "/api/images/local/30/poster",
+                    "backdrop": "/api/images/local/30/backdrop",
+                    "progress": 0.02,
+                    "badges": [],
+                    "onServer": true,
+                    "seriesId": 30,
+                    "season": 1,
+                    "episode": 2,
+                    "viewer": {
+                        "userId": 4,
+                        "name": "Anna",
+                        "avatar": "grad-3",
+                        "photo": "/api/profiles/4/photo?v=2",
+                        "positionMs": 43000
+                    }
+                },
+                {
+                    "id": 19,
+                    "kind": "movie",
+                    "title": "Big Buck Demo",
+                    "subtitle": "",
+                    "year": 2019,
+                    "poster": "/api/images/local/19/poster",
+                    "backdrop": "/api/images/local/19/backdrop",
+                    "progress": 0.33,
+                    "badges": ["1080p"],
+                    "onServer": true
+                },
+                {
+                    "id": 22,
+                    "kind": "movie",
+                    "title": "Plain Clip",
+                    "subtitle": "",
+                    "progress": 0.0,
+                    "badges": [],
+                    "onServer": true,
+                    "viewer": {
+                        "userId": 5,
+                        "name": "Boris",
+                        "avatar": "grad-9",
+                        "positionMs": 0
+                    }
+                }
+            ]
+        }
+    ]
+}

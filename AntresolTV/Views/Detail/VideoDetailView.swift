@@ -274,13 +274,20 @@ struct VideoDetailView: View {
             WayWatchButtons(target: wayTarget, card: shownCard, hasPlay: false)
         }
         Button {
-            playback.play(shownCard, from: .resume)
+            // the page offers the own mark itself: the player does not ask again
+            playback.play(shownCard, from: .resume, asksOwnMark: model.ownMark == nil)
         } label: {
-            Label(model.canResume ? LocalizedStringKey("Resume") : LocalizedStringKey("Play"), systemImage: "play.fill")
+            if let family = model.viaFamily, model.canResume, let progress = model.progress {
+                Label("Continue from \(PlaybackTime.clock(ResumePolicy.videoStartSec(progress))) · \(family)", systemImage: "play.fill")
+            } else {
+                Label(model.canResume ? LocalizedStringKey("Resume") : LocalizedStringKey("Play"), systemImage: "play.fill")
+            }
         }
         .buttonStyle(PillButtonStyle(kind: .primary))
         .focused($focusedButton, equals: .play)
         .disabled(!hasFile)
+
+        ownMarkButton
 
         if model.canResume {
             Button {
@@ -343,11 +350,16 @@ struct VideoDetailView: View {
     private var seriesActions: some View {
         let next = nextEpisode
         Button {
-            // the app picks the episode: where the others are in the series is worth offering
-            playback.play(next?.card ?? shownCard, from: .resume, familyOffer: .series)
+            // the app picks the episode: where the others are in the series is worth offering; the page offers the own
+            // mark itself, so the player does not ask again
+            playback.play(next?.card ?? shownCard, from: .resume, familyOffer: .series, asksOwnMark: model.ownMark == nil)
         } label: {
             Label {
-                Text(verbatim: Self.playTitle(for: next))
+                if let family = model.viaFamily, (next?.progress ?? 0) > 0 {
+                    Text(verbatim: Self.playTitle(for: next) + " · " + family)
+                } else {
+                    Text(verbatim: Self.playTitle(for: next))
+                }
             } icon: {
                 Image(systemName: "play.fill")
             }
@@ -355,6 +367,8 @@ struct VideoDetailView: View {
         .buttonStyle(PillButtonStyle(kind: .primary))
         .focused($focusedButton, equals: .play)
         .disabled(model.detail != nil && next == nil)
+
+        ownMarkButton
 
         if let wayTarget = model.wayTarget {
             WayWatchButtons(target: wayTarget, card: shownCard, hasPlay: next != nil || model.detail == nil)
@@ -377,6 +391,51 @@ struct VideoDetailView: View {
             .buttonStyle(PillButtonStyle(kind: .glass))
             .disabled(model.busy.contains(.watched(detail.id)))
         }
+    }
+
+    /// «Вернуться к своей отметке С1 Э2 0:43»: a Family member's own place, from before the Family's watching moved
+    /// it. The marks go back (the library's and the addons' of this title), then the mark's episode plays from there.
+    @ViewBuilder
+    private var ownMarkButton: some View {
+        if let own = model.ownMark {
+            Button {
+                Task { await returnToOwnMark() }
+            } label: {
+                Label {
+                    Text("Back to My Mark \(FamilyText.ownPlace(own.place))")
+                } icon: {
+                    if model.busy.contains(.ownMark) {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "bookmark.fill")
+                    }
+                }
+            }
+            .buttonStyle(PillButtonStyle(kind: .glass))
+            .accessibilityIdentifier("detail.ownMark")
+        }
+    }
+
+    private func returnToOwnMark() async {
+        var seen = Set<String>()
+        let ways = model.wayTarget.map { addons.ways(for: $0, role: .watch).map(\.addonId).filter { seen.insert($0).inserted } } ?? []
+        guard let start = await model.returnToOwnMark(addons: ways, using: appState) else { return }
+        switch start {
+        case .item(let id, let positionSec):
+            playback.play(ownCard(id), from: .at(positionSec), familyOffer: .none, asksOwnMark: false)
+        case .series(let id):
+            let series = model.detail?.id == id ? shownCard : Card(id: id, kind: .series, title: shownCard.title)
+            playback.play(series, from: .resume, familyOffer: .none, asksOwnMark: false)
+        case .way:
+            break
+        }
+    }
+
+    /// The page's movie or episode, or the series' episode of the mark.
+    private func ownCard(_ id: Int) -> Card {
+        if id == shownCard.id { return shownCard }
+        if let episode = model.detail?.seasons.lazy.flatMap(\.episodes).first(where: { $0.id == id }) { return episode.card }
+        return Card(id: id, kind: .episode, title: shownCard.title, seriesId: model.detail?.seriesId ?? model.detail?.id)
     }
 
     @ViewBuilder

@@ -1,0 +1,13 @@
+{
+    "own": {
+        "season": 1,
+        "episode": 2,
+        "positionMs": 43000
+    },
+    "viaFamily": null,
+    "current": {
+        "season": 1,
+        "episode": 5,
+        "positionMs": 120000
+    }
+}

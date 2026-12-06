@@ -18,6 +18,9 @@ final class VideoDetailModel {
     private(set) var state: State = .loading
     /// Saved position of a movie or episode (`GET /api/progress`).
     private(set) var progress: PlaybackProgress?
+    /// A series' place (`GET /api/progress` of the series): for a Family member, whose watching it is and its own
+    /// mark («Вернуться к своей отметке»).
+    private(set) var seriesPlace: PlaybackProgress?
     /// A series' full episode list (`/api/tracking/.../episodes`), nil when the server
     /// has none for it (older than 0.5.0, the title hidden by the age filter, an error).
     private(set) var tracking: TrackingEpisodes?
@@ -43,6 +46,7 @@ final class VideoDetailModel {
     enum Action: Hashable {
         case watchlist
         case watched(Int)
+        case ownMark
     }
 
     init(card: Card) {
@@ -104,6 +108,8 @@ final class VideoDetailModel {
                 guide = nil
                 return
             }
+            // A failed request keeps what was shown.
+            if let place = try? await client.progress(itemId: detail.id), self.detail?.id == detail.id { seriesPlace = place }
             // The library's seasons show at once (with the last full list on a refresh);
             // the full list replaces them when the server has one. Any failure (404/405
             // from servers before 0.5.0, a title the age filter hides) keeps the library's.
@@ -118,6 +124,46 @@ final class VideoDetailModel {
             guard !Task.isCancelled else { return }
             let message = appState.message(for: error)
             if detail == nil, let message { state = .failed(message) }
+        }
+    }
+
+    // MARK: The own mark
+
+    /// A Family member's own mark here, to go back to: the movie's or episode's, or the series' (the episode it was
+    /// left at). nil for anyone else and while the page loads.
+    var ownMark: OwnMarkReturn? {
+        guard let detail else { return nil }
+        switch detail.kind {
+        case .movie, .episode: return OwnMarkReturn.library(progress, itemId: detail.id, seriesId: detail.seriesId)
+        case .series: return OwnMarkReturn.library(seriesPlace, itemId: detail.id, seriesId: detail.id)
+        default: return nil
+        }
+    }
+
+    /// The Family whose watching this profile's place here comes from, when it is known.
+    var viaFamily: String? {
+        (detail?.kind == .series ? seriesPlace : progress)?.viaFamily?.name
+    }
+
+    /// «Вернуться к своей отметке»: the library's rows go back to the own mark, and so do those of `addons` (the ways
+    /// that play this title, whose histories a Family wrote too). Answers what plays now; nil when it failed (the
+    /// page shows why) or another press is under way.
+    func returnToOwnMark(addons: [String], using appState: AppState) async -> OwnMarkStart? {
+        guard var back = ownMark, let client = appState.client, !busy.contains(.ownMark) else { return nil }
+        busy.insert(.ownMark)
+        actionError = nil
+        defer { busy.remove(.ownMark) }
+        if let target = wayTarget {
+            back.target = target
+            back.addons = addons
+        }
+        do {
+            let start = try await client.returnToOwnMark(back)
+            await load(using: appState)
+            return start
+        } catch {
+            actionError = appState.message(for: error)
+            return nil
         }
     }
 

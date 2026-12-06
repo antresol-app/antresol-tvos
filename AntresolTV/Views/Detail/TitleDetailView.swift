@@ -17,6 +17,10 @@ final class TitleDetailModel {
     private(set) var state: State = .loading
     /// A show's seasons and episodes, nil without a list (a movie, or none known).
     private(set) var guide: EpisodeGuide?
+    /// A Family member's own mark in an addon's history of the title (`x/app/own`), to go back to; nil for none.
+    private(set) var ownMark: OwnMarkReturn?
+    /// «Вернуться к своей отметке» is under way.
+    private(set) var returningToOwnMark = false
     var selectedSeasonNumber: Int?
 
     init(ref: TitleRef) {
@@ -36,6 +40,38 @@ final class TitleDetailModel {
     var selectedSeason: GuideSeason? {
         guard let guide else { return nil }
         return guide.seasons.first { $0.number == selectedSeasonNumber } ?? guide.seasons.first
+    }
+
+    /// Asks the addons that play the title for this profile's own mark in their history; the first that has one is
+    /// offered. An addon that keeps no marks (no route), or does not answer, offers none.
+    func loadOwnMark(addons: [String], using appState: AppState) async {
+        guard let client = appState.client, appState.currentUser?.isKid != true else { return }
+        let target = target
+        for addon in addons {
+            let answer = try? await client.addonOwn(addon: addon, target: target)
+            guard !Task.isCancelled else { return }
+            if let back = OwnMarkReturn.addon(answer, addon: addon, target: target) {
+                ownMark = back
+                return
+            }
+        }
+        ownMark = nil
+    }
+
+    /// «Вернуться к своей отметке»: the addon's history of the title goes back to the own mark; true when it did. A
+    /// refusal (409: nothing to go back to) shows the server's words.
+    func returnToOwnMark(using appState: AppState) async -> Bool {
+        guard let back = ownMark, let client = appState.client, !returningToOwnMark else { return false }
+        returningToOwnMark = true
+        defer { returningToOwnMark = false }
+        do {
+            _ = try await client.returnToOwnMark(back)
+            ownMark = nil
+            return true
+        } catch {
+            if let message = appState.message(for: error) { appState.showNotice(message) }
+            return false
+        }
     }
 
     func load(using appState: AppState) async {
@@ -70,6 +106,7 @@ struct TitleDetailView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(AddonWays.self) private var addons
+    @Environment(PlaybackCoordinator.self) private var playback
     @State private var model: TitleDetailModel
     @State private var wayStates = WayStateModel()
     @Environment(KidRequests.self) private var requests
@@ -98,6 +135,9 @@ struct TitleDetailView: View {
         .task(id: model.info?.kidRequest != nil) { if model.info?.kidRequest != nil { await requests.load(using: appState) } }
         .task(id: WayPollKey(target: model.target, snapshot: addons.snapshot, revision: addons.revision)) {
             await wayStates.poll(target: model.target, ways: addons.ways(for: model.target), using: appState)
+        }
+        .task(id: WayPollKey(target: model.target, snapshot: addons.snapshot, revision: playback.completedSessions)) {
+            await model.loadOwnMark(addons: watchAddons, using: appState)
         }
     }
 
@@ -196,6 +236,41 @@ struct TitleDetailView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// The addons that play the title, each once, in the order of their ways.
+    private var watchAddons: [String] {
+        var seen = Set<String>()
+        return addons.ways(for: model.target, role: .watch).map(\.addonId).filter { seen.insert($0).inserted }
+    }
+
+    /// «Вернуться к своей отметке С1 Э2 0:43»: the addon's history goes back to the own mark, then its way runs at once
+    /// (it goes on from there).
+    @ViewBuilder
+    private var ownMarkButton: some View {
+        if let own = model.ownMark {
+            Button {
+                Task {
+                    guard let addon = own.addon, await model.returnToOwnMark(using: appState) else { return }
+                    let ways = addons.ways(for: model.target, role: .watch).filter { $0.addonId == addon }
+                    let chosen = addons.menu(for: model.target)?.defaultWay
+                    guard let way = ways.first(where: { $0.id == chosen?.id }) ?? ways.first else { return }
+                    addons.start(WayLaunch(way: way, target: model.target, card: card), choose: false, appState: appState, playback: playback)
+                }
+            } label: {
+                Label {
+                    Text("Back to My Mark \(FamilyText.ownPlace(own.place))")
+                } icon: {
+                    if model.returningToOwnMark {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "bookmark.fill")
+                    }
+                }
+            }
+            .buttonStyle(PillButtonStyle(kind: .glass))
+            .accessibilityIdentifier("title.ownMark")
+        }
+    }
+
     @ViewBuilder
     private var actions: some View {
         ActionRow {
@@ -204,6 +279,7 @@ struct TitleDetailView: View {
                 RequestActions(ask: KidRequestAsk(kind: info.kind, tmdbId: info.tmdbId, title: card.title), state: state)
             }
             WayWatchButtons(target: model.target, card: card, hasPlay: false)
+            ownMarkButton
             WayKeepButtons(target: model.target, card: card, states: wayStates)
             // The library has it after all (added since the search): its own page plays it.
             if let info = model.info, info.inLibrary, let itemId = info.libraryItemId, itemId > 0 {

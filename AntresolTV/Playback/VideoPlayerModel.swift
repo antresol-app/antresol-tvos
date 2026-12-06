@@ -17,8 +17,9 @@ final class VideoPlayerModel {
     enum State: Equatable {
         case preparing
         /// Waiting for "Resume from …" / "Play" and "Start Over", and the places of other profiles
-        /// (`family`: «Дарья · 1:12:40»; empty: as before).
-        case resumePrompt(positionSec: Double, family: [FamilyMember])
+        /// (`family`: «Дарья · 1:12:40»; empty: as before). A Family member whose place the Family's watching moved
+        /// also gets its own mark (`own`: «Моя отметка · С1 Э2 0:43»).
+        case resumePrompt(positionSec: Double, family: [FamilyMember], own: OwnMarkReturn? = nil)
         case playing
         case failed(String)
     }
@@ -74,6 +75,11 @@ final class VideoPlayerModel {
     /// Which other profiles' places the prompt may offer (`FamilyOffer`): what the start asked for, and
     /// nothing for the episode that follows by itself or once the prompt has been shown.
     private var familyOffer: FamilyOffer
+    /// The prompt may offer the own mark: the first open only, and not when the page that started it offered it.
+    private var asksOwnMark: Bool
+    /// The addons that play titles of a kind (`movie`, `series`) for this profile: «Моя отметка» puts their own
+    /// history back too. Set by the screen.
+    @ObservationIgnored var ownMarkAddons: @MainActor (String) -> [String] = { _ in [] }
     /// The skip state of the current file.
     private var skip = SkipTracker(segments: [])
     /// The pill of the segment playing, as of the last position tick.
@@ -117,6 +123,7 @@ final class VideoPlayerModel {
         self.request = request
         self.card = request.card
         self.familyOffer = request.familyOffer
+        self.asksOwnMark = request.asksOwnMark
     }
 
     // MARK: - Lifecycle
@@ -150,8 +157,50 @@ final class VideoPlayerModel {
 
     /// The answer to the resume prompt.
     func choose(resume: Bool) async {
-        guard case .resumePrompt(let position, _) = state else { return }
+        guard case .resumePrompt(let position, _, _) = state else { return }
         await begin(at: resume ? position : 0)
+    }
+
+    /// «Моя отметка»: what the Family wrote over this profile's place goes back to its own mark (the library's, and
+    /// the addons' that play the title too), then the mark's episode plays from there; a finished one plays the
+    /// series on. A refusal is the error screen (Try Again opens the item again).
+    func chooseOwnMark() async {
+        guard case .resumePrompt(_, _, let own?) = state, let client else { return }
+        state = .preparing
+        do {
+            var back = own
+            back.target = await addonTarget(of: back, client: client)
+            back.addons = back.target.map { ownMarkAddons($0.kind) } ?? []
+            switch try await client.returnToOwnMark(back) {
+            case .item(let id, let positionSec):
+                if id != item?.id {
+                    try setItem(try await client.item(id: id), client: client)
+                }
+                await begin(at: positionSec)
+            case .series(let id):
+                familyOffer = .none
+                await open(Card(id: id, kind: .series, title: card.title), from: .resume)
+            case .way:
+                break
+            }
+        } catch {
+            fail(error)
+        }
+    }
+
+    /// What the addons name the title of a library mark by (the movie's or the series' TMDB id); nil when no addon
+    /// plays such titles or the id is not known.
+    private func addonTarget(of back: OwnMarkReturn, client: APIClient) async -> WayTarget? {
+        let kind = back.seriesId == nil ? "movie" : "series"
+        guard back.library != nil, !ownMarkAddons(kind).isEmpty else { return nil }
+        let tmdbId: Int?
+        if let seriesId = back.seriesId {
+            tmdbId = try? await client.item(id: seriesId).tmdbId
+        } else {
+            tmdbId = item?.tmdbId
+        }
+        guard let tmdbId, tmdbId > 0 else { return nil }
+        return WayTarget(kind: kind, tmdbId: tmdbId, inLibrary: true)
     }
 
     /// The prompt's row of another profile: their place becomes this profile's own (the server
@@ -332,6 +381,7 @@ final class VideoPlayerModel {
             async let others: [FamilyMember] = otherPlaces(of: detail, scope: scope, client: client)
             try setItem(detail, client: client)
             var position: Double = 0
+            var saved: PlaybackProgress?
             if let fixed {
                 position = fixed
             } else if start != .beginning {
@@ -339,16 +389,19 @@ final class VideoPlayerModel {
                 // empty one): playing from 0 would write over the saved position, so the
                 // error is shown with Try Again instead.
                 if asksEarly, detail.id == target.id {
-                    position = ResumePolicy.videoStartSec(try await early)
+                    saved = try await early
                 } else {
-                    position = ResumePolicy.videoStartSec(try await client.progress(itemId: detail.id))
+                    saved = try await client.progress(itemId: detail.id)
                 }
+                position = ResumePolicy.videoStartSec(saved)
             }
+            let own = asksOwnMark && scope != .none ? await ownMark(of: detail, saved: saved, scope: scope, client: client) : nil
             let offers = FamilyResume.offers(await others, playing: detail.id, ownMs: Int(position * 1000), scope: scope)
-            if FamilyResume.showsPrompt(asksForOwn: start == .ask, ownSec: position, offers: offers) {
+            if FamilyResume.showsPrompt(asksForOwn: start == .ask, ownSec: position, offers: offers) || own != nil {
                 isSwitching = false
                 familyOffer = .none
-                state = .resumePrompt(positionSec: position, family: offers)
+                asksOwnMark = false
+                state = .resumePrompt(positionSec: position, family: offers, own: own)
                 return
             }
             await begin(at: position)
@@ -390,6 +443,26 @@ final class VideoPlayerModel {
             group.cancelAll()
             return first ?? []
         }
+    }
+
+    /// A Family member's own mark in what is about to play: the movie's or episode's own (from its saved progress),
+    /// else, when the app picked the episode (`.series`), the series' (the episode it was left at). nil for anyone
+    /// else; the series' answer is not waited for long.
+    private func ownMark(of detail: ItemDetail, saved: PlaybackProgress?, scope: FamilyOffer, client: APIClient) async -> OwnMarkReturn? {
+        guard detail.kind == .movie || detail.kind == .episode else { return nil }
+        if let back = OwnMarkReturn.library(saved, itemId: detail.id, seriesId: detail.seriesId) { return back }
+        guard scope == .series, detail.kind == .episode, let seriesId = detail.seriesId else { return nil }
+        let series = await withTaskGroup(of: PlaybackProgress?.self) { group in
+            group.addTask { try? await client.progress(itemId: seriesId) }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(Self.familyPatience))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        return OwnMarkReturn.library(series, itemId: seriesId, seriesId: seriesId)
     }
 
     /// How long the prompt waits for the family's answer before it goes on without it.

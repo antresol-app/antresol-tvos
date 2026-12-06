@@ -171,8 +171,10 @@ struct CardCaption: View {
         }
     }
 
-    /// The context line ("Artist", "Show · Season 1, Episode 2"), else the year.
+    /// A member's place on the Family's «Продолжить» («Anna · 0:43»), else the context line ("Artist", "Show · Season 1,
+    /// Episode 2"), else the year.
     private var secondary: String? {
+        if let viewer = card.viewerLine { return viewer }
         if !card.subtitle.isEmpty { return card.subtitle }
         return card.year.map(String.init)
     }

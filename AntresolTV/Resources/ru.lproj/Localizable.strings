@@ -425,3 +425,9 @@
 "from %@" = "от %@";
 "Not now" = "Не сейчас";
 "▲ Watch" = "▲ Смотреть";
+
+/* «Семья»: a member's own mark, from before the Family's watching moved its place */
+"Continue from %@ · %@" = "Продолжить с %@ · %@";
+"My Mark · %@" = "Моя отметка · %@";
+"Back to My Mark %@" = "Вернуться к своей отметке %@";
+"watched" = "просмотрено";

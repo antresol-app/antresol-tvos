@@ -237,10 +237,14 @@ public struct PlaybackProgress: Decodable, Hashable, Sendable {
     public var fraction: Double
     /// nil when there is no progress yet.
     public var updatedAt: String?
+    /// A Family member's own mark to go back to (`POST /api/progress/{id}/own`); nil for anyone else.
+    public var own: OwnMark?
+    /// The Family whose watching the place comes from (nil: the profile's own, or a name not known).
+    public var viaFamily: FamilyRef?
 
     public init(
         positionMs: Int = 0, durationMs: Int = 0, finished: Bool = false, locator: String = "",
-        fraction: Double = 0, updatedAt: String? = nil
+        fraction: Double = 0, updatedAt: String? = nil, own: OwnMark? = nil, viaFamily: FamilyRef? = nil
     ) {
         self.positionMs = positionMs
         self.durationMs = durationMs
@@ -248,9 +252,11 @@ public struct PlaybackProgress: Decodable, Hashable, Sendable {
         self.locator = locator
         self.fraction = fraction
         self.updatedAt = updatedAt
+        self.own = own
+        self.viaFamily = viaFamily
     }
 
-    enum CodingKeys: String, CodingKey { case positionMs, durationMs, finished, locator, fraction, updatedAt }
+    enum CodingKeys: String, CodingKey { case positionMs, durationMs, finished, locator, fraction, updatedAt, own, viaFamily }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -260,6 +266,8 @@ public struct PlaybackProgress: Decodable, Hashable, Sendable {
         locator = c.value(.locator, default: "")
         fraction = c.value(.fraction, default: 0)
         updatedAt = c.optional(.updatedAt)
+        own = c.optional(.own)
+        viaFamily = c.optional(.viaFamily)
     }
 
     public var exists: Bool {

@@ -12,6 +12,11 @@ enum FamilyText {
             : String(localized: "S\(code.season) E\(code.episode)", bundle: .localized)
     }
 
+    /// A member's own mark: «S1 E2 0:43», «0:43» for a movie, «S1 E2 watched».
+    static func ownPlace(_ place: OwnPlace) -> String {
+        place.text(code: code, watched: String(localized: "watched", bundle: .localized))
+    }
+
     /// «34 min», «1 h 50 min».
     static func minutes(_ minutes: Int) -> String {
         VideoDetailView.duration(minutes: minutes)

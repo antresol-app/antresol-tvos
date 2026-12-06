@@ -1736,3 +1736,33 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   `/mock/sendto/slow/<seconds>` on the second port.
 - UI runs need a signed simulator build (the server address lives in the Keychain: `CODE_SIGNING_ALLOWED=NO` leaves the app on the server screen) and
   must be silent: the run here used a copy of the mock with `sample.mp4` stripped of its audio (`ffmpeg -an -c copy`).
+
+## The Family's «Продолжить» and the member's own mark (Family & TV)
+
+- Core v0.8.44: a «Продолжить» card of the Family profile that is a member's own place carries `viewer`
+  `{userId, name, avatar, photo, positionMs}`; the card's line is then «Anna · 0:43» (`Card.viewerLine`, the name alone at
+  0), otherwise the line is as before. `GET /api/progress/{id}` gives a member `own` `{itemId, season?, episode?,
+  positionMs, played}` (a series': the episode it was left at) and `viaFamily` `{id, name}`; `POST /api/progress/{id}/own`
+  puts the rows a Family wrote back (a series: the whole series) and answers like the GET; 404 when there is no mark.
+- The online addon (v0.2.1) keeps its own history: `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}`
+  (`viaFamily` is a plain name, and null does not make the place the profile's own: a mark is offered by `own`);
+  `POST x/app/own {kind, tmdbId}` → 204, 409 «Своего места здесь нет» when there is nothing to go back to (shown in the
+  server's words, it is not "the way is gone"). An addon without the route (404/405) keeps no marks.
+- Kit: `Models/OwnMark.swift` (`CardViewer`, `OwnMark`, `FamilyRef`, `AddonPlace`, `AddonOwnAnswer`, `OwnPlace`,
+  `OwnMarkReturn`, `OwnMarkStart`), `Networking/APIClient+OwnMark.swift` (`restoreOwnMark`, `addonOwn`, `restoreAddonOwn`,
+  `returnToOwnMark`). `returnToOwnMark` does the library's POST first, then (a library title the addons also play) a POST
+  `x/app/own` to each addon that plays it, their refusals ignored; for a title off the library the addon's POST alone,
+  its refusal the error. What plays after: the mark's item from its place; a finished episode plays the series on;
+  a finished movie from the start; an addon's mark runs its way at once (`quick`, it goes on from the own place).
+- Player prompt: the first open of a movie or episode (not from the start, not a fixed place, not a kid, not
+  `asksOwnMark: false`) asks the item's progress; with an `own` mark the prompt shows the Family's place first
+  («Продолжить с 12:00 · Семья», or «Смотреть · Семья» with no position) and «Моя отметка · С1 Э2 0:43» under it,
+  then the family rows and «Начать сначала». When the app picked the episode (`.series`: Continue, a series card) and the
+  episode has no mark of its own, the series' progress is asked (at most 3 s). The prompt then is a list.
+- Title pages: a movie, episode or series page shows «Вернуться к своей отметке С1 Э2 0:43» after the primary button
+  (whose label names the Family: «Продолжить с 12:00 · Семья», «Продолжить С1, Э5 · Семья»); the page's own Play then
+  does not ask again (`asksOwnMark: false`). The page of a title off the library asks each addon that plays it for
+  `x/app/own`; the first with a mark gets the button, which restores then runs that addon's way (the remembered one if it
+  is that addon's).
+- Not done: a library title whose only mark is the addon's shows no button on its library page (the addon's is put back
+  beside the library's when the library has one).

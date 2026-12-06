@@ -30,13 +30,15 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
     /// Episode cards only: a 16:9 still of this episode (its own stored still, else a frame
     /// of its video), or `""`. Episode tiles show it before the series' backdrop or poster.
     public var thumb: String
+    /// A card of the Family profile's «Продолжить» that is a member's own place: whose it is and where.
+    public var viewer: CardViewer?
 
     public init(
         id: Int, kind: ItemKind, title: String, subtitle: String = "", year: Int? = nil,
         poster: String = "", backdrop: String = "", logo: String = "", progress: Double = 0,
         badges: [String] = [], onServer: Bool = true, seriesId: Int? = nil,
         season: Int? = nil, episode: Int? = nil, resumeSec: Double? = nil,
-        watched: Bool = false, thumb: String = ""
+        watched: Bool = false, thumb: String = "", viewer: CardViewer? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -55,11 +57,12 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
         self.resumeSec = resumeSec
         self.watched = watched
         self.thumb = thumb
+        self.viewer = viewer
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, subtitle, year, poster, backdrop, logo, progress, badges, onServer
-        case seriesId, season, episode, resumeSec, watched, thumb
+        case seriesId, season, episode, resumeSec, watched, thumb, viewer
     }
 
     public init(from decoder: Decoder) throws {
@@ -82,6 +85,7 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
         resumeSec = c.optional(.resumeSec)
         watched = c.value(.watched, default: false)
         thumb = c.value(.thumb, default: "")
+        viewer = c.optional(.viewer)
     }
 
     /// Artwork for a 16:9 episode tile, best first: the episode's own still, then the

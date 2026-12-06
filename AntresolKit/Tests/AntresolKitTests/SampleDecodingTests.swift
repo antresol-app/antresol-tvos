@@ -12,6 +12,7 @@ final class SampleDecodingTests: XCTestCase {
         return [
             "addon-app-info.json": d(AppInfo.self),
             "addon-app-search.json": d(AddonTitleList.self),
+            "addon-own.json": d(AddonOwnAnswer.self),
             "addon-run-input.json": d(WayRunResult.self),
             "addon-run-play.json": d(WayRunResult.self),
             "addon-state.json": d(WayStates.self),
@@ -29,6 +30,7 @@ final class SampleDecodingTests: XCTestCase {
             "health.json": d(ServerHealth.self),
             "hls-keepalive.json": d(HLSStatus.self),
             "home.json": d(HomeResponse.self),
+            "home-family.json": d(HomeResponse.self),
             "item-episode.json": d(ItemDetail.self),
             "item-movie.json": d(ItemDetail.self),
             "item-season.json": d(ItemDetail.self),
@@ -59,6 +61,7 @@ final class SampleDecodingTests: XCTestCase {
             "playlists.json": d(ItemsEnvelope<Playlist>.self),
             "profiles.json": d([Profile].self),
             "progress-get.json": d(PlaybackProgress.self),
+            "progress-own.json": d(PlaybackProgress.self),
             "search-music.json": d(SearchResults.self),
             "search.json": d(SearchResults.self),
             "setup-get.json": d(SetupStatus.self),

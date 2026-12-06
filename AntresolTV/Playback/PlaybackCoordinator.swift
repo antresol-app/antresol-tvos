@@ -38,6 +38,9 @@ final class PlaybackCoordinator {
         /// start («Continue from Their Place»); `.series` when the app picked the episode (the series' Play /
         /// Continue); else only those in this very film or episode.
         var familyOffer = FamilyOffer.sameItem
+        /// A Family member's prompt may offer its own mark («Моя отметка · С1 Э2 0:43»): not when the page that
+        /// started it offers it itself.
+        var asksOwnMark = true
     }
 
     /// A live channel to watch: the whole list, and the filter it was opened from (channel
@@ -98,8 +101,8 @@ final class PlaybackCoordinator {
     private var mediaKeys: MediaKeyStore?
     private var mediaKeyToken: String?
 
-    func play(_ card: Card, from start: StartPoint = .resume, fileId: Int? = nil, familyOffer: FamilyOffer = .sameItem) {
-        presented = Request(card: card, start: start, fileId: fileId, familyOffer: familyOffer)
+    func play(_ card: Card, from start: StartPoint = .resume, fileId: Int? = nil, familyOffer: FamilyOffer = .sameItem, asksOwnMark: Bool = true) {
+        presented = Request(card: card, start: start, fileId: fileId, familyOffer: familyOffer, asksOwnMark: asksOwnMark)
     }
 
     /// Opens the live player on `channel`; channel up / down moves through the channels of

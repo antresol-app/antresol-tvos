@@ -8,6 +8,7 @@ struct VideoPlayerView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var coordinator
+    @Environment(AddonWays.self) private var addons
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: VideoPlayerModel
@@ -25,11 +26,12 @@ struct VideoPlayerView: View {
             switch model.state {
             case .preparing:
                 PreparingView(card: model.card)
-            case .resumePrompt(let position, let family):
+            case .resumePrompt(let position, let family, let own):
                 ResumePromptView(
-                    card: model.card, positionSec: position, durationSec: model.durationSec, family: family,
+                    card: model.card, positionSec: position, durationSec: model.durationSec, family: family, own: own,
                     chooseOwn: { resume in Task { await model.choose(resume: resume) } },
-                    chooseFamily: { member in Task { await model.chooseFamily(member) } }
+                    chooseFamily: { member in Task { await model.chooseFamily(member) } },
+                    chooseOwnMark: { Task { await model.chooseOwnMark() } }
                 )
             case .playing:
                 PlayerViewController(
@@ -72,7 +74,14 @@ struct VideoPlayerView: View {
                 }
             }
         }
-        .task { await model.start(appState: appState, coordinator: coordinator) }
+        .task {
+            // «My Mark» puts back the history of the addons that play the title too
+            model.ownMarkAddons = { [addons] kind in
+                var seen = Set<String>()
+                return addons.ways(for: WayTarget(kind: kind, tmdbId: 0, inLibrary: true), role: .watch).map(\.addonId).filter { seen.insert($0).inserted }
+            }
+            await model.start(appState: appState, coordinator: coordinator)
+        }
         .onChange(of: appState.offer?.id) { offerArmed = false }
         .onChange(of: model.didFinish) { _, finished in
             if finished { dismiss() }
@@ -278,20 +287,28 @@ struct PreparingView: View {
 /// "Resume from 12:34" or "Start Over", over the item's artwork; with the places of other
 /// profiles (`family`) one row each between them: «Дарья · 1:12:40» (the avatar, the name, the
 /// place, and the episode when it is another one). Without a place of its own the first row is
-/// «Play» and there is no «Start Over».
+/// «Play» and there is no «Start Over». A Family member whose place the Family's watching moved
+/// (`own`) reads the first row as the Family's place («Continue from 12:00 · Family») and gets its own
+/// mark under it («My Mark · S1 E2 0:43»).
 private struct ResumePromptView: View {
     let card: Card
     let positionSec: Double
     let durationSec: Double
     let family: [FamilyMember]
+    var own: OwnMarkReturn?
     let chooseOwn: (Bool) -> Void
     let chooseFamily: (FamilyMember) -> Void
+    var chooseOwnMark: () -> Void = {}
 
     private enum Choice: Hashable {
         case own
+        case ownMark
         case startOver
         case member(Int)
     }
+
+    /// The choices are a list (one under the other, as wide as each other); else two buttons side by side.
+    private var isList: Bool { !family.isEmpty || own != nil }
 
     @FocusState private var focused: Choice?
 
@@ -340,7 +357,7 @@ private struct ResumePromptView: View {
                 }
             }
             GlassGroup(spacing: 28) {
-                if family.isEmpty {
+                if !isList {
                     HStack(spacing: 28) { choices }
                 } else {
                     VStack(alignment: .leading, spacing: 22) { choices }
@@ -348,7 +365,7 @@ private struct ResumePromptView: View {
             }
             .focusSection()
         }
-        if family.isEmpty {
+        if !isList {
             // the buttons' own width (the bar has none of its own)
             content.fixedSize(horizontal: true, vertical: false)
         } else {
@@ -362,7 +379,14 @@ private struct ResumePromptView: View {
             chooseOwn(true)
         } label: {
             Label {
-                if hasOwnPlace {
+                if let family = own?.family {
+                    // the Family's place, named
+                    if hasOwnPlace {
+                        Text("Continue from \(PlaybackTime.clock(positionSec)) · \(family)")
+                    } else {
+                        Text(verbatim: String(localized: "Play", bundle: .localized) + " · " + family)
+                    }
+                } else if hasOwnPlace {
                     Text("Resume from \(PlaybackTime.clock(positionSec))")
                 } else {
                     Text("Play")
@@ -370,13 +394,28 @@ private struct ResumePromptView: View {
             } icon: {
                 Image(systemName: "play.fill")
             }
-            .rowWidth(!family.isEmpty)
+            .rowWidth(isList)
         }
         // Two buttons: the first is the lit one, as it always was. A list: only the focused row is lit,
         // so it is clear which one has the focus.
-        .buttonStyle(PillButtonStyle(kind: family.isEmpty ? .primary : .glass))
+        .buttonStyle(PillButtonStyle(kind: isList ? .glass : .primary))
         .focused($focused, equals: .own)
         .accessibilityIdentifier("resume.own")
+        if let own {
+            Button {
+                chooseOwnMark()
+            } label: {
+                Label {
+                    Text("My Mark · \(FamilyText.ownPlace(own.place))")
+                } icon: {
+                    Image(systemName: "bookmark.fill")
+                }
+                .rowWidth(true)
+            }
+            .buttonStyle(PillButtonStyle(kind: .glass))
+            .focused($focused, equals: .ownMark)
+            .accessibilityIdentifier("resume.ownMark")
+        }
         ForEach(family) { member in
             Button {
                 chooseFamily(member)
@@ -398,7 +437,7 @@ private struct ResumePromptView: View {
                 chooseOwn(false)
             } label: {
                 Label("Start Over", systemImage: "arrow.counterclockwise")
-                    .rowWidth(!family.isEmpty)
+                    .rowWidth(isList)
             }
             .buttonStyle(PillButtonStyle(kind: .glass))
             .focused($focused, equals: .startOver)
