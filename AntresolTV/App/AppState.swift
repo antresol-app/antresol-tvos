@@ -507,12 +507,14 @@ final class AppState {
     #if DEBUG
     /// UI-test hooks, passed as launch arguments (`-AntresolResetSession YES`,
     /// `-AntresolServerURL <address>`, `-AntresolOpenURL <antresol://…>`): start from a clean
-    /// session and/or a given server, and open a link once signed in.
+    /// session (with «Ask Who's Watching at Launch» off again) and/or a given server, and open a link once signed in.
     private func applyLaunchOverrides() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "AntresolResetSession") {
             settings.serverURL = nil
             settings.lastUserId = nil
+            // «Спрашивать профиль при запуске» belongs to the device, but a clean session starts from its default.
+            askProfileAtLaunch = false
         }
         if let address = defaults.string(forKey: "AntresolServerURL"), let url = ServerAddress.normalize(address) {
             settings.serverURL = url
@@ -566,10 +568,18 @@ final class AppState {
     }
 
     /// Shares the signed-in session with the Top Shelf extension (or clears it) and asks
-    /// the system to reload the Top Shelf when that changed.
+    /// the system to reload the Top Shelf when that changed. While the app only decides who is watching
+    /// (starting up, or «Who's watching?» over a live session) the last profile's shelf stays
+    /// (`TopShelfSessionAction`); picking another profile replaces it.
     private func publishSharedSession() {
+        let action = TopShelfSessionAction.after(
+            signedIn: currentUser != nil,
+            launching: phase == .launching,
+            pickerOverSession: phase == .needsProfile && profileSwitch != nil
+        )
+        guard action != .keep else { return }
         let changed: Bool
-        if case .signedIn(let user) = phase, let server, let token = profileClient?.token {
+        if action == .publish, case .signedIn(let user) = phase, let server, let token = profileClient?.token {
             let session = SharedSession(serverURL: server.url, userId: user.id, language: language.serverCode)
             changed = SharedSessionStore.save(session, token: token)
         } else {

@@ -1642,3 +1642,14 @@ typed in Settings (`connect(to:)`) and a return from the background are not cold
 (Top Shelf, `antresol://`) that arrives while the picker is open waits (`MainShellView` does not open it while
 `currentUser` is nil) and opens for whoever is picked, so nothing plays under the question.
 `ProfileSwitchUITests.testAskAtLaunchOpensThePickerOnAColdStart` terminates and launches the app again.
+
+### Review fixes (round 2)
+
+- The Top Shelf keeps the last profile's shelf while the app only decides who is watching: `TopShelfSessionAction.after(signedIn:launching:pickerOverSession:)` (AntresolKit)
+  decides what `AppState.publishSharedSession` does: `.publish` for a signed-in profile, `.keep` while `.launching` and while «Who's watching?» is open over a live
+  session (`phase == .needsProfile && profileSwitch != nil`: a start with the setting on, or Switch Profile), `.clear` otherwise (signed out, 401, no profile, server
+  screen, unreachable server). Picking another profile replaces the shared session and token; Cancel publishes the same profile again (no change, no reload). Before this
+  every launch cleared the shared session at `.launching` and published it again once signed in.
+- `ProfileSwitchUITests.testTopShelfLinkAtAColdStartWaitsForThePick` pins the `MainShellView` link guard: on the QR port it signs in as the adult, turns the setting on,
+  starts the app again with `-AntresolOpenURL antresol://item/19`, expects no linked page under the question, picks the kid and expects its «Resume» page (before the
+  guard the hidden shell had consumed the link, so the picked profile's new shell never saw it). `-AntresolResetSession` also puts the setting back to off.

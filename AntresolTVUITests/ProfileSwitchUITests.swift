@@ -156,6 +156,46 @@ final class ProfileSwitchUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the start asked with the setting off")
     }
 
+    /// A Top Shelf link (`antresol://item/19`) that opens the app with «Спрашивать профиль при запуске» on waits for the pick: the
+    /// shell under the picker does not take it (the profile is not yet confirmed), and the profile that is picked (not the one the
+    /// start restored) opens it. On the QR port: the third profile is an adult without a password, the second the kid. The linked
+    /// page is told from Home by its «Mark as Watched» button (Home has a «Resume» of its own, so that one proves nothing).
+    func testTopShelfLinkAtAColdStartWaitsForThePick() {
+        let pairing = pairingServer
+        app.launchArguments += ["-AntresolResetSession", "YES", "-AntresolServerURL", pairing, "-AntresolNoDiscovery", "YES",
+                                "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"]
+        app.launch()
+        let phoneSignIn = app.buttons[tr("Sign In with the Remote")]
+        XCTAssertTrue(phoneSignIn.waitForExistence(timeout: 30), "no QR sign-in screen")
+        for _ in 0..<10 where !phoneSignIn.hasFocus { sleep(1) }
+        XCTAssertTrue(phoneSignIn.hasFocus, "focus is not on the remote sign-in: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30), "no profiles")
+        sleep(2)
+        remote.press(.right)
+        remote.press(.right)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "no Home")
+        sleep(3)
+        toggleAskAtLaunch(expecting: "On")
+
+        relaunch(server: pairing, extraArguments: ["-AntresolOpenURL", "antresol://item/19"])
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30), "the start did not ask who is watching")
+        sleep(3)
+        XCTAssertFalse(app.buttons[tr("Mark as Watched")].exists, "the linked page opened under the question")
+        // the picker starts on the restored profile (the third tile); the kid is the one to its left
+        snapshot("link-picker")
+        remote.press(.left)
+        sleep(1)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Mark as Watched")].waitForExistence(timeout: 40),
+                      "the profile that was picked did not get the linked page: \(focusedLabel)")
+        snapshot("link-opened-for-the-pick")
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker is still there")
+
+        toggleAskAtLaunch(expecting: "Off")
+    }
+
     // MARK: navigation
 
     /// Fresh session on the mock's main port, signed in as its second profile (a kid, no password).
@@ -215,10 +255,10 @@ final class ProfileSwitchUITests: XCTestCase {
     }
 
     /// A real start of the app with the saved session: terminated, launched again without resetting it.
-    private func relaunch() {
+    private func relaunch(server: String? = nil, extraArguments: [String] = []) {
         app.terminate()
-        app.launchArguments = ["-AntresolServerURL", server, "-AntresolNoDiscovery", "YES",
-                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"]
+        app.launchArguments = ["-AntresolServerURL", server ?? self.server, "-AntresolNoDiscovery", "YES",
+                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"] + extraArguments
         app.launch()
     }
 
@@ -265,6 +305,13 @@ final class ProfileSwitchUITests: XCTestCase {
     private var sidebarHasFocus: Bool {
         let frame = focusedFrame
         return frame.minX < 1 && frame.width < 600 && frame.height < 150 && frame.height > 0
+    }
+
+    /// The mock's port with QR sign-in: the one after the main port.
+    private var pairingServer: String {
+        let parts = server.split(separator: ":")
+        guard parts.count == 2, let port = Int(parts[1]) else { return server }
+        return "\(parts[0]):\(port + 1)"
     }
 
     private func attach(_ name: String, _ text: String) {

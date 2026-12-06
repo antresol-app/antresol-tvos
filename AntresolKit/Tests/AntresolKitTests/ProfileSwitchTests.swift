@@ -46,4 +46,25 @@ final class ProfileSwitchTests: XCTestCase {
         let expiredBusy = await APIClient(baseURL: base, token: "tok", transport: busy).sessionExpired()
         XCTAssertFalse(expiredBusy)
     }
+
+    /// The Top Shelf's shared session: published for a signed-in profile, kept while the app only decides who
+    /// (starting up, or the picker over a live session), cleared when nobody is signed in and nobody is being asked.
+    func testTheTopShelfKeepsTheLastShelfWhileWhoIsWatchingIsAsked() {
+        let table: [(signedIn: Bool, launching: Bool, picker: Bool, action: TopShelfSessionAction)] = [
+            (true, false, false, .publish),
+            (true, true, false, .publish),
+            (true, false, true, .publish),
+            (false, true, false, .keep),        // restoring the saved session
+            (false, false, true, .keep),        // «Who's watching?» over a live session
+            (false, true, true, .keep),
+            (false, false, false, .clear),      // signed out, 401, first run, server screen
+        ]
+        for row in table {
+            XCTAssertEqual(
+                TopShelfSessionAction.after(signedIn: row.signedIn, launching: row.launching, pickerOverSession: row.picker),
+                row.action,
+                "signedIn \(row.signedIn), launching \(row.launching), picker \(row.picker)"
+            )
+        }
+    }
 }
