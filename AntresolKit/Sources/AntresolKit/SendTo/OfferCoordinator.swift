@@ -206,7 +206,8 @@ public final class OfferCoordinator {
 
     /// «Watch»: the server takes the place over for the TV's profile, then `player` plays it from there.
     /// A refusal (`403`, `409`, a gone offer) closes the banner and goes to `onFailure` with the server's
-    /// text; a failure to reach the server keeps the banner, so it can be pressed again.
+    /// text; a server fault (5xx) or a failure to reach the server goes there too but keeps the banner, so
+    /// it can be pressed again.
     @discardableResult
     public func watch(player: OfferPlayer) async -> AcceptedOffer? {
         guard let offer = current, let service, !isAnswering else { return nil }
@@ -218,7 +219,9 @@ public final class OfferCoordinator {
         } catch is CancellationError {
             return nil
         } catch let error as APIError {
-            if case .server = error, current?.id == offer.id { hide() }
+            // A refusal (4xx) is final: the banner closes. A server fault (502 from the addon, 503 from the
+            // title service) leaves the offer as it is, like an unreachable server: to be pressed again.
+            if case .server(let status, _, _, _) = error, (400..<500).contains(status), current?.id == offer.id { hide() }
             onFailure?(error)
             return nil
         } catch {
@@ -234,9 +237,10 @@ public final class OfferCoordinator {
         return accepted
     }
 
-    /// «Not now»: the banner closes and the server drops the offer.
+    /// «Not now»: the banner closes and the server drops the offer. Nothing while «Watch» waits for its
+    /// answer: a second press there (the focus moved meanwhile) never declines.
     public func notNow() async {
-        guard let offer = current else { return }
+        guard !isAnswering, let offer = current else { return }
         hide()
         try? await service?.declineOffer(id: offer.id)
     }

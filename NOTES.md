@@ -1711,17 +1711,28 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   of the shown id hides it, `watch(player:)` accepts and hands the answer to an `OfferPlayer`; a server refusal (`APIError.server`) closes the banner and goes
   to `onFailure` with the server's text, an unreachable server keeps the banner.
 - App: `AppState` owns the coordinator and the event stream: the stream runs while the scene is `.active` with a signed-in profile (cancelled for the
-  background, the picker, sign-out; a new client gets a new stream; a stream that ended by itself after a `401` is opened again 5 s later if the profile is
-  still signed in), `onConnected` asks `pending` (`event`), and so do the start (`launch`), the return (`resume`) and a pick (`profileChosen`).
-  `OfferOverlay` (`Services/Offers.swift`) draws `OfferBanner` (`Design/Components`) at the shell's bottom (hidden under a player) and at the top of the
-  video and way players. Over a playing video the banner holds no button and says «▲ Watch»; Up (`OfferUpTrigger`: a press and a swipe recognizer on the
-  `AVPlayerViewController`'s view, recognizing beside AVKit's own, on only while an offer waits) brings «Watch» with the focus; AVKit shows its transport
-  bar on the same press. Menu on the armed banner gives the remote back to the video; «Not now» declines and the focus goes back to the player.
+  background, the picker, sign-out; a new client gets a new stream; a stream that ended by itself after a `401` is opened again, if the profile is still
+  signed in, after the stream's usual wait `Reconnect.delay` — 1, 2, 4 … 60 s, reset by a connection), `onConnected` asks `pending` (`event`), and so do
+  the start (`launch`), the return (`resume`) and a pick (`profileChosen`).
+  `OfferOverlay` (`Services/Offers.swift`) draws `OfferBanner` (`Design/Components`) at the top of the shell (hidden under a player) and of the video and
+  way players. The banner never takes the focus by itself (owner's ruling after review): in the shell its buttons are there for the focus engine (the whole banner is one
+  focus section, so Up from the page's top row reaches them; from the sidebar, Right into the page first) and the focus stays on the page, so a Select meant for the page never lands on «Watch». Over a
+  playing video it holds no button and says «▲ Watch»; Up (`OfferUpTrigger`: a press and a swipe recognizer on the `AVPlayerViewController`'s view,
+  recognizing beside AVKit's own, on only while an offer waits) brings «Watch» with the focus; AVKit shows its transport bar on the same press. Menu on
+  the buttons is «Not now» (declined); the focus leaving the armed banner puts it back to its hint. While «Watch» waits for its answer it keeps the
+  focus (a spinner in place of its icon, not disabled) and «Not now» does nothing (a double Select never declines).
   «Watch»: a library item plays from the sent place with no prompt (`StartPoint.at`), an addon's runs `x/app/run` with the offer's way, play-ref and
   `startSec` (+ the screen's `maxHeight`); the player that was up closes first. The live and trailer players show no banner (the offer waits for the shell).
+- Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon did not
+  answer, 503 the title service) and an unreachable server show the text and keep the banner, to be pressed again.
+- The addon run failing after a successful accept (`wayRun` throws, or answers no playback): the offer is already taken over (the server handed the place
+  to the addon's `family.adopt` and dropped the offer), so the banner is gone and only the notice says why; nothing is offered again. The title plays from
+  its own page with the addon's way as usual (the addon now has the place).
 - Tests: `OfferCoordinatorTests` (client routes and decoding, shown once with an event during the launch's check, cleared, watch item at 43.0, watch online
   with ref and startSec, 403 closes with the server's text, 409 too, offline keeps it, nothing while picking, an answer for the last profile dropped, hides at
   `expiresAt` on a virtual clock), `OfferBannerUITests` (the film plays on under the banner, Up then one Select plays 0:43; «Not now» declines and the film keeps
-  the remote). `scripts/mock-server.py`: `POST /mock/sendto/offer/<id>/<itemId>/<positionMs>` and `/mock/sendto/refuse/<status>` on the second port.
+  the remote; in the shell the banner comes without the focus, a Select then is the page's, Up reaches «Watch», Menu declines; a double Select while a slow
+  accept runs never declines). `scripts/mock-server.py`: `POST /mock/sendto/offer/<id>/<itemId>/<positionMs>`, `/mock/sendto/refuse/<status>` and
+  `/mock/sendto/slow/<seconds>` on the second port.
 - UI runs need a signed simulator build (the server address lives in the Keychain: `CODE_SIGNING_ALLOWED=NO` leaves the app on the server screen) and
   must be silent: the run here used a copy of the mock with `sample.mp4` stripped of its audio (`ffmpeg -an -c copy`).

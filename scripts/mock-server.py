@@ -57,7 +57,8 @@ and answers `{"streams": N}`, `POST /mock/sse/drop` ends them all (the app conne
 offer: `POST /mock/sendto/offer/<id>/<itemId>/<positionMs>` makes it (from «Anna», the item's title «Big Buck Demo»,
 30 minutes to live) and writes `sendto.offered` to the open streams; `pending` answers it, `POST /api/sendto/<id>/accept`
 answers `{"item": {"id": itemId}, "positionMs"}` (or, after `POST /mock/sendto/refuse/<status>`, that status with the
-server's refusal text) and `…/decline` 204; both drop it and write `sendto.cleared`. `/mock/reset` drops it.
+server's refusal text; after `POST /mock/sendto/slow/<seconds>`, that much later) and `…/decline` 204; both drop it and
+write `sendto.cleared`. `/mock/reset` drops it.
 
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
@@ -1323,6 +1324,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.family_state = new_family_state()
                     server.sendto = None
                     server.sendto_refusal = None
+                    server.sendto_slow = 0
                     payload = b"{}"
                 elif method == "GET" and path == "/mock/sse":
                     payload = json.dumps({"streams": server.streams.count()}).encode()
@@ -1346,6 +1348,9 @@ class Handler(BaseHTTPRequestHandler):
                     payload = json.dumps({"streams": server.streams.publish(f"event: sendto.offered\ndata: {event}\n\n")}).encode()
                 elif method == "POST" and re.fullmatch(r"/mock/sendto/refuse/[4-5]\d\d", path):
                     server.sendto_refusal = int(path.rsplit("/", 1)[1])
+                    payload = b"{}"
+                elif method == "POST" and re.fullmatch(r"/mock/sendto/slow/\d+", path):
+                    server.sendto_slow = int(path.rsplit("/", 1)[1])
                     payload = b"{}"
                 elif method == "POST" and path == "/mock/sse/drop":
                     payload = json.dumps({"streams": server.streams.publish(None)}).encode()
@@ -1414,6 +1419,8 @@ class Handler(BaseHTTPRequestHandler):
             if verb == "decline":
                 return self.send(204, b"", "application/json")
             return self.send(404, json.dumps({"error": "Предложение не найдено"}).encode(), "application/json")
+        if verb == "accept" and getattr(server, "sendto_slow", 0):
+            time.sleep(server.sendto_slow)
         refusal = getattr(server, "sendto_refusal", None) if verb == "accept" else None
         if refusal:
             return self.send(refusal, json.dumps({"error": "На «Apple TV» нельзя: детскому профилю недоступно"}).encode(), "application/json")
@@ -1560,7 +1567,7 @@ def main():
     pairing.events, pairing.fail_progress, pairing.hooks_lock = [], set(), threading.Lock()
     pairing.streams = EventStreams()
     pairing.sse_status = 200
-    pairing.sendto, pairing.sendto_refusal = None, None
+    pairing.sendto, pairing.sendto_refusal, pairing.sendto_slow = None, None, 0
     pairing.auto_skip = {}
     pairing.history = new_history_state()
     pairing.channels = new_channel_state()

@@ -542,14 +542,21 @@ final class AppState {
         if wanted == nil, eventTask == nil { return }
         eventTask?.cancel()
         eventTask = nil
+        if wanted !== eventClient { eventRefusals.count = 0 }
         eventClient = wanted
         guard let client = wanted else { return }
         let offers = offers
+        let refusals = eventRefusals
         eventTask = Task { [weak self] in
             let events = EventStream.start(
                 client: client,
                 // Every (re)connection: an offer sent while the stream was down was missed.
-                onConnected: { Task { @MainActor in await offers.check(.event) } },
+                onConnected: {
+                    Task { @MainActor in
+                        refusals.count = 0
+                        await offers.check(.event)
+                    }
+                },
                 // `offers.onUnauthorized` is `handleUnauthorized`, on the main actor.
                 onUnauthorized: { Task { @MainActor in offers.onUnauthorized?() } }
             )
@@ -557,9 +564,12 @@ final class AppState {
                 offers.onEvent(event)
             }
             // The stream ended by itself (a `401`): `handleUnauthorized` asks `/api/me`; a profile that
-            // is still signed in after it gets a new stream.
+            // is still signed in after it gets a new stream, after the stream's usual wait (1, 2, 4 … 60 s;
+            // a connection starts the count again).
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(for: .seconds(Self.eventRestartDelay))
+            let wait = Reconnect.delay(attempt: refusals.count, retryMs: nil)
+            refusals.count += 1
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled, let self else { return }
             await self.sessionCheck?.value
             guard !Task.isCancelled, self.eventClient === client else { return }
@@ -569,8 +579,9 @@ final class AppState {
         }
     }
 
-    /// How long after a stream ended by itself a new one is opened (the `401` check runs meanwhile).
-    private static let eventRestartDelay: Double = 5
+    /// Streams of `eventClient` that ended by itself (a `401`) since its last connection: the wait before the
+    /// next one grows with it (`Reconnect.delay`).
+    @ObservationIgnored private let eventRefusals = EventRefusals()
 
     /// Shows `message` in the shell's banner for a few seconds.
     func showNotice(_ message: String) {
@@ -728,4 +739,10 @@ struct ServerConnection {
         let health = try await client.health()
         return ServerConnection(client: client, serverId: health.serverId, version: health.version)
     }
+}
+
+/// How many streams of one client ended by themselves (a `401`) since its last connection.
+@MainActor
+final class EventRefusals {
+    var count = 0
 }

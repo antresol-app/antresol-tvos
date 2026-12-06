@@ -71,6 +71,51 @@ final class OfferBannerUITests: XCTestCase {
         snapshot("offer-4-after-not-now")
     }
 
+    /// Review ruling 1: in the shell the banner comes without the focus. A Select pressed as it arrives is
+    /// the page's (no accept); Up from the top of the page reaches «Watch»; Menu on it is «Not now».
+    func testShellBannerNeverTakesTheFocus() {
+        signInOnSecondPort()
+        XCTAssertNotNil(mock("POST", "/mock/reset"), "no answer from the mock's second port")
+        XCTAssertTrue(wait(20) { self.openStreams() >= 1 }, "the app has no event stream open")
+        let before = focusedLabel
+        XCTAssertNotNil(mock("POST", "/mock/sendto/offer/5/19/43000"))
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "no banner in the shell")
+        sleep(1)
+        XCTAssertFalse(focusedLabel.contains("offer"), "the banner took the focus: \(focusedLabel) (was \(before))")
+        snapshot("offer-5-shell-banner-unfocused")
+        remote.press(.select)
+        sleep(3)
+        XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/5/accept" }, "a Select meant for the page accepted the offer")
+        XCTAssertTrue(banner.exists, "the banner went with a Select meant for the page")
+        // The nav is a sidebar here: step into the page, then Up from its top row reaches the banner.
+        remote.press(.right)
+        sleep(1)
+        XCTAssertTrue(moveFocus(.up, to: watch, limit: 8), "Up from the top did not reach «Watch»: \(focusedLabel)")
+        snapshot("offer-6-shell-watch-reached")
+        remote.press(.menu)
+        XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "Menu on the banner did not close it")
+        XCTAssertTrue(waitForEvent(10) { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/sendto/5/decline" },
+                      "Menu on the banner did not decline the offer")
+        XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/5/accept" })
+    }
+
+    /// Review Minor 3: while «Watch» waits for a slow answer it keeps the focus, and a second Select never
+    /// declines; the film then plays from the sent place.
+    func testDoubleSelectWhileAcceptingNeverDeclines() {
+        playFilmWithAnOffer()
+        XCTAssertNotNil(mock("POST", "/mock/sendto/slow/4"))
+        remote.press(.up)
+        XCTAssertTrue(waitForFocus(watch), "Up did not bring «Watch» with the focus: \(focusedLabel)")
+        remote.press(.select)
+        sleep(1)
+        XCTAssertTrue(watch.exists && watch.hasFocus, "«Watch» lost the focus while busy: \(focusedLabel)")
+        snapshot("offer-7-watch-busy")
+        remote.press(.select)
+        XCTAssertTrue(banner.waitForNonExistence(timeout: 15), "the banner stayed after the answer")
+        XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/5/decline" }, "a second Select declined the offer")
+        XCTAssertTrue(wait(30) { (42...55).contains(self.seconds() ?? -1) }, "not playing from 0:43: \(seconds() ?? -1)")
+    }
+
     // MARK: - Helpers
 
     /// Signs in on the second port, plays Big Buck Demo (item 19) from its saved 0:15 past its intro, then sends

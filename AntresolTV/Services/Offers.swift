@@ -2,15 +2,17 @@ import AntresolKit
 import SwiftUI
 import UIKit
 
-/// «Продолжить на TV»'s banner over a view: the shell's (its buttons at once) or a playing video's, where
-/// it takes no focus until Up (`armed`) so the video plays on and keeps the remote. «Watch» and «Not now»
-/// go to `AppState.offers`; nothing plays without «Watch».
+/// «Продолжить на TV»'s banner at the top of a view: the shell's or a playing video's. It never takes the
+/// focus by itself. In the shell its buttons are there for the focus engine (the whole banner is a focus
+/// section: Up from the page's top row reaches them); over a video it holds none until Up (`armed`: then «Watch» takes the
+/// focus), so the video plays on and keeps the remote. Menu on the buttons is «Not now». «Watch» and
+/// «Not now» go to `AppState.offers`; nothing plays without «Watch».
 struct OfferOverlay: ViewModifier {
     /// Over a playing video: the buttons come with Up.
     var overPlayer = false
     /// Up was pressed over the video: the buttons are there and «Watch» has the focus.
     var armed = false
-    /// Menu on the armed banner: the focus goes back to the video.
+    /// The focus left the armed banner: it is a hint again.
     var disarm: (() -> Void)?
 
     @Environment(AppState.self) private var appState
@@ -19,16 +21,17 @@ struct OfferOverlay: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: overPlayer ? .top : .bottom) {
+            .overlay(alignment: .top) {
                 // The shell's banner waits under a player (that player shows its own, or none).
                 if let offer = appState.offer, overPlayer || !playback.isPresenting {
                     OfferBanner(
                         offer: offer, isBusy: appState.isAnsweringOffer, showsButtons: !overPlayer || armed,
-                        watch: watch, notNow: notNow, onExit: overPlayer && armed ? disarm : nil
+                        takesFocus: overPlayer && armed, watch: watch, notNow: notNow,
+                        onLeave: overPlayer && armed ? disarm : nil
                     )
                     .padding(.horizontal, Theme.Layout.margin)
-                    .padding(overPlayer ? .top : .bottom, 50)
-                    .transition(.move(edge: overPlayer ? .top : .bottom).combined(with: .opacity))
+                    .padding(.top, 50)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .animation(Theme.Motion.easeOut, value: appState.offer?.id)

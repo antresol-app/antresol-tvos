@@ -183,6 +183,51 @@ final class OfferCoordinatorTests: XCTestCase {
 
     /// Review Focus 3: the TV's profile became a kid's: «Watch» is refused, the banner closes with the
     /// server's words and nothing plays.
+    /// Minor 2 of the review: a server fault (502 from the addon, 503 from the title service) leaves the
+    /// offer to be pressed again; once the server is back it plays.
+    func testServerFaultKeepsTheBannerToTryAgain() async {
+        let service = FakeOffers()
+        service.pending = offer()
+        service.accepted = .failure(APIError.server(status: 502, message: "Расширение не ответило", code: nil, retryAfter: nil))
+        let coordinator = OfferCoordinator(service: service, clock: .fixed(start))
+        var failures = 0
+        coordinator.onFailure = { _ in failures += 1 }
+        let player = FakePlayer()
+        await coordinator.check(.launch)
+        await coordinator.watch(player: player)
+        XCTAssertEqual(coordinator.current?.id, 5, "a 502 closed the offer for good")
+        service.accepted = .failure(APIError.server(status: 503, message: nil, code: nil, retryAfter: nil))
+        await coordinator.watch(player: player)
+        XCTAssertEqual(coordinator.current?.id, 5)
+        XCTAssertEqual(failures, 2)
+        service.accepted = .success(AcceptedOffer(item: OfferItem(id: 7), positionMs: 43000))
+        await coordinator.watch(player: player)
+        XCTAssertEqual(player.items.first?.id, 7)
+        XCTAssertNil(coordinator.current)
+    }
+
+    /// Minor 3: «Not now» pressed while «Watch» waits for its answer never declines.
+    func testNotNowWhileWatchingDoesNothing() async {
+        let service = FakeOffers()
+        service.pending = offer()
+        service.accepted = .success(AcceptedOffer(item: OfferItem(id: 7), positionMs: 43000))
+        service.holdAccept = true
+        let coordinator = OfferCoordinator(service: service, clock: .fixed(start))
+        let player = FakePlayer()
+        await coordinator.check(.launch)
+        let watching = Task { await coordinator.watch(player: player) }
+        for _ in 0..<500 where !coordinator.isAnswering {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertTrue(coordinator.isAnswering)
+        await coordinator.notNow()
+        XCTAssertTrue(service.declined.isEmpty, "«Not now» declined while «Watch» waited")
+        XCTAssertEqual(coordinator.current?.id, 5)
+        service.holdAccept = false
+        _ = await watching.value
+        XCTAssertEqual(player.items.first?.id, 7)
+    }
+
     func testForbiddenClosesWithServerText() async throws {
         let text = "На «Гостиная» нельзя: детскому профилю недоступно"
         let transport = MockTransport { request in
@@ -317,6 +362,7 @@ private final class FakeOffers: OfferService, @unchecked Sendable {
         var maxConcurrent = 0
         var acceptedIds: [Int] = []
         var declined: [Int] = []
+        var holdAccept = false
     }
 
     private let state = Locked(State())
@@ -337,6 +383,10 @@ private final class FakeOffers: OfferService, @unchecked Sendable {
     var maxConcurrent: Int { state.current.maxConcurrent }
     var acceptedIds: [Int] { state.current.acceptedIds }
     var declined: [Int] { state.current.declined }
+    var holdAccept: Bool {
+        get { state.current.holdAccept }
+        set { state.withLock { $0.holdAccept = newValue } }
+    }
 
     func release() {
         let waiting = state.withLock { s -> [CheckedContinuation<Void, Never>] in
@@ -378,6 +428,9 @@ private final class FakeOffers: OfferService, @unchecked Sendable {
 
     func acceptOffer(id: Int) async throws -> AcceptedOffer {
         state.withLock { $0.acceptedIds.append(id) }
+        while state.current.holdAccept {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
         return try state.current.accepted.get()
     }
 
