@@ -354,6 +354,9 @@ AntresolTVUITests/    Screenshot tests against scripts/mock-server.py
   URLs carry a short-lived media key (`?mk=`) instead, so AVPlayer needs no headers.
   The sign-in and the pairing say `device.platform = tvos`; a token from before that is told once with
   `PATCH /api/me/device` (older servers without it are ignored).
+- **Events.** `GET /api/events` (server-sent events) is read by `EventStream` (`URLSession.bytes`) through the kit's
+  `EventStreamLoop`: it reconnects after 1, 2, 4 … at most 60 s (the stream's `retry:` is the first wait, a connection
+  that was made starts the count again) and runs only while somebody listens (the app is on screen).
 - **State.** `AppState` (`@Observable`) owns the server connection and the session phase.
   The signed-in shell has one `PlaybackCoordinator` for video and one `AudioPlayer` for music.
   Each tab has its own `NavigationStack`.

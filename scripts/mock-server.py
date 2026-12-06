@@ -44,6 +44,13 @@ carries the device's `deviceHistory`. The second port's profile picker has a thi
 adult profile («Family») to switch it with; while it is on, Home's Continue Watching is another
 one (the device's own), and `/mock/reset` puts it back.
 
+`PATCH /api/me/device` (the app saying what it runs on, `{"platform": …}`) answers 204; the second port keeps
+its body. `GET /api/events` is the server's event stream on both ports: `text/event-stream`, `retry: 5000`,
+`: connected`, and a `: ping` every 10 s, until the client leaves. The second port's `POST /mock/sse/event`
+(`{"type": "sendto.offered", "data": {"deviceKey": "k", "id": 5}}`) writes an event to every open stream
+and answers `{"streams": N}`, `POST /mock/sse/drop` ends them all (the app connects again), and
+`GET /mock/sse` answers `{"streams": N}`, the streams that are open now.
+
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
 
@@ -76,7 +83,10 @@ import argparse
 import datetime
 import hashlib
 import json
+import queue
 import re
+import select
+import socket
 import struct
 import sys
 import threading
@@ -1006,6 +1016,40 @@ def pairing_code(port):
             "interval": 2, "url": f"http://127.0.0.1:{port}/pair?code=ABC234"}
 
 
+SSE_PING_SECONDS = 10
+
+
+class EventStreams:
+    """The open `GET /api/events` streams of one port: each has a queue its handler writes from
+    (a chunk of text, or None to end the stream)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.queues = []
+
+    def open(self):
+        mine = queue.Queue()
+        with self.lock:
+            self.queues.append(mine)
+        return mine
+
+    def close(self, mine):
+        with self.lock:
+            if mine in self.queues:
+                self.queues.remove(mine)
+
+    def count(self):
+        with self.lock:
+            return len(self.queues)
+
+    def publish(self, chunk):
+        """Hands `chunk` to every open stream; how many there were."""
+        with self.lock:
+            for mine in self.queues:
+                mine.put(chunk)
+            return len(self.queues)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -1043,6 +1087,10 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write(f"progress write: item {path.rsplit('/', 1)[1]} positionMs {self.progress_write}\n")
         if getattr(self.server, "pairing", False) and self.test_hooks(method, path, query):
             return
+        if method == "GET" and path == "/api/events":
+            return self.serve_events()
+        if method == "PATCH" and path == "/api/me/device":
+            return self.send(204, b"", "application/json")
         # Profile 2 is a kid profile, as on the sample server.
         if method == "POST" and path == "/api/auth/token" and json.loads(body or b"{}").get("userId") == 2:
             return self.send(200, json.dumps({"token": KID_TOKEN, "user": kid_user(self.server)}).encode(), "application/json")
@@ -1263,6 +1311,14 @@ class Handler(BaseHTTPRequestHandler):
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
                     payload = b"{}"
+                elif method == "GET" and path == "/mock/sse":
+                    payload = json.dumps({"streams": server.streams.count()}).encode()
+                elif method == "POST" and path == "/mock/sse/event":
+                    sent = json.loads(self.request_body or b"{}")
+                    chunk = f"event: {sent.get('type') or 'message'}\ndata: {json.dumps(sent.get('data', {}))}\n\n"
+                    payload = json.dumps({"streams": server.streams.publish(chunk)}).encode()
+                elif method == "POST" and path == "/mock/sse/drop":
+                    payload = json.dumps({"streams": server.streams.publish(None)}).encode()
                 elif method == "POST" and path == "/mock/external-audio":
                     server.channels["externalAudio"] = True
                     payload = b"{}"
@@ -1293,6 +1349,8 @@ class Handler(BaseHTTPRequestHandler):
             self.event["positionMs"] = self.progress_write
         if method == "PUT" and path in ("/api/me/playback-prefs/auto-skip", "/api/me/devices/current/history"):
             self.event["body"] = self.request_body.decode("utf-8", "replace")
+        if method == "PATCH" and path == "/api/me/device":
+            self.event["body"] = self.request_body.decode("utf-8", "replace")
         if method in ("POST", "PUT") and ("/x/app/" in path or path.startswith("/api/play/input/") or path == "/api/requests"
                                           or path.endswith("/adopt")):
             self.event["body"] = self.request_body.decode("utf-8", "replace")
@@ -1308,6 +1366,46 @@ class Handler(BaseHTTPRequestHandler):
             self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
             return True
         return False
+
+    def serve_events(self):
+        """The server's event stream: its opening, then what `POST /mock/sse/event` writes and a
+        `: ping` every `SSE_PING_SECONDS`, until the client leaves or `POST /mock/sse/drop`."""
+        streams = self.server.streams
+        mine = streams.open()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        last = time.time()
+        try:
+            self.wfile.write(b"retry: 5000\n: connected\n\n")
+            while True:
+                try:
+                    chunk = mine.get(timeout=0.25)
+                except queue.Empty:
+                    if self.client_gone():
+                        break
+                    if time.time() - last < SSE_PING_SECONDS:
+                        continue
+                    chunk = ": ping\n\n"
+                if chunk is None:
+                    break
+                self.wfile.write(chunk.encode())
+                last = time.time()
+        except OSError:
+            pass
+        finally:
+            streams.close(mine)
+
+    def client_gone(self):
+        """The client closed the connection (it is readable and has nothing to say)."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
 
     def send_file(self, file, content_type):
         """A fixture file with Range support, as the server serves original files."""
@@ -1399,6 +1497,7 @@ def main():
     pairing = ThreadingHTTPServer(("127.0.0.1", args.port + 1), Handler)
     pairing.pairing = True
     pairing.events, pairing.fail_progress, pairing.hooks_lock = [], set(), threading.Lock()
+    pairing.streams = EventStreams()
     pairing.auto_skip = {}
     pairing.history = new_history_state()
     pairing.channels = new_channel_state()
@@ -1408,6 +1507,7 @@ def main():
     threading.Thread(target=pairing.serve_forever, daemon=True).start()
     main_server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     main_server.auto_skip = {}
+    main_server.streams = EventStreams()
     main_server.channel_count = args.channels
     main_server.addons, main_server.addon_state = args.addons, new_addon_state()
     main_server.requests, main_server.request_state = args.requests, new_request_state()

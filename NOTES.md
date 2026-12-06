@@ -1666,3 +1666,28 @@ at a time runs per profile. A server without the call (`404`/`405`), a failure o
 so the next start asks again (a server updated later learns it). A fresh sign-in does not set the flag for the same reason
 (the server it signed in on may have been older), so it costs one extra `PATCH` at the first start after it. Tests: `ClientTests`
 (sign-in and pairing bodies carry `platform`, the request, 404/405 are answers and the rest throws), `PlatformReporterTests`.
+
+## The event stream (Family & TV)
+
+`GET /api/events?lang=` (core, Bearer only) is the server's server-sent events. A TV hears two events there, both only on the sessions of the TV they
+name (`auth.IsTV` and the device's key): `sendto.offered` and `sendto.cleared`, with `{"deviceKey","id"}` (`SendtoEventData`; the offer itself is
+`GET /api/sendto/pending`). The stream opens with `retry: 5000` and `: connected` and carries a `: ping` every 25 s.
+
+- AntresolKit: `EventLineSplitter` cuts bytes into lines (the blank line that ends an event must survive: `URLSession.AsyncBytes.lines` drops it, so the
+  app never uses it), `EventStreamParser.feed(line)` gives a `ServerEvent(type, data)` at the blank line (multi-line `data:` joined with `\n`, `:` comments
+  skipped, `retry:` kept in `retryMs`, an event without `event:` is `message`). `Reconnect.delay(attempt:retryMs:)`: the stream's `retry:` or 1 s, doubled per
+  attempt, at most 60 s. `EventStreamLoop` is the whole life with an injected `open` and `sleep` (so `swift test` runs it without a network): connect,
+  read, and after an end or a failure wait `Reconnect.delay` and connect again; a connection that was made starts the count again (`attempt = 0`), the
+  `retry:` is kept across connections. `onConnected` runs after every connection (ask for the pending offer there: one sent while the stream was down is
+  missed), `onUnauthorized` on a `401` (the loop then waits like after any failure). It stops when its listener does (cancelled task or a `break`). A `200`
+  that is not `text/event-stream` (a captive portal) is a failure, not a connection.
+- App: `EventStream.start(client:onConnected:onUnauthorized:)` (`AntresolTV/Services/EventStream.swift`) gives the loop a `URLSession.bytes(for:)` on its own
+  ephemeral session; the request comes from `APIClient.eventsRequest()` (nil without a token; token and language of the moment of each connection; idle
+  timeout 75 s, three beats). The owner passes `AppState.handleUnauthorized` as `onUnauthorized` and cancels the listening task when the scene is not
+  `.active`: nothing subscribes in the background.
+- Tests: `EventStreamParserTests` (the two samples, joins, retry, line ends, split bytes), `ReconnectTests` (1, 2, 4, 8, 16, 32, 60, 60), `EventStreamLoopTests`
+  (a ten-minute outage waits at most a minute and starts over after a connection, `onConnected`, `401`, a half event lost with the connection, stop). The app
+  target's `EventStream` was run against `scripts/mock-server.py` once from a scratch package (events arrive, a drop reconnects after the stream's `retry:`,
+  a cancel closes the stream).
+- `scripts/mock-server.py`: `GET /api/events` on both ports, `POST /mock/sse/event {"type","data"}`, `POST /mock/sse/drop` and `GET /mock/sse` (the open
+  streams) on the second one, and `PATCH /api/me/device` answers 204 (its body is kept on the second port).

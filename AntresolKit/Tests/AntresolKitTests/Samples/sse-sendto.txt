@@ -1,0 +1,11 @@
+retry: 5000
+: connected
+
+event: sendto.offered
+data: {"deviceKey":"tv-key-1","id":5}
+
+: ping
+
+event: sendto.cleared
+data: {"deviceKey":"tv-key-1","id":5}
+
