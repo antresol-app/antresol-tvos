@@ -49,7 +49,9 @@ its body. `GET /api/events` is the server's event stream on both ports: `text/ev
 `: connected`, and a `: ping` every 10 s, until the client leaves. The second port's `POST /mock/sse/event`
 (`{"type": "sendto.offered", "data": {"deviceKey": "k", "id": 5}}`) writes an event to every open stream
 and answers `{"streams": N}`, `POST /mock/sse/drop` ends them all (the app connects again), and
-`GET /mock/sse` answers `{"streams": N}`, the streams that are open now.
+`GET /mock/sse` answers `{"streams": N}`, the streams that are open now. `POST /mock/sse/status/401` makes
+`GET /api/events` answer that status (JSON `error`, no stream) until `POST /mock/sse/status/200` or the next
+`/mock/reset`; with 401 the app's stream reports it and ends.
 
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
@@ -1303,6 +1305,7 @@ class Handler(BaseHTTPRequestHandler):
                     payload = json.dumps(server.events).encode()
                 elif method == "POST" and path == "/mock/reset":
                     server.events.clear()
+                    server.sse_status = 200
                     server.fail_progress.clear()
                     server.auto_skip.clear()
                     server.history = new_history_state()
@@ -1317,6 +1320,9 @@ class Handler(BaseHTTPRequestHandler):
                     sent = json.loads(self.request_body or b"{}")
                     chunk = f"event: {sent.get('type') or 'message'}\ndata: {json.dumps(sent.get('data', {}))}\n\n"
                     payload = json.dumps({"streams": server.streams.publish(chunk)}).encode()
+                elif method == "POST" and re.fullmatch(r"/mock/sse/status/[2-5]\d\d", path):
+                    server.sse_status = int(path.rsplit("/", 1)[1])
+                    payload = json.dumps({"status": server.sse_status}).encode()
                 elif method == "POST" and path == "/mock/sse/drop":
                     payload = json.dumps({"streams": server.streams.publish(None)}).encode()
                 elif method == "POST" and path == "/mock/external-audio":
@@ -1370,6 +1376,9 @@ class Handler(BaseHTTPRequestHandler):
     def serve_events(self):
         """The server's event stream: its opening, then what `POST /mock/sse/event` writes and a
         `: ping` every `SSE_PING_SECONDS`, until the client leaves or `POST /mock/sse/drop`."""
+        status = getattr(self.server, "sse_status", 200)
+        if status != 200:
+            return self.send(status, json.dumps({"error": "Sign in again to continue."}).encode(), "application/json")
         streams = self.server.streams
         mine = streams.open()
         self.send_response(200)
@@ -1498,6 +1507,7 @@ def main():
     pairing.pairing = True
     pairing.events, pairing.fail_progress, pairing.hooks_lock = [], set(), threading.Lock()
     pairing.streams = EventStreams()
+    pairing.sse_status = 200
     pairing.auto_skip = {}
     pairing.history = new_history_state()
     pairing.channels = new_channel_state()

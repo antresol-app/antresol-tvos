@@ -298,16 +298,56 @@ final class EventStreamLoopTests: XCTestCase {
         XCTAssertEqual(connected.current, 2, "a failed attempt is not a connection")
     }
 
-    func testAnUnauthorizedAnswerIsReportedAndTheLoopWaitsLikeAfterAnyFailure() async throws {
+    func testAnUnauthorizedAnswerIsReportedAndEndsTheStream() async throws {
         let reported = Locked(0)
-        let script = StreamScript([.fail(EventStreamFailure.unauthorized), .fail(EventStreamFailure.unauthorized), .stream(offer(3))])
-        let (received, task) = run(script, onUnauthorized: { reported.withLock { $0 += 1 } })
-        try await script.waitUntilHeld()
+        let finished = Locked(false)
+        let script = StreamScript([.fail(EventStreamFailure.unauthorized), .stream(offer(3))])
+        let loop = EventStreamLoop(open: { try await script.open() }, sleep: { try await script.sleep($0) },
+                                   onUnauthorized: { reported.withLock { $0 += 1 } })
+        let task = Task {
+            for await _ in loop.events() {}
+            finished.withLock { $0 = true }
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while !finished.current, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(finished.current, "the stream ends by itself after a 401")
         task.cancel()
-        await task.value
-        XCTAssertEqual(reported.current, 2)
-        XCTAssertEqual(script.seconds.prefix(3), [1, 2, 1], "no hot loop on 401")
-        XCTAssertEqual(received.current.compactMap { $0.decoded(SendtoEventData.self)?.id }, [3])
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(reported.current, 1)
+        XCTAssertEqual(script.opened, 1, "the refused token is not sent again")
+        XCTAssertEqual(script.waits, [], "and nothing is waited for")
+    }
+
+    func testAnUnauthorizedAnswerAfterAConnectionEndsTheStreamToo() async throws {
+        let reported = Locked(0)
+        let finished = Locked(false)
+        let script = StreamScript([.stream(offer(1)), .fail(EventStreamFailure.unauthorized), .stream(offer(2))])
+        let received = Locked<[ServerEvent]>([])
+        let loop = EventStreamLoop(open: { try await script.open() }, sleep: { try await script.sleep($0) },
+                                   onUnauthorized: { reported.withLock { $0 += 1 } })
+        let task = Task {
+            for await event in loop.events() { received.withLock { $0.append(event) } }
+            finished.withLock { $0 = true }
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while !finished.current, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(finished.current)
+        task.cancel()
+        XCTAssertEqual(reported.current, 1)
+        XCTAssertEqual(script.opened, 2)
+        XCTAssertEqual(received.current.compactMap { $0.decoded(SendtoEventData.self)?.id }, [1], "what came before the 401 was delivered")
+    }
+
+    func testANewStreamCanBeStartedAfterA401() async throws {
+        // the owner starts a new stream when the session survived (the token was checked and is good)
+        let script = StreamScript([.fail(EventStreamFailure.unauthorized), .stream(offer(7))])
+        let first = EventStreamLoop(open: { try await script.open() }, sleep: { try await script.sleep($0) })
+        for await _ in first.events() {}
+        let second = EventStreamLoop(open: { try await script.open() }, sleep: { try await script.sleep($0) })
+        for await event in second.events() {
+            XCTAssertEqual(event.decoded(SendtoEventData.self)?.id, 7)
+            break
+        }
     }
 
     func testOtherFailuresAreNotReportedAsUnauthorized() async throws {
@@ -368,6 +408,52 @@ final class EventStreamLoopTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(script.opened, 1, "the loop is not running any more")
+    }
+}
+
+/// What the app's `open` makes of a response (`EventStreamFailure.failure`): the 401 mapping, and the answers that are no stream.
+final class EventStreamResponseTests: XCTestCase {
+    func testAnEventStreamIsAConnection() {
+        XCTAssertNil(EventStreamFailure.failure(status: 200, contentType: "text/event-stream"))
+        XCTAssertNil(EventStreamFailure.failure(status: 200, contentType: "Text/Event-Stream; charset=utf-8"))
+        XCTAssertNil(EventStreamFailure.failure(status: 200, contentType: " text/event-stream"))
+    }
+
+    func test401IsUnauthorizedWhateverItBrings() {
+        XCTAssertEqual(EventStreamFailure.failure(status: 401, contentType: "application/json"), .unauthorized)
+        XCTAssertEqual(EventStreamFailure.failure(status: 401, contentType: nil), .unauthorized)
+        XCTAssertEqual(EventStreamFailure.failure(status: 401, contentType: "text/event-stream"), .unauthorized)
+    }
+
+    func testOtherStatusesAreFailuresWithTheirStatus() {
+        for status in [204, 301, 400, 403, 404, 429, 500, 502, 503] {
+            XCTAssertEqual(EventStreamFailure.failure(status: status, contentType: "text/event-stream"), .status(status), "\(status)")
+        }
+    }
+
+    func testA200ThatIsNoEventStreamIsAFailure() {
+        XCTAssertEqual(EventStreamFailure.failure(status: 200, contentType: "text/html"), .status(200))
+        XCTAssertEqual(EventStreamFailure.failure(status: 200, contentType: "application/json"), .status(200))
+        XCTAssertEqual(EventStreamFailure.failure(status: 200, contentType: nil), .status(200))
+        XCTAssertEqual(EventStreamFailure.failure(status: 200, contentType: ""), .status(200))
+    }
+
+    /// A 401 answered by the stream's own `open`, end to end through the loop: reported once, nothing sent again.
+    func testAResponseOf401ThroughTheLoopIsReportedOnceAndEndsTheStream() async throws {
+        let reported = Locked(0)
+        let opened = Locked(0)
+        let loop = EventStreamLoop<AsyncThrowingStream<UInt8, Error>>(
+            open: {
+                opened.withLock { $0 += 1 }
+                if let failure = EventStreamFailure.failure(status: 401, contentType: "application/json") { throw failure }
+                return AsyncThrowingStream { $0.finish() }
+            },
+            sleep: { _ in XCTFail("no wait after a 401") },
+            onUnauthorized: { reported.withLock { $0 += 1 } }
+        )
+        for await _ in loop.events() {}
+        XCTAssertEqual(reported.current, 1)
+        XCTAssertEqual(opened.current, 1)
     }
 }
 

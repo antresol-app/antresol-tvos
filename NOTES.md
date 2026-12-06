@@ -1679,15 +1679,20 @@ name (`auth.IsTV` and the device's key): `sendto.offered` and `sendto.cleared`, 
   attempt, at most 60 s. `EventStreamLoop` is the whole life with an injected `open` and `sleep` (so `swift test` runs it without a network): connect,
   read, and after an end or a failure wait `Reconnect.delay` and connect again; a connection that was made starts the count again (`attempt = 0`), the
   `retry:` is kept across connections. `onConnected` runs after every connection (ask for the pending offer there: one sent while the stream was down is
-  missed), `onUnauthorized` on a `401` (the loop then waits like after any failure). It stops when its listener does (cancelled task or a `break`). A `200`
-  that is not `text/event-stream` (a captive portal) is a failure, not a connection.
+  missed), `onUnauthorized` on a `401`, after which the stream **ends** (`events()` finishes; the refused token is never sent again, the owner starts a new stream
+  if the session survived). It also stops when its listener does (cancelled task or a `break`), and it starts when `events()` is called, not when it is iterated. A
+  `200` that is not `text/event-stream` (a captive portal) is a failure, not a connection; `EventStreamFailure.failure(status:contentType:)` is that
+  classification (401, other statuses, wrong type), a pure kit function with its own tests.
 - App: `EventStream.start(client:onConnected:onUnauthorized:)` (`AntresolTV/Services/EventStream.swift`) gives the loop a `URLSession.bytes(for:)` on its own
   ephemeral session; the request comes from `APIClient.eventsRequest()` (nil without a token; token and language of the moment of each connection; idle
-  timeout 75 s, three beats). The owner passes `AppState.handleUnauthorized` as `onUnauthorized` and cancels the listening task when the scene is not
-  `.active`: nothing subscribes in the background.
+  timeout 75 s, three beats). `onUnauthorized` is required and runs on the loop's task, not on the main actor: `AppState` is `@MainActor`, so the owner passes
+  `{ Task { @MainActor in appState.handleUnauthorized() } }` (it asks `/api/me` and signs out only if that is `401` too; when the profile stays, the owner starts a
+  new stream). The owner cancels the listening task when the scene is not `.active`: nothing subscribes in the background.
 - Tests: `EventStreamParserTests` (the two samples, joins, retry, line ends, split bytes), `ReconnectTests` (1, 2, 4, 8, 16, 32, 60, 60), `EventStreamLoopTests`
-  (a ten-minute outage waits at most a minute and starts over after a connection, `onConnected`, `401`, a half event lost with the connection, stop). The app
+  (a ten-minute outage waits at most a minute and starts over after a connection, `onConnected`, a `401` reports once and ends the stream, a half event lost with the
+  connection, stop), `EventStreamResponseTests` (the response classification, the 401 mapping). The app
   target's `EventStream` was run against `scripts/mock-server.py` once from a scratch package (events arrive, a drop reconnects after the stream's `retry:`,
   a cancel closes the stream).
 - `scripts/mock-server.py`: `GET /api/events` on both ports, `POST /mock/sse/event {"type","data"}`, `POST /mock/sse/drop` and `GET /mock/sse` (the open
-  streams) on the second one, and `PATCH /api/me/device` answers 204 (its body is kept on the second port).
+  streams) on the second one, `POST /mock/sse/status/401` makes `GET /api/events` answer that status until `/mock/sse/status/200` or `/mock/reset`, and
+  `PATCH /api/me/device` answers 204 (its body is kept on the second port).

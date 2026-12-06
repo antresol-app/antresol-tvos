@@ -356,7 +356,8 @@ AntresolTVUITests/    Screenshot tests against scripts/mock-server.py
   `PATCH /api/me/device` (older servers without it are ignored).
 - **Events.** `GET /api/events` (server-sent events) is read by `EventStream` (`URLSession.bytes`) through the kit's
   `EventStreamLoop`: it reconnects after 1, 2, 4 … at most 60 s (the stream's `retry:` is the first wait, a connection
-  that was made starts the count again) and runs only while somebody listens (the app is on screen).
+  that was made starts the count again) and runs only while somebody listens (the app is on screen). A `401` is reported
+  and ends it (the refused token is not sent again).
 - **State.** `AppState` (`@Observable`) owns the server connection and the session phase.
   The signed-in shell has one `PlaybackCoordinator` for video and one `AudioPlayer` for music.
   Each tab has its own `NavigationStack`.
