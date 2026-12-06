@@ -5,7 +5,7 @@ import TVServices
 /// The signed-in app: the system sidebar on tvOS 18 and later (the top tab bar before it)
 /// with Search, the library sections, live TV, Now Playing, Settings and the profile. Each tab keeps its
 /// own navigation stack; a tab left for five seconds goes back to its first state (`TabResetCoordinator`).
-/// The profile's avatar is not a page: selecting it opens «Who's watching?» over the shell (`openProfilePicker`).
+/// The profile's avatar is not a page: selecting it opens «Who's watching?» over the shell (`AppState.switchProfile`).
 struct MainShellView: View {
     let user: User
 
@@ -113,7 +113,9 @@ struct MainShellView: View {
             // Continue Watching changed.
             TVTopShelfContentProvider.topShelfContentDidChange()
         }
-        .task(id: appState.pendingDeepLink) {
+        // A link waits while «Who's watching?» is open over this shell (it opens at a start of the app with
+        // «Спрашивать профиль при запуске» on): it opens for whoever is picked, and nothing plays before that.
+        .task(id: appState.currentUser == nil ? nil : appState.pendingDeepLink) {
             await openPendingDeepLink()
         }
         .onPlayPauseCommand {
@@ -315,7 +317,7 @@ struct MainShellView: View {
     /// Opens a Top Shelf / URL-scheme link: the item's page on the Home tab, playback
     /// (Home alone for a book), or a live channel's player over the TV tab.
     private func openPendingDeepLink() async {
-        guard let link = appState.pendingDeepLink, let client = appState.client else { return }
+        guard appState.currentUser != nil, let link = appState.pendingDeepLink, let client = appState.client else { return }
         // Cleared only once handled: clearing it earlier would cancel this task.
         defer { appState.pendingDeepLink = nil }
         guard let itemId = link.itemId else {

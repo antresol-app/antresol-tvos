@@ -43,7 +43,7 @@ private struct SettingsPage: View {
                     if user.isKid && user.canRequest { requestsSection }
                     playbackSection
                     if appState.channelPrefs != nil { tvSection }
-                    if !user.isKid { historySection }
+                    deviceSection
                     languageSection
                     aboutSection
                 }
@@ -209,19 +209,33 @@ private struct SettingsPage: View {
         }
     }
 
-    // MARK: Separate history
+    // MARK: This Apple TV
 
-    /// «Отдельная история на этом устройстве» (`DeviceHistoryView`); a kid's is an
-    /// administrator's to change, so a kid profile has no row.
-    private var historySection: some View {
+    /// What belongs to this Apple TV, not to the profile: «Спрашивать профиль при запуске» (every
+    /// profile may change it), and «Отдельная история на этом устройстве» (`DeviceHistoryView`), whose
+    /// row a kid profile does not have (a kid's is an administrator's to change).
+    private var deviceSection: some View {
         SettingsSection("This Apple TV") {
-            NavigationLink {
-                DeviceHistoryView(current: user.deviceHistory)
+            Button {
+                appState.askProfileAtLaunch.toggle()
             } label: {
                 SettingsRowLabel(
-                    "Separate History",
-                    value: user.deviceHistory?.name ?? String(localized: "Off", bundle: .localized)
+                    "Ask Who's Watching at Launch",
+                    value: appState.askProfileAtLaunch ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    symbol: nil
                 )
+            }
+            .accessibilityIdentifier("settings.askProfileAtLaunch")
+
+            if !user.isKid {
+                NavigationLink {
+                    DeviceHistoryView(current: user.deviceHistory)
+                } label: {
+                    SettingsRowLabel(
+                        "Separate History",
+                        value: user.deviceHistory?.name ?? String(localized: "Off", bundle: .localized)
+                    )
+                }
             }
         }
     }

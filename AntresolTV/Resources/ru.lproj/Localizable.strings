@@ -352,6 +352,7 @@
 /* Separate history on this device (the web's wording) */
 "This Apple TV" = "Этот Apple TV";
 "Separate History" = "Отдельная история";
+"Ask Who's Watching at Launch" = "Спрашивать профиль при запуске";
 "New History…" = "Новая история…";
 "Name" = "Название";
 "For example, Living Room" = "Например, Гостиная";

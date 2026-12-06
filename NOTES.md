@@ -1629,3 +1629,16 @@ back to the bar.
 Kiddo is a kid): the avatar from Movies and Cancel back to Movies with the sidebar on Movies; Settings reachable; a
 password profile cancelled twice keeps the session; the top bar's button (focus alone opens nothing, Select does, Cancel
 returns to Settings and nothing re-opens). `ScreenshotTests.test09DeepLinkAndRussian` reaches Settings by its own entry.
+
+## «Спрашивать профиль при запуске»
+
+Settings → «This Apple TV» has «Ask Who's Watching at Launch» (`AppSettings.askProfileAtLaunch`, the key
+`profile.askAtLaunch` in `UserDefaults`; on this device, not per profile; off by default; every profile, a kid's too,
+may change it). `AppState.bootstrap` (the start of the app, and Retry on the unreachable screen) restores the saved
+profile with `coldStart: true`; `LaunchProfilePolicy.asks(setting:coldStart:hasProfile:)` (AntresolKit) decides, and when
+it asks the restored profile is not signed in but `openPicker(over:)` opens the picker over it, as «Switch Profile»
+does: Cancel or Menu (or picking the same profile) returns to it, with its token and `lastUserId` untouched. A server
+typed in Settings (`connect(to:)`) and a return from the background are not cold starts and never ask. A link
+(Top Shelf, `antresol://`) that arrives while the picker is open waits (`MainShellView` does not open it while
+`currentUser` is nil) and opens for whoever is picked, so nothing plays under the question.
+`ProfileSwitchUITests.testAskAtLaunchOpensThePickerOnAColdStart` terminates and launches the app again.

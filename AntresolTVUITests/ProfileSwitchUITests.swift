@@ -124,6 +124,38 @@ final class ProfileSwitchUITests: XCTestCase {
                       "the profile changed: \(focusedLabel)")
     }
 
+    /// «Спрашивать профиль при запуске»: switched on in Settings, the next start of the app opens «Who's watching?» over the
+    /// restored profile (no password, no sign-in), and Cancel returns to that profile; switched off again, the start goes
+    /// straight in. Each start is a real one: the app is terminated and launched again with the saved session.
+    func testAskAtLaunchOpensThePickerOnAColdStart() {
+        signInAsKid()
+        toggleAskAtLaunch(expecting: "On")
+
+        relaunch()
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30),
+                      "the start did not ask who is watching: \(focusedLabel)")
+        let cancel = app.buttons[tr("Cancel")]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "no Cancel on the picker that opened at the start")
+        snapshot("ask-at-launch-picker")
+        focusCancel()
+        XCTAssertTrue(cancel.hasFocus, "focus cannot reach Cancel: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "Cancel did not return to the profile's Home: \(focusedLabel)")
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker is still there")
+        sleep(3)
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the picker opened again by itself")
+        // still the kid (the profile the start restored), signed in, not another one
+        XCTAssertTrue(openSidebarEntry("Kiddo", prefix: true, showing: app.staticTexts[tr("Who's watching?")]),
+                      "the profile changed: \(focusedLabel)")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 20), "no Home after Menu on the picker: \(focusedLabel)")
+
+        toggleAskAtLaunch(expecting: "Off")
+        relaunch()
+        XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "the start with the setting off did not go straight in")
+        XCTAssertFalse(app.staticTexts[tr("Who's watching?")].exists, "the start asked with the setting off")
+    }
+
     // MARK: navigation
 
     /// Fresh session on the mock's main port, signed in as its second profile (a kid, no password).
@@ -162,6 +194,32 @@ final class ProfileSwitchUITests: XCTestCase {
             if marker.waitForExistence(timeout: 20) { return true }
         }
         return false
+    }
+
+    /// Settings → «This Apple TV» → the row «Ask Who's Watching at Launch»: Select flips it, and it then reads `expecting`
+    /// ("On" or "Off").
+    private func toggleAskAtLaunch(expecting: String) {
+        XCTAssertTrue(openSidebarEntry(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
+        sleep(2)
+        remote.press(.down)
+        sleep(1)
+        moveFocus(.right, to: setting(tr("Video Quality")), limit: 3)
+        let row = app.buttons["settings.askProfileAtLaunch"]
+        XCTAssertTrue(moveFocus(.down, to: row, limit: 14), "focus cannot reach the row: \(focusedLabel)")
+        let title = tr("Ask Who's Watching at Launch")
+        XCTAssertTrue(row.label.hasPrefix(title) && row.label.hasSuffix(tr(expecting == "On" ? "Off" : "On")), "unexpected row: \(row.label)")
+        remote.press(.select)
+        sleep(1)
+        XCTAssertTrue(row.label.hasPrefix(title) && row.label.hasSuffix(tr(expecting)), "the row did not turn \(expecting): \(row.label)")
+        snapshot("ask-at-launch-\(expecting.lowercased())")
+    }
+
+    /// A real start of the app with the saved session: terminated, launched again without resetting it.
+    private func relaunch() {
+        app.terminate()
+        app.launchArguments = ["-AntresolServerURL", server, "-AntresolNoDiscovery", "YES",
+                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"]
+        app.launch()
     }
 
     /// A settings row by its title (its label also carries the value).

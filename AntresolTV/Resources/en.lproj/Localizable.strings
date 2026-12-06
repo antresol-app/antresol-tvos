@@ -352,6 +352,7 @@
 /* Separate history on this device (the web's wording) */
 "This Apple TV" = "This Apple TV";
 "Separate History" = "Separate History";
+"Ask Who's Watching at Launch" = "Ask Who's Watching at Launch";
 "New History…" = "New History…";
 "Name" = "Name";
 "For example, Living Room" = "For example, Living Room";

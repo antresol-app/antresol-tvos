@@ -94,6 +94,11 @@ final class AppState {
     /// A sign-in code started by a phone setup, waiting for the sign-in screen.
     @ObservationIgnored private var pendingPairingTicket: PairingTicket?
 
+    /// «Спрашивать профиль при запуске» (Settings → This Apple TV), kept on this device.
+    var askProfileAtLaunch = false {
+        didSet { settings.askProfileAtLaunch = askProfileAtLaunch }
+    }
+
     private let settings: AppSettings
     private let tokens: TokenStore
     private let device: DeviceIdentity
@@ -102,6 +107,7 @@ final class AppState {
         self.settings = settings
         self.tokens = tokens
         self.device = device
+        askProfileAtLaunch = settings.askProfileAtLaunch
         AppLanguage.captureSystemLanguage()
     }
 
@@ -133,7 +139,7 @@ final class AppState {
             let connection = try await ServerConnection.connect(to: url, language: language.serverCode)
             server = connection
             settings.serverId = connection.serverId
-            await restoreProfile(on: connection)
+            await restoreProfile(on: connection, coldStart: true)
         } catch {
             phase = .serverUnreachable(message: Self.userMessage(for: error))
         }
@@ -404,6 +410,10 @@ final class AppState {
     /// password page signs nobody in, so the session stays as it was.
     func switchProfile() {
         guard server != nil, let user = currentUser, profileClient != nil else { return }
+        openPicker(over: user)
+    }
+
+    private func openPicker(over user: User) {
         profileSwitch = ProfileSwitch(from: user)
         signInMethod = .remote
         phase = .needsProfile
@@ -518,7 +528,9 @@ final class AppState {
         return false
     }
 
-    private func restoreProfile(on connection: ServerConnection) async {
+    /// Signs the saved profile back in. At a start of the app (`coldStart`) with «Спрашивать профиль при
+    /// запуске» on, the picker opens over it instead (`LaunchProfilePolicy`): Cancel there returns to it.
+    private func restoreProfile(on connection: ServerConnection, coldStart: Bool = false) async {
         profileSwitch = nil
         guard let userId = settings.lastUserId,
               let token = tokens.token(for: CredentialKey(serverId: connection.serverId, userId: userId))
@@ -531,7 +543,11 @@ final class AppState {
         do {
             let user = try await candidate.me()
             profileClient = candidate
-            phase = .signedIn(user)
+            if LaunchProfilePolicy.asks(setting: askProfileAtLaunch, coldStart: coldStart, hasProfile: true) {
+                openPicker(over: user)
+            } else {
+                phase = .signedIn(user)
+            }
         } catch let error as APIError where error.statusCode == 401 {
             try? tokens.removeToken(for: CredentialKey(serverId: connection.serverId, userId: userId))
             profileClient = nil
