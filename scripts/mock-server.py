@@ -53,6 +53,12 @@ and answers `{"streams": N}`, `POST /mock/sse/drop` ends them all (the app conne
 `GET /api/events` answer that status (JSON `error`, no stream) until `POST /mock/sse/status/200` or the next
 `/mock/reset`; with 401 the app's stream reports it and ends.
 
+«Продолжить на TV» (`sendto`): `GET /api/sendto/pending` answers 204 on the main port. The second port keeps one
+offer: `POST /mock/sendto/offer/<id>/<itemId>/<positionMs>` makes it (from «Anna», the item's title «Big Buck Demo»,
+30 minutes to live) and writes `sendto.offered` to the open streams; `pending` answers it, `POST /api/sendto/<id>/accept`
+answers `{"item": {"id": itemId}, "positionMs"}` (or, after `POST /mock/sendto/refuse/<status>`, that status with the
+server's refusal text) and `…/decline` 204; both drop it and write `sendto.cleared`. `/mock/reset` drops it.
+
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
 
@@ -1093,6 +1099,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_events()
         if method == "PATCH" and path == "/api/me/device":
             return self.send(204, b"", "application/json")
+        if path.startswith("/api/sendto/"):
+            return self.sendto_request(method, path)
         # Profile 2 is a kid profile, as on the sample server.
         if method == "POST" and path == "/api/auth/token" and json.loads(body or b"{}").get("userId") == 2:
             return self.send(200, json.dumps({"token": KID_TOKEN, "user": kid_user(self.server)}).encode(), "application/json")
@@ -1313,6 +1321,8 @@ class Handler(BaseHTTPRequestHandler):
                     server.addon_state = new_addon_state()
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
+                    server.sendto = None
+                    server.sendto_refusal = None
                     payload = b"{}"
                 elif method == "GET" and path == "/mock/sse":
                     payload = json.dumps({"streams": server.streams.count()}).encode()
@@ -1323,6 +1333,20 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and re.fullmatch(r"/mock/sse/status/[2-5]\d\d", path):
                     server.sse_status = int(path.rsplit("/", 1)[1])
                     payload = json.dumps({"status": server.sse_status}).encode()
+                elif method == "POST" and re.fullmatch(r"/mock/sendto/offer/\d+/\d+/\d+", path):
+                    offer_id, item_id, position = (int(part) for part in path.split("/")[4:7])
+                    expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=30)
+                    server.sendto = {
+                        "id": offer_id, "from": {"id": 4, "name": "Anna", "avatar": "grad-3", "photo": ""},
+                        "title": "Big Buck Demo", "subtitle": "2008", "poster": "/api/images/poster/19.jpg",
+                        "item": {"id": item_id}, "positionMs": position,
+                        "expiresAt": expires.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                    }
+                    event = json.dumps({"deviceKey": "tv-key-1", "id": offer_id})
+                    payload = json.dumps({"streams": server.streams.publish(f"event: sendto.offered\ndata: {event}\n\n")}).encode()
+                elif method == "POST" and re.fullmatch(r"/mock/sendto/refuse/[4-5]\d\d", path):
+                    server.sendto_refusal = int(path.rsplit("/", 1)[1])
+                    payload = b"{}"
                 elif method == "POST" and path == "/mock/sse/drop":
                     payload = json.dumps({"streams": server.streams.publish(None)}).encode()
                 elif method == "POST" and path == "/mock/external-audio":
@@ -1372,6 +1396,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
             return True
         return False
+
+    def sendto_request(self, method, path):
+        """«Продолжить на TV» as a TV's session sees it: the second port's one offer (none on the main port)."""
+        server = self.server
+        lock = getattr(server, "hooks_lock", None)
+        offer = getattr(server, "sendto", None)
+        if method == "GET" and path == "/api/sendto/pending":
+            if offer is None:
+                return self.send(204, b"", "application/json")
+            return self.send(200, json.dumps({"offer": offer}).encode(), "application/json")
+        answer = re.fullmatch(r"/api/sendto/(\d+)/(accept|decline)", path)
+        if method != "POST" or not answer:
+            return self.send(404, json.dumps({"error": "Not found"}).encode(), "application/json")
+        offer_id, verb = int(answer.group(1)), answer.group(2)
+        if offer is None or offer["id"] != offer_id:
+            if verb == "decline":
+                return self.send(204, b"", "application/json")
+            return self.send(404, json.dumps({"error": "Предложение не найдено"}).encode(), "application/json")
+        refusal = getattr(server, "sendto_refusal", None) if verb == "accept" else None
+        if refusal:
+            return self.send(refusal, json.dumps({"error": "На «Apple TV» нельзя: детскому профилю недоступно"}).encode(), "application/json")
+        with lock:
+            server.sendto = None
+        event = json.dumps({"deviceKey": "tv-key-1", "id": offer_id})
+        server.streams.publish(f"event: sendto.cleared\ndata: {event}\n\n")
+        if verb == "decline":
+            return self.send(204, b"", "application/json")
+        return self.send(200, json.dumps({"item": offer["item"], "positionMs": offer["positionMs"]}).encode(), "application/json")
 
     def serve_events(self):
         """The server's event stream: its opening, then what `POST /mock/sse/event` writes and a
@@ -1508,6 +1560,7 @@ def main():
     pairing.events, pairing.fail_progress, pairing.hooks_lock = [], set(), threading.Lock()
     pairing.streams = EventStreams()
     pairing.sse_status = 200
+    pairing.sendto, pairing.sendto_refusal = None, None
     pairing.auto_skip = {}
     pairing.history = new_history_state()
     pairing.channels = new_channel_state()

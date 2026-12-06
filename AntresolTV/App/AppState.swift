@@ -42,8 +42,21 @@ final class AppState {
                 Task { await refreshInterfaceLanguage() }
                 reportPlatform(for: user)
             }
+            offersFollowPhase(from: oldValue)
         }
     }
+    /// «Продолжить на TV»: the offer the banner shows (`offers.current`), redrawn from the coordinator.
+    private(set) var offer: Offer?
+    /// «Watch» on the offer is waiting for the server.
+    private(set) var isAnsweringOffer = false
+    /// The TV's offers: asked for at launch, on return, after a pick, on the server's events.
+    @ObservationIgnored let offers = OfferCoordinator()
+    /// The server's event stream while the app is on screen and a profile is signed in.
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+    /// The client `eventTask` listens with.
+    @ObservationIgnored private weak var eventClient: APIClient?
+    /// The scene is active (`scenePhase == .active`): only then is the stream open.
+    @ObservationIgnored private var isOnScreen = false
     /// The profile's interface language as the server keeps it (`GET /api/me/ui-language`):
     /// its `effective` language runs the whole interface — strings, 24-hour time for
     /// Russian, and `Accept-Language` of every request; "" follows the device.
@@ -115,6 +128,17 @@ final class AppState {
         self.platformReporter = platformReporter
         askProfileAtLaunch = settings.askProfileAtLaunch
         AppLanguage.captureSystemLanguage()
+        offers.isPickingProfile = true
+        offers.onChange = { [weak self] current in
+            guard let self else { return }
+            self.offer = current
+            self.isAnsweringOffer = self.offers.isAnswering
+        }
+        offers.onFailure = { [weak self] error in
+            guard let self, let message = self.message(for: error) else { return }
+            self.showNotice(message)
+        }
+        offers.onUnauthorized = { [weak self] in self?.handleUnauthorized() }
     }
 
     /// The signed-in profile's client, or the server's anonymous one before sign-in.
@@ -473,6 +497,80 @@ final class AppState {
         settings.lastUserId = nil
         phase = .needsProfile
     }
+
+    // MARK: - «Продолжить на TV»
+
+    /// The scene became active (`initial`: the app's first frame) or left the screen. On screen the event
+    /// stream runs and, back from the home screen or standby, the offer is asked for again; off screen
+    /// nothing is subscribed.
+    func scenePhaseChanged(active: Bool) {
+        let returning = active && !isOnScreen
+        isOnScreen = active
+        syncEventStream()
+        if returning, currentUser != nil {
+            Task { await offers.check(.resume) }
+        }
+    }
+
+    /// The offers follow who is signed in: nothing while «Кто смотрит?» is open (or before a profile is
+    /// in), the signed-in profile's client otherwise; a pick asks for the offer (`profileChosen`), and so
+    /// does the start of the app (`launch`).
+    private func offersFollowPhase(from old: Phase) {
+        offers.isPickingProfile = currentUser == nil
+        if case .signedIn = phase {
+            offers.setServiceIfChanged(profileClient)
+        } else if profileClient == nil {
+            offers.setServiceIfChanged(nil)
+        }
+        syncEventStream()
+        guard currentUser != nil else { return }
+        switch old {
+        case .signedIn:
+            break // the same profile again (its photo, its history): nothing new to ask
+        case .needsProfile:
+            Task { await offers.check(.profileChosen) }
+        case .launching, .needsServer, .serverUnreachable:
+            Task { await offers.check(.launch) }
+        }
+    }
+
+    /// Opens the event stream when the app is on screen with a signed-in profile, and closes it
+    /// otherwise (the background, «Кто смотрит?», sign-out); another profile gets a new one.
+    private func syncEventStream() {
+        let wanted = isOnScreen && currentUser != nil ? profileClient : nil
+        if let wanted, wanted === eventClient, eventTask != nil { return }
+        if wanted == nil, eventTask == nil { return }
+        eventTask?.cancel()
+        eventTask = nil
+        eventClient = wanted
+        guard let client = wanted else { return }
+        let offers = offers
+        eventTask = Task { [weak self] in
+            let events = EventStream.start(
+                client: client,
+                // Every (re)connection: an offer sent while the stream was down was missed.
+                onConnected: { Task { @MainActor in await offers.check(.event) } },
+                // `offers.onUnauthorized` is `handleUnauthorized`, on the main actor.
+                onUnauthorized: { Task { @MainActor in offers.onUnauthorized?() } }
+            )
+            for await event in events {
+                offers.onEvent(event)
+            }
+            // The stream ended by itself (a `401`): `handleUnauthorized` asks `/api/me`; a profile that
+            // is still signed in after it gets a new stream.
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: .seconds(Self.eventRestartDelay))
+            guard !Task.isCancelled, let self else { return }
+            await self.sessionCheck?.value
+            guard !Task.isCancelled, self.eventClient === client else { return }
+            self.eventTask = nil
+            self.eventClient = nil
+            self.syncEventStream()
+        }
+    }
+
+    /// How long after a stream ended by itself a new one is opened (the `401` check runs meanwhile).
+    private static let eventRestartDelay: Double = 5
 
     /// Shows `message` in the shell's banner for a few seconds.
     func showNotice(_ message: String) {

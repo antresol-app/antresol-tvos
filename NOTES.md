@@ -1696,3 +1696,32 @@ name (`auth.IsTV` and the device's key): `sendto.offered` and `sendto.cleared`, 
 - `scripts/mock-server.py`: `GET /api/events` on both ports, `POST /mock/sse/event {"type","data"}`, `POST /mock/sse/drop` and `GET /mock/sse` (the open
   streams) on the second one, `POST /mock/sse/status/401` makes `GET /api/events` answer that status until `/mock/sse/status/200` or `/mock/reset`, and
   `PATCH /api/me/device` answers 204 (its body is kept on the second port).
+
+## «Продолжить на TV» offers (Family & TV)
+
+A profile sends the place it watches to this TV (`sendto`); the TV shows «Continue Arrival from 0:43? · from Anna» with «Watch» and «Not now».
+Core v0.8.44: `GET /api/sendto/pending` (a TV's session) → `{offer}` or 204, `POST /api/sendto/{id}/accept` → `{item {id} | online {addon, way, kind,
+tmdbId, season, episode, ref}, positionMs}` (a library title's place is already written to the TV's history; an addon's went to its `family.adopt`), 403 with
+the reason when the TV's profile may not play it, 409 the addon's refusal; `…/decline` 204. Both send `sendto.cleared`; an expired offer sends nothing.
+
+- AntresolKit: `Offer`, `AcceptedOffer`, `OfferOnline` (`Models/SendTo.swift`; a movie's season/episode 0 reads as none), the client (`APIClient+SendTo.swift`,
+  `OfferService`; `pending` 404/405 of an older core is no offer), `OfferCoordinator` (`SendTo/`, `@MainActor`, no `@Observable`: the kit also builds on
+  Linux). One `pending` at a time (a check asked meanwhile makes the running one ask once more), an id is shown once (`seen`; hidden without an answer by
+  a profile change or the picker it may come back), nothing on «Кто смотрит?» (`isPickingProfile`), its own timer hides it at `expiresAt`, `sendto.cleared`
+  of the shown id hides it, `watch(player:)` accepts and hands the answer to an `OfferPlayer`; a server refusal (`APIError.server`) closes the banner and goes
+  to `onFailure` with the server's text, an unreachable server keeps the banner.
+- App: `AppState` owns the coordinator and the event stream: the stream runs while the scene is `.active` with a signed-in profile (cancelled for the
+  background, the picker, sign-out; a new client gets a new stream; a stream that ended by itself after a `401` is opened again 5 s later if the profile is
+  still signed in), `onConnected` asks `pending` (`event`), and so do the start (`launch`), the return (`resume`) and a pick (`profileChosen`).
+  `OfferOverlay` (`Services/Offers.swift`) draws `OfferBanner` (`Design/Components`) at the shell's bottom (hidden under a player) and at the top of the
+  video and way players. Over a playing video the banner holds no button and says «▲ Watch»; Up (`OfferUpTrigger`: a press and a swipe recognizer on the
+  `AVPlayerViewController`'s view, recognizing beside AVKit's own, on only while an offer waits) brings «Watch» with the focus; AVKit shows its transport
+  bar on the same press. Menu on the armed banner gives the remote back to the video; «Not now» declines and the focus goes back to the player.
+  «Watch»: a library item plays from the sent place with no prompt (`StartPoint.at`), an addon's runs `x/app/run` with the offer's way, play-ref and
+  `startSec` (+ the screen's `maxHeight`); the player that was up closes first. The live and trailer players show no banner (the offer waits for the shell).
+- Tests: `OfferCoordinatorTests` (client routes and decoding, shown once with an event during the launch's check, cleared, watch item at 43.0, watch online
+  with ref and startSec, 403 closes with the server's text, 409 too, offline keeps it, nothing while picking, an answer for the last profile dropped, hides at
+  `expiresAt` on a virtual clock), `OfferBannerUITests` (the film plays on under the banner, Up then one Select plays 0:43; «Not now» declines and the film keeps
+  the remote). `scripts/mock-server.py`: `POST /mock/sendto/offer/<id>/<itemId>/<positionMs>` and `/mock/sendto/refuse/<status>` on the second port.
+- UI runs need a signed simulator build (the server address lives in the Keychain: `CODE_SIGNING_ALLOWED=NO` leaves the app on the server screen) and
+  must be silent: the run here used a copy of the mock with `sample.mp4` stripped of its audio (`ffmpeg -an -c copy`).

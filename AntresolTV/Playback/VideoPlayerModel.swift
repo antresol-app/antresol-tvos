@@ -318,20 +318,23 @@ final class VideoPlayerModel {
             let mediaKeys = coordinator.mediaKeyStore(for: client)
             Task { _ = try? await mediaKeys.key() }
         }
-        let asksEarly = start != .beginning && (target.kind == .movie || target.kind == .episode)
+        let fixed = start.fixedPosition
+        let asksEarly = start != .beginning && fixed == nil && (target.kind == .movie || target.kind == .episode)
         do {
             async let early: PlaybackProgress? = asksEarly ? client.progress(itemId: target.id) : nil
             let detail = try await playableItem(for: target, client: client)
             // The other profiles' places in it (the prompt may offer them), asked beside the
             // saved position; they never hold playback up for long.
             let scope = FamilyResume.scope(
-                requested: familyOffer, fromBeginning: start == .beginning, cardIsSeries: target.kind == .series || target.kind == .season,
+                requested: familyOffer, fromBeginning: start == .beginning || fixed != nil, cardIsSeries: target.kind == .series || target.kind == .season,
                 kid: appState?.currentUser?.isKid == true
             )
             async let others: [FamilyMember] = otherPlaces(of: detail, scope: scope, client: client)
             try setItem(detail, client: client)
             var position: Double = 0
-            if start != .beginning {
+            if let fixed {
+                position = fixed
+            } else if start != .beginning {
                 // A failed request is not "no progress" (the server answers that with an
                 // empty one): playing from 0 would write over the saved position, so the
                 // error is shown with Try Again instead.

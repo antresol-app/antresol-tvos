@@ -17,6 +17,14 @@ final class PlaybackCoordinator {
         /// Offer "Resume from …" or "Start Over" when there is a saved position.
         /// (Every start that is not `.beginning` also offers other profiles' places, when there are any.)
         case ask
+        /// From this position (file seconds), with no prompt: a place sent to this TV («Продолжить на TV»).
+        case at(Double)
+
+        /// A position fixed by the request: no saved position is asked for and no prompt is shown.
+        var fixedPosition: Double? {
+            if case .at(let seconds) = self { return max(seconds, 0) }
+            return nil
+        }
     }
 
     /// What to play: a movie, an episode, or a series (its next episode).
@@ -104,6 +112,20 @@ final class PlaybackCoordinator {
     func playWay(_ launch: WayLaunch, source: WayRequest.Source, run: WayRunRequest) {
         presentedWay = WayRequest(launch: launch, source: source, run: run)
     }
+
+    /// Closes every player, so another can start («Продолжить на TV»'s «Watch» over a playing one).
+    /// Waits for a closing cover to go before it returns, as a new cover cannot come up meanwhile.
+    func closePlayers() async {
+        guard isPresenting else { return }
+        presented = nil
+        presentedWay = nil
+        presentedTrailer = nil
+        presentedChannel = nil
+        try? await Task.sleep(for: .seconds(Self.coverDismissal))
+    }
+
+    /// How long a full-screen cover takes to go.
+    private static let coverDismissal: Double = 0.8
 
     /// The way player of `request` closed. Only that player's own presentation is cleared: a newer
     /// one stays up. Its progress was written (to the library item, for an input that names one),

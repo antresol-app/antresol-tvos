@@ -419,3 +419,9 @@
 "%lld hr ago" = "%lld ч назад";
 "yesterday" = "вчера";
 "Back to %@" = "Вернуться к %@";
+
+/* «Continue on TV»: a place another profile sent to this TV */
+"Continue %@ from %@?" = "Продолжить просмотр %1$@ с %2$@?";
+"from %@" = "от %@";
+"Not now" = "Не сейчас";
+"▲ Watch" = "▲ Смотреть";

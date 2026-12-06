@@ -15,6 +15,8 @@ struct WayPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: WayPlayerModel
+    /// Up was pressed while an offer («Продолжить на TV») waits: its buttons are up.
+    @State private var offerArmed = false
 
     init(request: PlaybackCoordinator.WayRequest) {
         self.request = request
@@ -30,7 +32,8 @@ struct WayPlayerView: View {
             case .playing:
                 WayPlayerController(
                     model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, tracks: model.subtitles,
-                    selected: model.subtitleIndex, quality: model.qualityChoice, canChooseSource: model.canChooseSource
+                    selected: model.subtitleIndex, quality: model.qualityChoice, canChooseSource: model.canChooseSource,
+                    offerWaiting: appState.offer != nil && !offerArmed, onOfferUp: { offerArmed = true }
                 )
                     .ignoresSafeArea()
                     .overlay {
@@ -48,6 +51,7 @@ struct WayPlayerView: View {
                         }
                     }
                     .animation(Theme.Motion.easeOut, value: model.notice)
+                    .offerBanner(overPlayer: true, armed: offerArmed) { offerArmed = false }
             case .failed(let message):
                 PlaybackErrorView(card: request.launch.card, message: message) {
                     Task { await model.retry() }
@@ -64,6 +68,7 @@ struct WayPlayerView: View {
                 .environment(coordinator)
         }
         .task { await model.start(appState: appState, coordinator: coordinator) }
+        .onChange(of: appState.offer?.id) { offerArmed = false }
         .onChange(of: model.didFinish) { _, finished in
             if finished { dismiss() }
         }
@@ -92,6 +97,9 @@ private struct WayPlayerController: UIViewControllerRepresentable {
     let selected: Int?
     let quality: StreamQuality?
     let canChooseSource: Bool
+    /// An offer waits with its buttons down: Up brings them (`onOfferUp`).
+    let offerWaiting: Bool
+    let onOfferUp: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -107,6 +115,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
             container.addSubview(overlay)
         }
         context.coordinator.subtitleView = overlay
+        context.coordinator.offerUp.install(on: controller.view)
         return controller
     }
 
@@ -114,6 +123,8 @@ private struct WayPlayerController: UIViewControllerRepresentable {
         if controller.player !== model.player {
             controller.player = model.player
         }
+        context.coordinator.offerUp.onUp = onOfferUp
+        context.coordinator.offerUp.isEnabled = offerWaiting
         context.coordinator.subtitleView?.text = subtitle
         context.coordinator.subtitleView?.raised = subtitleRaised
         let menu = Coordinator.MenuState(tracks: tracks, selected: selected, quality: quality, canChooseSource: canChooseSource)
@@ -183,5 +194,6 @@ private struct WayPlayerController: UIViewControllerRepresentable {
 
         var subtitleView: SubtitleOverlayView?
         var menu: MenuState?
+        let offerUp = OfferUpTrigger()
     }
 }

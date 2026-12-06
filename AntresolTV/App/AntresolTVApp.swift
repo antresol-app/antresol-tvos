@@ -17,6 +17,10 @@ struct AntresolTVApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { Task { await appState.refreshUser() } }
                 }
+                // The server's events (and the «Продолжить на TV» offers) only while the app is on screen.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    appState.scenePhaseChanged(active: phase == .active)
+                }
         }
     }
 }

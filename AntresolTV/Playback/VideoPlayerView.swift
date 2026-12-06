@@ -11,6 +11,8 @@ struct VideoPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: VideoPlayerModel
+    /// Up was pressed while an offer («Продолжить на TV») waits: its buttons are up.
+    @State private var offerArmed = false
 
     init(request: PlaybackCoordinator.Request) {
         self.request = request
@@ -30,7 +32,10 @@ struct VideoPlayerView: View {
                     chooseFamily: { member in Task { await model.chooseFamily(member) } }
                 )
             case .playing:
-                PlayerViewController(model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, menus: model.menus, skip: model.skipOverlay)
+                PlayerViewController(
+                    model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, menus: model.menus, skip: model.skipOverlay,
+                    offerWaiting: appState.offer != nil && !offerArmed, onOfferUp: { offerArmed = true }
+                )
                     .ignoresSafeArea()
                     .overlay {
                         if model.isSwitching {
@@ -55,6 +60,7 @@ struct VideoPlayerView: View {
                     }
                     .animation(Theme.Motion.easeOut, value: model.notice)
                     .animation(Theme.Motion.easeOut, value: model.skipOverlay.note)
+                    .offerBanner(overPlayer: true, armed: offerArmed) { offerArmed = false }
                     #if DEBUG
                     .background { PlayerClockProbe(model: model) }
                     #endif
@@ -67,6 +73,7 @@ struct VideoPlayerView: View {
             }
         }
         .task { await model.start(appState: appState, coordinator: coordinator) }
+        .onChange(of: appState.offer?.id) { offerArmed = false }
         .onChange(of: model.didFinish) { _, finished in
             if finished { dismiss() }
         }
@@ -134,6 +141,9 @@ private struct PlayerViewController: UIViewControllerRepresentable {
     let subtitleRaised: Bool
     let menus: PlayerMenuState
     let skip: SkipOverlay
+    /// An offer waits with its buttons down: Up brings them (`onOfferUp`).
+    let offerWaiting: Bool
+    let onOfferUp: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model)
@@ -151,6 +161,7 @@ private struct PlayerViewController: UIViewControllerRepresentable {
             container.addSubview(overlay)
         }
         context.coordinator.subtitleView = overlay
+        context.coordinator.offerUp.install(on: controller.view)
         return controller
     }
 
@@ -158,6 +169,8 @@ private struct PlayerViewController: UIViewControllerRepresentable {
         if controller.player !== model.player {
             controller.player = model.player
         }
+        context.coordinator.offerUp.onUp = onOfferUp
+        context.coordinator.offerUp.isEnabled = offerWaiting
         context.coordinator.subtitleView?.text = subtitle
         context.coordinator.subtitleView?.raised = subtitleRaised
         if context.coordinator.menus != menus || context.coordinator.skip.barButton != skip.barButton {
@@ -205,6 +218,7 @@ private struct PlayerViewController: UIViewControllerRepresentable {
         var subtitleView: SubtitleOverlayView?
         var menus: PlayerMenuState?
         var skip = SkipOverlay()
+        let offerUp = OfferUpTrigger()
 
         init(model: VideoPlayerModel) {
             self.model = model

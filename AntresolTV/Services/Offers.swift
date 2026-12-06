@@ -1,0 +1,123 @@
+import AntresolKit
+import SwiftUI
+import UIKit
+
+/// «Продолжить на TV»'s banner over a view: the shell's (its buttons at once) or a playing video's, where
+/// it takes no focus until Up (`armed`) so the video plays on and keeps the remote. «Watch» and «Not now»
+/// go to `AppState.offers`; nothing plays without «Watch».
+struct OfferOverlay: ViewModifier {
+    /// Over a playing video: the buttons come with Up.
+    var overPlayer = false
+    /// Up was pressed over the video: the buttons are there and «Watch» has the focus.
+    var armed = false
+    /// Menu on the armed banner: the focus goes back to the video.
+    var disarm: (() -> Void)?
+
+    @Environment(AppState.self) private var appState
+    @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(AddonWays.self) private var addons
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: overPlayer ? .top : .bottom) {
+                // The shell's banner waits under a player (that player shows its own, or none).
+                if let offer = appState.offer, overPlayer || !playback.isPresenting {
+                    OfferBanner(
+                        offer: offer, isBusy: appState.isAnsweringOffer, showsButtons: !overPlayer || armed,
+                        watch: watch, notNow: notNow, onExit: overPlayer && armed ? disarm : nil
+                    )
+                    .padding(.horizontal, Theme.Layout.margin)
+                    .padding(overPlayer ? .top : .bottom, 50)
+                    .transition(.move(edge: overPlayer ? .top : .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(Theme.Motion.easeOut, value: appState.offer?.id)
+    }
+
+    private func watch() {
+        let player = AppOfferPlayer(appState: appState, playback: playback, addons: addons)
+        Task { await appState.offers.watch(player: player) }
+    }
+
+    private func notNow() {
+        Task { await appState.offers.notNow() }
+    }
+}
+
+extension View {
+    /// The offer banner over this view (see `OfferOverlay`).
+    func offerBanner(overPlayer: Bool = false, armed: Bool = false, disarm: (() -> Void)? = nil) -> some View {
+        modifier(OfferOverlay(overPlayer: overPlayer, armed: armed, disarm: disarm))
+    }
+}
+
+/// What «Watch» starts, with the app's players: a library title from the sent position (no prompt), or the
+/// addon's stream by `x/app/run` with the offer's way, play-ref and start. A player that is up closes first.
+@MainActor
+struct AppOfferPlayer: OfferPlayer {
+    let appState: AppState
+    let playback: PlaybackCoordinator
+    let addons: AddonWays
+
+    func playItem(id: Int, startSec: Double, offer: Offer) async {
+        // The item's own card (movie or episode) comes with it in the player; this one only shows meanwhile.
+        let card = Card(id: id, kind: .movie, title: offer.title, subtitle: offer.subtitle, poster: offer.poster)
+        await playback.closePlayers()
+        playback.play(card, from: .at(startSec), familyOffer: .none)
+    }
+
+    func runOnline(addon: String, request: WayRunRequest, offer: Offer) async {
+        guard let client = appState.client, let online = offer.online else { return }
+        var request = request
+        request.maxHeight = PlayerDevice.maxHeight
+        let result: WayRunResult
+        do {
+            result = try await client.wayRun(addon: addon, request)
+        } catch {
+            addons.report(error, appState: appState)
+            return
+        }
+        // The way as the addons list it, or as the offer names it (a way this profile's list does not show).
+        let way = addons.snapshot.ways.first { $0.addonId == addon && $0.way.id == request.way }
+            ?? AddonWay(addonId: addon, way: AppWay(id: request.way, label: offer.title, kinds: [request.kind], episodes: true))
+        let card = Card(id: 0, kind: ItemKind(rawValue: request.kind), title: offer.title, subtitle: offer.subtitle,
+                        poster: offer.poster, onServer: false)
+        await playback.closePlayers()
+        addons.finish(result, request: request, launch: WayLaunch(way: way, target: online.target, card: card),
+                      appState: appState, playback: playback)
+    }
+}
+
+/// Up on the remote (a press of the clickpad's top, or a swipe up) over `AVPlayerViewController` while an
+/// offer waits: the banner's buttons come up. Off while no offer waits, so the player has every press.
+final class OfferUpTrigger: NSObject, UIGestureRecognizerDelegate {
+    var onUp: () -> Void = {}
+    var isEnabled = false {
+        didSet { recognizers.forEach { $0.isEnabled = isEnabled } }
+    }
+
+    private var recognizers: [UIGestureRecognizer] = []
+
+    func install(on view: UIView) {
+        let press = UITapGestureRecognizer(target: self, action: #selector(up))
+        press.allowedPressTypes = [NSNumber(value: UIPress.PressType.upArrow.rawValue)]
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(up))
+        swipe.direction = .up
+        for recognizer in [press, swipe] {
+            recognizer.isEnabled = isEnabled
+            // Beside the player's own: AVKit takes Up for its transport bar and would hold the press alone.
+            recognizer.delegate = self
+            recognizer.cancelsTouchesInView = false
+            view.addGestureRecognizer(recognizer)
+        }
+        recognizers = [press, swipe]
+    }
+
+    @objc private func up() {
+        onUp()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+}

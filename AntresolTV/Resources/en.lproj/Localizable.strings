@@ -419,3 +419,9 @@
 "%lld hr ago" = "%lld hr ago";
 "yesterday" = "yesterday";
 "Back to %@" = "Back to %@";
+
+/* «Continue on TV»: a place another profile sent to this TV */
+"Continue %@ from %@?" = "Continue %1$@ from %2$@?";
+"from %@" = "from %@";
+"Not now" = "Not now";
+"▲ Watch" = "▲ Watch";

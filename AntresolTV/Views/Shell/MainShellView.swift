@@ -39,6 +39,9 @@ struct MainShellView: View {
 
     var body: some View {
         tabs
+        // «Продолжить на TV» over the tabs (a playing video has its own, `VideoPlayerView`); inside the
+        // environment below, which its «Watch» plays with.
+        .offerBanner()
         .environment(playback)
         .environment(audio)
         .environment(playlists)
@@ -62,6 +65,7 @@ struct MainShellView: View {
             VideoPlayerView(request: request)
                 .environment(appState)
                 .environment(playback)
+                .environment(addons)
         }
         .background {
             // A second full-screen cover needs its own host view.
