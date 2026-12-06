@@ -542,7 +542,7 @@ final class AppState {
         if wanted == nil, eventTask == nil { return }
         eventTask?.cancel()
         eventTask = nil
-        if wanted !== eventClient { eventRefusals.count = 0 }
+        eventRefusals.opening(for: wanted)
         eventClient = wanted
         guard let client = wanted else { return }
         let offers = offers
@@ -553,7 +553,7 @@ final class AppState {
                 // Every (re)connection: an offer sent while the stream was down was missed.
                 onConnected: {
                     Task { @MainActor in
-                        refusals.count = 0
+                        refusals.connected()
                         await offers.check(.event)
                     }
                 },
@@ -565,10 +565,9 @@ final class AppState {
             }
             // The stream ended by itself (a `401`): `handleUnauthorized` asks `/api/me`; a profile that
             // is still signed in after it gets a new stream, after the stream's usual wait (1, 2, 4 … 60 s;
-            // a connection starts the count again).
+            // only a connection, another profile or sign-out starts the count again).
             guard !Task.isCancelled else { return }
-            let wait = Reconnect.delay(attempt: refusals.count, retryMs: nil)
-            refusals.count += 1
+            let wait = refusals.nextWait()
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled, let self else { return }
             await self.sessionCheck?.value
@@ -580,8 +579,8 @@ final class AppState {
     }
 
     /// Streams of `eventClient` that ended by itself (a `401`) since its last connection: the wait before the
-    /// next one grows with it (`Reconnect.delay`).
-    @ObservationIgnored private let eventRefusals = EventRefusals()
+    /// next one grows with it (`StreamRefusals`); a plain restart keeps the count.
+    @ObservationIgnored private let eventRefusals = StreamRefusals()
 
     /// Shows `message` in the shell's banner for a few seconds.
     func showNotice(_ message: String) {
@@ -739,10 +738,4 @@ struct ServerConnection {
         let health = try await client.health()
         return ServerConnection(client: client, serverId: health.serverId, version: health.version)
     }
-}
-
-/// How many streams of one client ended by themselves (a `401`) since its last connection.
-@MainActor
-final class EventRefusals {
-    var count = 0
 }

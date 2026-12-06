@@ -1712,7 +1712,7 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   to `onFailure` with the server's text, an unreachable server keeps the banner.
 - App: `AppState` owns the coordinator and the event stream: the stream runs while the scene is `.active` with a signed-in profile (cancelled for the
   background, the picker, sign-out; a new client gets a new stream; a stream that ended by itself after a `401` is opened again, if the profile is still
-  signed in, after the stream's usual wait `Reconnect.delay` — 1, 2, 4 … 60 s, reset by a connection), `onConnected` asks `pending` (`event`), and so do
+  signed in, after the stream's usual wait (`StreamRefusals`: `Reconnect.delay` 1, 2, 4 … 60 s; only a connection, another profile or sign-out resets it, never a plain restart — `StreamRefusalsTests`), `onConnected` asks `pending` (`event`), and so do
   the start (`launch`), the return (`resume`) and a pick (`profileChosen`).
   `OfferOverlay` (`Services/Offers.swift`) draws `OfferBanner` (`Design/Components`) at the top of the shell (hidden under a player) and of the video and
   way players. The banner never takes the focus by itself (owner's ruling after review): in the shell its buttons are there for the focus engine (the whole banner is one

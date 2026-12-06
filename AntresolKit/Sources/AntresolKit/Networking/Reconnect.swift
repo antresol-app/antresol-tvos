@@ -21,3 +21,32 @@ public enum Reconnect {
         return min(delay, maxDelay)
     }
 }
+
+/// The app's event stream, ended by itself (a `401`) and opened again while the profile stays signed in:
+/// each restart waits longer (`Reconnect.delay`: 1, 2, 4 … 60 s). Only a connection, another client (a
+/// profile change) or none (sign-out, background) starts the count again; a plain restart never does.
+@MainActor
+public final class StreamRefusals {
+    private weak var client: APIClient?
+    private var count = 0
+
+    public init() {}
+
+    /// The stream is opened for `client` (nil: closed). Another client than the last one starts the count again.
+    public func opening(for client: APIClient?) {
+        guard client !== self.client || client == nil else { return }
+        self.client = client
+        count = 0
+    }
+
+    /// The stream connected: the next refusal waits the first delay again.
+    public func connected() {
+        count = 0
+    }
+
+    /// The wait before the stream that just ended is opened again; every call counts one more refusal.
+    public func nextWait() -> Duration {
+        defer { count += 1 }
+        return Reconnect.delay(attempt: count, retryMs: nil)
+    }
+}
