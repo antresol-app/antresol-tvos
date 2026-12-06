@@ -61,6 +61,13 @@ public enum FamilyResume {
         return requested == .series || cardIsSeries ? .series : .sameItem
     }
 
+    /// What a start may offer of the profile's own mark («Моя отметка»): the same rules as `scope`, except that a kid has
+    /// one like any member (it is the kid's own watching, in a title the kid may open), so the prompt and the pages
+    /// agree. `.none` when the viewer chose where to start.
+    public static func ownScope(requested: FamilyOffer, fromBeginning: Bool, cardIsSeries: Bool) -> FamilyOffer {
+        scope(requested: requested, fromBeginning: fromBeginning, cardIsSeries: cardIsSeries, kid: false)
+    }
+
     /// Whether this profile has a place of its own to resume from (`ownSec` is the start the saved
     /// progress gives: 0 for none or a finished one).
     public static func hasOwnPlace(_ ownSec: Double) -> Bool { ownSec >= ownMinimumSec }

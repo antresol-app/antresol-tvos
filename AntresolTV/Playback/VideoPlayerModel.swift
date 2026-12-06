@@ -395,7 +395,11 @@ final class VideoPlayerModel {
                 }
                 position = ResumePolicy.videoStartSec(saved)
             }
-            let own = asksOwnMark && scope != .none ? await ownMark(of: detail, saved: saved, scope: scope, client: client) : nil
+            // The own mark is the profile's own watching, so a kid is offered it like any member (and as the pages show it).
+            let ownScope = FamilyResume.ownScope(
+                requested: familyOffer, fromBeginning: start == .beginning || fixed != nil, cardIsSeries: target.kind == .series || target.kind == .season
+            )
+            let own = asksOwnMark && ownScope != .none ? await ownMark(of: detail, saved: saved, scope: ownScope, client: client) : nil
             let offers = FamilyResume.offers(await others, playing: detail.id, ownMs: Int(position * 1000), scope: scope)
             if FamilyResume.showsPrompt(asksForOwn: start == .ask, ownSec: position, offers: offers) || own != nil {
                 isSwitching = false

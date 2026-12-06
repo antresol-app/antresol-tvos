@@ -186,10 +186,18 @@ extension View {
 private struct PlayOnPlayPause: ViewModifier {
     let card: Card
     let familyOffer: FamilyOffer
+    @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(AddonWays.self) private var addons
+    @Environment(\.openRoute) private var openRoute
 
     func body(content: Content) -> some View {
-        if card.kind.isVideo {
+        if card.isOnline {
+            // A title off the library plays through its addon, as Select does on Home.
+            content.onPlayPauseCommand {
+                addons.playOnline(card, appState: appState, playback: playback) { openRoute(card.route) }
+            }
+        } else if card.kind.isVideo {
             content.onPlayPauseCommand { playback.play(card, from: .resume, familyOffer: familyOffer) }
         } else {
             content

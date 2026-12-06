@@ -62,7 +62,12 @@ struct HomeView: View {
                     // press offers the details page or a fresh start.
                     ShelfRow(title: shelf.title, items: shelf.cards, id: \.uniqueKey) { card in
                         Button {
-                            playback.play(card, from: .ask, familyOffer: .series)
+                            // A title watched outside the library: its addon plays it on from its own record.
+                            if card.isOnline {
+                                addons.playOnline(card, appState: appState, playback: playback) { openRoute(card.route) }
+                            } else {
+                                playback.play(card, from: .ask, familyOffer: .series)
+                            }
                         } label: {
                             WideCard(card: card)
                         }
@@ -70,14 +75,16 @@ struct HomeView: View {
                         .playsOnPlayPause(card, familyOffer: .series)
                         .contextMenu {
                             Button {
-                                openRoute(.item(card))
+                                openRoute(card.route)
                             } label: {
                                 Label("Details", systemImage: "info.circle")
                             }
-                            Button {
-                                playback.play(card, from: .beginning)
-                            } label: {
-                                Label("Play from Beginning", systemImage: "arrow.counterclockwise")
+                            if !card.isOnline {
+                                Button {
+                                    playback.play(card, from: .beginning)
+                                } label: {
+                                    Label("Play from Beginning", systemImage: "arrow.counterclockwise")
+                                }
                             }
                         }
                     }
@@ -91,7 +98,7 @@ struct HomeView: View {
                         id: \.uniqueKey,
                         destination: .shelf(id: shelf.id, title: shelf.title)
                     ) { card in
-                        NavigationLink(value: Route.item(card)) {
+                        NavigationLink(value: card.route) {
                             PosterCard(card: card, artworkHeight: artworkHeight)
                         }
                         .buttonStyle(CardButtonStyle())

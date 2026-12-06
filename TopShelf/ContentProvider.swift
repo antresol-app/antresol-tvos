@@ -19,7 +19,7 @@ final class ContentProvider: TVTopShelfContentProvider {
         let client = APIClient(baseURL: stored.session.serverURL, token: stored.token, language: stored.session.language)
         // A server without channels (or a failed list) just leaves the section out.
         async let channelList = try? ChannelService(client: client).list()
-        guard let home = try? await client.home() else { return nil }
+        guard let home = try? await client.home(online: false) else { return nil }
         let plan = TopShelfPlan(home: home)
         let live = TopShelfChannels(channels: await channelList?.channels ?? [], at: Date())
         guard !plan.sections.isEmpty || !live.entries.isEmpty else { return nil }

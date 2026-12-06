@@ -2,8 +2,9 @@ import Foundation
 
 /// The summary object returned by almost every list in the API (§3.1).
 public struct Card: Codable, Hashable, Identifiable, Sendable {
-    /// The library item's id. 0 is a title off the library (a TMDB card of «New Releases»; a card
-    /// without an id reads as one): no page can open it, and `Shelf.openable` leaves it out.
+    /// The library item's id. 0 is a title off the library (a TMDB card of «New Releases», an addon's
+    /// «Продолжить»; a card without an id reads as one): `isOnline` says whether it has a TMDB id to open a
+    /// title page by; `Shelf.openable` leaves out one that has not.
     public var id: Int
     public var kind: ItemKind
     public var title: String
@@ -32,13 +33,22 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
     public var thumb: String
     /// A card of the Family profile's «Продолжить» that is a member's own place: whose it is and where.
     public var viewer: CardViewer?
+    /// A title off the library (`id` 0) that Home lists with its TMDB id: «movie» or «series» (the same as `kind`),
+    /// and the id the title's page opens by. Both are empty for a library card.
+    public var tmdbKind: String
+    public var tmdbId: Int
+    /// A card of an addon's «Продолжить»: the addon that sent it («addonId» of its data, never named in the app), and
+    /// its key as the server namespaced it («addon:<id>:<key>»); empty for any other card.
+    public var addonId: String
+    public var key: String
 
     public init(
         id: Int, kind: ItemKind, title: String, subtitle: String = "", year: Int? = nil,
         poster: String = "", backdrop: String = "", logo: String = "", progress: Double = 0,
         badges: [String] = [], onServer: Bool = true, seriesId: Int? = nil,
         season: Int? = nil, episode: Int? = nil, resumeSec: Double? = nil,
-        watched: Bool = false, thumb: String = "", viewer: CardViewer? = nil
+        watched: Bool = false, thumb: String = "", viewer: CardViewer? = nil,
+        tmdbKind: String = "", tmdbId: Int = 0, addonId: String = "", key: String = ""
     ) {
         self.id = id
         self.kind = kind
@@ -58,11 +68,16 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
         self.watched = watched
         self.thumb = thumb
         self.viewer = viewer
+        self.tmdbKind = tmdbKind
+        self.tmdbId = tmdbId
+        self.addonId = addonId
+        self.key = key
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, subtitle, year, poster, backdrop, logo, progress, badges, onServer
         case seriesId, season, episode, resumeSec, watched, thumb, viewer
+        case tmdbKind, tmdbId, addonId, key
     }
 
     public init(from decoder: Decoder) throws {
@@ -86,6 +101,10 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
         watched = c.value(.watched, default: false)
         thumb = c.value(.thumb, default: "")
         viewer = c.optional(.viewer)
+        tmdbKind = c.value(.tmdbKind, default: "")
+        tmdbId = c.value(.tmdbId, default: 0)
+        addonId = c.value(.addonId, default: "")
+        key = c.value(.key, default: "")
     }
 
     /// Artwork for a 16:9 episode tile, best first: the episode's own still, then the
@@ -94,9 +113,27 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
         [thumb, backdrop, poster]
     }
 
-    /// A key that is unique across kinds (playlist ids live in their own id space).
+    /// A key that is unique across kinds (playlist ids live in their own id space). A title off the library has no id:
+    /// its addon's key names it (the same title from two addons is two cards), else its TMDB id.
     public var uniqueKey: String {
-        "\(kind.rawValue)-\(id)"
+        guard isOnline else { return "\(kind.rawValue)-\(id)" }
+        return key.isEmpty ? "tmdb-\(titleKind)-\(tmdbId)" : key
+    }
+
+    /// «movie» or «series» of a title off the library (the server writes it twice, as `kind` and as `tmdbKind`).
+    public var titleKind: String {
+        tmdbKind.isEmpty ? kind.rawValue : tmdbKind
+    }
+
+    /// A movie or show the library does not have, with the TMDB id its page opens by (an addon's «Продолжить», a
+    /// followed title of «New Releases», the Family's online places): no page of the library opens it, a title page does.
+    public var isOnline: Bool {
+        id == 0 && tmdbId > 0 && (titleKind == "movie" || titleKind == "series")
+    }
+
+    /// What the addons' ways are called for on an online card: the title, off the library.
+    public var wayTarget: WayTarget? {
+        isOnline ? WayTarget(kind: titleKind, tmdbId: tmdbId, inLibrary: false) : nil
     }
 }
 
@@ -121,10 +158,10 @@ public struct Shelf: Codable, Hashable, Identifiable, Sendable {
         cards = c.value(.cards, default: [])
     }
 
-    /// The cards the app can show: library items, each once. «New Releases» (`tracked-new`) also
-    /// lists followed titles that are not in the library as TMDB cards with id 0, which no page can
-    /// open (`/api/items/0`) and which share kind and id: a row keyed by them would hold one
-    /// identity several times, which SwiftUI treats as undefined.
+    /// The cards the app can open, each once: library items, and titles off the library that carry a TMDB id (an
+    /// addon's «Продолжить», the Family's online places, a followed title of «New Releases»), which open a title page.
+    /// A card with neither has no page (`/api/items/0`), and several cards may share kind and id 0: a row keyed by
+    /// them would hold one identity several times, which SwiftUI treats as undefined.
     public var openable: Shelf {
         let kept = cards.openable
         return kept.count == cards.count ? self : Shelf(id: id, title: title, cards: kept)
@@ -132,8 +169,14 @@ public struct Shelf: Codable, Hashable, Identifiable, Sendable {
 }
 
 extension Array where Element == Card {
-    /// The cards with a library id, the first of each kind and id.
+    /// The cards the app can open, the first of each: a library item, or an online title (a TMDB id, no library id).
     var openable: [Card] {
+        var seen = Set<String>()
+        return filter { ($0.id > 0 || $0.isOnline) && seen.insert($0.uniqueKey).inserted }
+    }
+
+    /// The cards with a library id, the first of each kind and id.
+    var inLibrary: [Card] {
         var seen = Set<String>()
         return filter { $0.id > 0 && seen.insert($0.uniqueKey).inserted }
     }
@@ -213,9 +256,17 @@ public struct HomeResponse: Decodable, Sendable {
         shelves.first { $0.id == id }
     }
 
-    /// What the app shows: `Shelf.openable` hero and shelves.
+    /// What the app shows: `Shelf.openable` shelves, and a hero of library cards (its page is the library's).
     public var openable: HomeResponse {
-        HomeResponse(hero: hero.openable, shelves: shelves.openable)
+        HomeResponse(hero: hero.inLibrary, shelves: shelves.openable)
+    }
+
+    /// Only what the library has, for what links to an item by its id (the Top Shelf).
+    public var inLibrary: HomeResponse {
+        HomeResponse(hero: hero.inLibrary, shelves: shelves.compactMap { shelf in
+            let kept = shelf.cards.inLibrary
+            return kept.isEmpty ? nil : Shelf(id: shelf.id, title: shelf.title, cards: kept)
+        })
     }
 
     /// Home without books, audiobooks and comics, which the TV app does not offer: their

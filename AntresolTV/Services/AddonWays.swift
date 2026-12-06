@@ -28,9 +28,26 @@ struct TitleRef: Hashable {
         poster = found.poster
     }
 
+    /// The page of an online card of Home (a title off the library with a TMDB id); nil for any other card.
+    init?(card: Card) {
+        guard card.isOnline else { return nil }
+        kind = card.titleKind
+        tmdbId = card.tmdbId
+        title = card.title
+        year = card.year
+        poster = card.poster
+    }
+
     /// The artwork card of the title.
     var card: Card {
         Card(id: 0, kind: ItemKind(rawValue: kind), title: title, year: year, poster: poster, onServer: false)
+    }
+}
+
+extension Card {
+    /// The page a card opens: a title off the library's own page, else the library item's.
+    var route: Route {
+        TitleRef(card: self).map(Route.title) ?? .item(self)
     }
 }
 
@@ -72,6 +89,15 @@ final class AddonWays {
     func menu(for target: WayTarget) -> WayMenu? {
         _ = defaultsRevision
         return defaults.menu(for: snapshot.ways(for: target, role: .watch), target: target)
+    }
+
+    /// The way that watches `target` for the addon `addonId` (any addon when nil): the one remembered for the title when
+    /// that addon has it, else the addon's first. nil when it offers none.
+    func watchWay(of addonId: String?, for target: WayTarget) -> AddonWay? {
+        let offered = snapshot.ways(for: target, role: .watch)
+        let theirs = addonId.map { id in offered.filter { $0.addonId == id } } ?? offered
+        let chosen = menu(for: target)?.defaultWay
+        return theirs.first { $0.id == chosen?.id } ?? theirs.first
     }
 
     /// `way` is what «Play» runs for the title of `target` from now on.
@@ -141,6 +167,35 @@ final class AddonWays {
             } catch {
                 report(error, appState: appState)
             }
+        }
+    }
+
+    /// Select on an online card of Home: its addon plays the title on from its own record at once (a member's place on
+    /// the Family's «Продолжить» first becomes this profile's own). `fallback` runs instead when nothing can start it
+    /// here (the addon offers no way for it yet, or the card is no addon's): the title's page opens.
+    func playOnline(_ card: Card, appState: AppState, playback: PlaybackCoordinator, fallback: @escaping () -> Void) {
+        guard let online = card.onlineStart, let way = watchWay(of: online.addonId, for: online.target), let client = appState.client else {
+            fallback()
+            return
+        }
+        let launch = WayLaunch(way: way, target: online.target, card: card)
+        guard online.adoptFrom != nil else {
+            start(launch, choose: false, appState: appState, playback: playback)
+            return
+        }
+        // The place is taken under the run's own slot: Select pressed again meanwhile does nothing.
+        let key = WayRunKey(wayId: way.id, target: online.target)
+        guard runs.begin(key) else { return }
+        Task {
+            do {
+                try await client.takePlace(of: online)
+            } catch {
+                runs.end(key)
+                report(error, appState: appState)
+                return
+            }
+            runs.end(key)
+            start(launch, choose: false, appState: appState, playback: playback)
         }
     }
 

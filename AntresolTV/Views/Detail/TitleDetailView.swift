@@ -21,6 +21,9 @@ final class TitleDetailModel {
     private(set) var ownMark: OwnMarkReturn?
     /// «Вернуться к своей отметке» is under way.
     private(set) var returningToOwnMark = false
+    /// The other profiles' places in the title (`GET /api/title/{kind}/{tmdbId}/family`): empty for a kid, an older
+    /// core, a title the library has (its own page shows them) and when nobody else has started it.
+    private(set) var family: [FamilyMember] = []
     var selectedSeasonNumber: Int?
 
     init(ref: TitleRef) {
@@ -40,6 +43,13 @@ final class TitleDetailModel {
     var selectedSeason: GuideSeason? {
         guard let guide else { return nil }
         return guide.seasons.first { $0.number == selectedSeasonNumber } ?? guide.seasons.first
+    }
+
+    /// «Family»: asked for beside the page, never holding it up. A kid is not asked; a failed refresh keeps what was shown.
+    func loadFamily(using appState: AppState) async {
+        guard let client = appState.client, appState.currentUser?.isKid != true else { return }
+        guard let members = try? await client.titleFamily(kind: ref.kind, tmdbId: ref.tmdbId), !Task.isCancelled else { return }
+        family = members
     }
 
     /// Asks the addons that play the title for this profile's own mark in their history; the first that has one is
@@ -109,6 +119,7 @@ struct TitleDetailView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @State private var model: TitleDetailModel
     @State private var wayStates = WayStateModel()
+    @State private var showsFamily = false
     @Environment(KidRequests.self) private var requests
 
     init(ref: TitleRef) {
@@ -139,6 +150,47 @@ struct TitleDetailView: View {
         .task(id: WayPollKey(target: model.target, snapshot: addons.snapshot, revision: playback.completedSessions)) {
             await model.loadOwnMark(addons: watchAddons, using: appState)
         }
+        .task(id: playback.completedSessions) { await model.loadFamily(using: appState) }
+        .sheet(isPresented: $showsFamily) {
+            if let line = familyLine {
+                FamilySheetView(title: card.title, line: line, jump: continueFrom)
+            }
+        }
+    }
+
+    // MARK: Family
+
+    /// «Family»: where the other profiles stopped here (in an addon's history); nothing when nobody has.
+    private var familyLine: FamilyLine? {
+        FamilyKind(ItemKind(rawValue: ref.kind)).flatMap { FamilyLine(model.family, kind: $0) }
+    }
+
+    /// The way and what it is called for to play `member`'s place: the episode they are at when it starts from its own
+    /// start (a next episode, or one not started: the way must run for one episode), else the title (their position is
+    /// this profile's own record once taken, and the addon goes on from it).
+    private func wayToContinue(from member: FamilyMember) -> (AddonWay, WayTarget)? {
+        let title = model.target
+        if !member.adopts, let season = member.season, let episode = member.episode {
+            let target = title.episode(season: season, episode: episode, inLibrary: false)
+            if let way = addons.watchWay(of: member.addonId, for: target) { return (way, target) }
+        }
+        return addons.watchWay(of: member.addonId, for: title).map { ($0, title) }
+    }
+
+    /// «Continue from Their Place»: their place in the addon's history becomes this profile's own (theirs is never
+    /// written), the sheet closes, and the addon's way plays it on from there at once. A next episode, or one not
+    /// started, takes nothing and plays that episode.
+    private func continueFrom(_ member: FamilyMember) async throws {
+        guard let client = appState.client else { return }
+        // The way that plays the place is the addon's that has it; asked for before anything is written.
+        guard let (way, wayTarget) = wayToContinue(from: member) else { throw FamilyJumpError.noWay }
+        if member.adopts {
+            try await client.adoptTitle(kind: ref.kind, tmdbId: ref.tmdbId, userId: member.userId, addonId: member.addonId)
+        }
+        showsFamily = false
+        // a player does not come up over a sheet that is still closing
+        try? await Task.sleep(for: .milliseconds(600))
+        addons.start(WayLaunch(way: way, target: wayTarget, card: card), choose: false, appState: appState, playback: playback)
     }
 
     /// The title's artwork card: what the page was opened with, then what the server says.
@@ -189,6 +241,15 @@ struct TitleDetailView: View {
                 }
                 actions
                     .padding(.top, 16)
+                if let line = familyLine {
+                    Button {
+                        showsFamily = true
+                    } label: {
+                        FamilyLineLabel(line: line)
+                    }
+                    .buttonStyle(FamilyLineButtonStyle())
+                    .accessibilityIdentifier("family.line")
+                }
                 if let message = failureMessage {
                     Text(verbatim: message)
                         .font(Theme.Typography.meta)
@@ -250,9 +311,7 @@ struct TitleDetailView: View {
             Button {
                 Task {
                     guard let addon = own.addon, await model.returnToOwnMark(using: appState) else { return }
-                    let ways = addons.ways(for: model.target, role: .watch).filter { $0.addonId == addon }
-                    let chosen = addons.menu(for: model.target)?.defaultWay
-                    guard let way = ways.first(where: { $0.id == chosen?.id }) ?? ways.first else { return }
+                    guard let way = addons.watchWay(of: addon, for: model.target) else { return }
                     addons.start(WayLaunch(way: way, target: model.target, card: card), choose: false, appState: appState, playback: playback)
                 }
             } label: {
@@ -389,4 +448,9 @@ private struct TitleSeasonSection: View {
             set: { model.selectedSeasonNumber = $0 }
         )
     }
+}
+
+/// A place the sheet cannot continue from: no way of the addon that has it plays the title here.
+private enum FamilyJumpError: Error {
+    case noWay
 }

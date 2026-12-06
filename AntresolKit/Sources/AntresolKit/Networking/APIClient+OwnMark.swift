@@ -35,7 +35,7 @@ extension APIClient {
     /// `back.addons` (whose refusals change nothing: they had no mark); or the addon's alone, whose refusal is the
     /// error. Answers what plays now.
     public func returnToOwnMark(_ back: OwnMarkReturn) async throws -> OwnMarkStart {
-        guard let start = back.start else { throw APIError.decoding("no own mark") }
+        guard let start = back.start else { throw OwnMarkError.noMark }
         if let itemId = back.libraryItemId, back.library != nil {
             try await restoreOwnMark(itemId: itemId)
             if let target = back.target {

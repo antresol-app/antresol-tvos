@@ -217,6 +217,12 @@ public struct OwnMarkReturn: Equatable, Sendable {
     }
 }
 
+/// Why a return to the own mark cannot start.
+public enum OwnMarkError: Error, Equatable, Sendable {
+    /// The `OwnMarkReturn` holds no mark: it was not made by `OwnMarkReturn.library` / `.addon`, which answer nil then.
+    case noMark
+}
+
 /// What plays after going back to the own mark.
 public enum OwnMarkStart: Equatable, Sendable {
     /// The library item of the mark, from its place (a finished movie: from the start).

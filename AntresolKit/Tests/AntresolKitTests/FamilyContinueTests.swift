@@ -99,6 +99,29 @@ final class FamilyContinueTests: XCTestCase {
         XCTAssertEqual(own, "Моя отметка · С1 Э2 0:43")
     }
 
+    func testAKidIsOfferedItsOwnMarkLikeAnyMember() {
+        // the pages show a kid's own mark; so does the prompt (the other profiles' places stay hidden from a kid)
+        XCTAssertEqual(FamilyResume.scope(requested: .series, fromBeginning: false, cardIsSeries: true, kid: true), .none)
+        XCTAssertEqual(FamilyResume.ownScope(requested: .series, fromBeginning: false, cardIsSeries: true), .series)
+        XCTAssertEqual(FamilyResume.ownScope(requested: .sameItem, fromBeginning: false, cardIsSeries: false), .sameItem)
+        // where to start was chosen: nothing is offered, of any profile
+        XCTAssertEqual(FamilyResume.ownScope(requested: .none, fromBeginning: false, cardIsSeries: true), .none)
+        XCTAssertEqual(FamilyResume.ownScope(requested: .series, fromBeginning: true, cardIsSeries: true), .none)
+    }
+
+    func testAReturnWithNoMarkIsItsOwnErrorAndAsksNothing() async {
+        let transport = MockTransport { _ in .json("{}") }
+        do {
+            _ = try await client(transport).returnToOwnMark(OwnMarkReturn())
+            XCTFail("nothing to go back to")
+        } catch let error as OwnMarkError {
+            XCTAssertEqual(error, .noMark)
+        } catch {
+            XCTFail("\(error)")
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     // MARK: a series page
 
     /// The Family watched E3–E5 on its own profile, which moved the member's series on; the member's own mark is

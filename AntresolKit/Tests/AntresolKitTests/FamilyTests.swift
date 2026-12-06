@@ -102,6 +102,115 @@ final class FamilyTests: XCTestCase {
         }
     }
 
+    // MARK: a title off the library
+
+    /// What `GET /api/title/{kind}/{tmdbId}/family` answers: places in an addon's history, `itemId` 0, the addon named.
+    static let titleAnswer = #"""
+    {"members":[
+      {"userId":4,"name":"Anna","avatar":"grad-3","isKid":false,"itemId":0,"positionMs":43000,"durationMs":0,"fraction":0,"finished":false,
+       "updatedAt":"2026-12-06T18:00:00Z","season":2,"episode":1,"addonId":"alpha"},
+      {"userId":5,"name":"Boris","avatar":"grad-9","itemId":0,"next":true,"updatedAt":"2026-12-05T18:00:00Z","season":2,"episode":2,"addonId":"alpha"}
+    ]}
+    """#
+
+    func testATitleOffTheLibraryHasItsFamilyByTmdbId() async throws {
+        let transport = MockTransport { _ in .json(Self.titleAnswer) }
+        let list = try await client(transport).titleFamily(kind: "series", tmdbId: 9001)
+        let seen = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(seen.httpMethod, "GET")
+        XCTAssertEqual(seen.pathAndQuery, "/api/title/series/9001/family")
+        XCTAssertEqual(list.map(\.name), ["Anna", "Boris"])
+        XCTAssertEqual(list.map(\.itemId), [0, 0], "no library item: the place is the addon's")
+        XCTAssertEqual(list.map(\.addonId), ["alpha", "alpha"])
+        XCTAssertEqual(list[0].season, 2)
+        XCTAssertEqual(list[0].place(.series), .episode(FamilyCode(season: 2, episode: 1), minutes: 1))
+        XCTAssertTrue(list[0].adopts)
+        XCTAssertEqual(list[1].jump(.series), .watchEpisode(FamilyCode(season: 2, episode: 2)))
+        XCTAssertFalse(list[1].adopts)
+        // a library place carries no addon
+        let library = try await client(MockTransport { _ in .json(Self.answer) }).family(itemId: 7)
+        XCTAssertEqual(Set(library.map(\.addonId)), [""])
+    }
+
+    func testTheFamilyOfATitleOnAnOlderCoreOrOverTheLimitIsEmpty() async throws {
+        for status in [400, 404, 405] {
+            let none = try await client(MockTransport { _ in .json(#"{"error":"x"}"#, status: status) }).titleFamily(kind: "movie", tmdbId: 9003)
+            XCTAssertEqual(none, [], "\(status)")
+        }
+        let kid = try await client(MockTransport { _ in .json(#"{"members":[]}"#) }).titleFamily(kind: "movie", tmdbId: 9003)
+        XCTAssertEqual(kid, [])
+        do {
+            _ = try await client(MockTransport { _ in .json(#"{"error":"x"}"#, status: 502) }).titleFamily(kind: "movie", tmdbId: 9003)
+            XCTFail("a server error is an error")
+        } catch let error as APIError {
+            XCTAssertEqual(error.statusCode, 502)
+        }
+    }
+
+    func testOnlyAMovieOrAShowIsAskedFor() async {
+        let transport = MockTransport { _ in .json("{}") }
+        for (kind, id) in [("album", 5), ("movie", 0), ("../items", 1)] {
+            do {
+                _ = try await client(transport).titleFamily(kind: kind, tmdbId: id)
+                XCTFail("\(kind) \(id)")
+            } catch {}
+            do {
+                try await client(transport).adoptTitle(kind: kind, tmdbId: id, userId: 1, addonId: "alpha")
+                XCTFail("\(kind) \(id)")
+            } catch {}
+        }
+        XCTAssertTrue(transport.requests.isEmpty, "a path never leaves the title's")
+    }
+
+    func testAdoptingATitlesPlaceNamesTheProfileAndTheAddon() async throws {
+        let transport = MockTransport { _ in .noContent }
+        try await client(transport).adoptTitle(kind: "series", tmdbId: 9001, userId: 4, addonId: "alpha")
+        let seen = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(seen.httpMethod, "POST")
+        XCTAssertEqual(seen.pathAndQuery, "/api/title/series/9001/adopt")
+        let body = try XCTUnwrap(seen.bodyJSON)
+        XCTAssertEqual(body["userId"] as? Int, 4)
+        XCTAssertEqual(body["addonId"] as? String, "alpha")
+        XCTAssertEqual(Set(body.keys), ["userId", "addonId"])
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testAnAddonsRefusalOfAnAdoptIsItsWords() async {
+        let transport = MockTransport { _ in .json(#"{"error":"Нельзя продолжить"}"#, status: 409) }
+        do {
+            try await client(transport).adoptTitle(kind: "series", tmdbId: 9001, userId: 4, addonId: "alpha")
+            XCTFail("nothing may start after a refusal")
+        } catch let error as APIError {
+            XCTAssertEqual(error.statusCode, 409)
+            XCTAssertEqual(error.serverMessage, "Нельзя продолжить")
+        } catch {
+            XCTFail("\(error)")
+        }
+    }
+
+    /// «Продолжить отсюда» of a member on a title off the library: their place first, then the run, `quick`.
+    func testContinuingFromAMemberAdoptsThenRunsQuick() async throws {
+        let transport = MockTransport { request in
+            switch request.pathAndQuery {
+            case "/api/title/series/9001/family": return .json(Self.titleAnswer)
+            case "/api/title/series/9001/adopt": return .noContent
+            case "/api/addons/alpha/x/app/run": return .json(#"{"pick":true}"#)
+            default: return .json("{}", status: 404)
+            }
+        }
+        let api = client(transport)
+        let found = try await api.titleFamily(kind: "series", tmdbId: 9001)
+        let anna = try XCTUnwrap(found.first)
+        XCTAssertTrue(anna.adopts)
+        try await api.adoptTitle(kind: "series", tmdbId: 9001, userId: anna.userId, addonId: anna.addonId)
+        let target = WayTarget(kind: "series", tmdbId: 9001, inLibrary: false)
+        _ = try await api.wayRun(addon: anna.addonId, WayRunRequest(way: "watch", target: target, quick: true))
+        XCTAssertEqual(transport.requests.map { $0.pathAndQuery }, [
+            "/api/title/series/9001/family", "/api/title/series/9001/adopt", "/api/addons/alpha/x/app/run",
+        ])
+        XCTAssertEqual(transport.requests.last?.bodyJSON?["quick"] as? Bool, true)
+    }
+
     // MARK: places
 
     func testASeriesSaysWhereEachProfileIs() {

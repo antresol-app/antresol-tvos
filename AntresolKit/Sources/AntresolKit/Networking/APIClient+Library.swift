@@ -2,10 +2,13 @@ import Foundation
 
 // Movies and series, search, progress, watched state and watchlist (§4, §6).
 extension APIClient {
-    /// `GET /api/home`: only the cards the app can open, each once (`HomeResponse.openable`);
-    /// every screen built on Home, and the Top Shelf, relies on it.
-    public func home() async throws -> HomeResponse {
-        let home: HomeResponse = try await send(.get, "/api/home")
+    /// `GET /api/home`: only the cards the app can open, each once (`HomeResponse.openable`); every screen built on
+    /// Home relies on it. `online` (the app's Home, its shelves' pages) also asks for what is watched outside the
+    /// library: the addons' «Продолжить» (`addons=1`, with the Family's online places on the Family profile) and the
+    /// online part of «Семья смотрит» (`family=1`). The Top Shelf asks for the library alone.
+    public func home(online: Bool = true) async throws -> HomeResponse {
+        let query = online ? [URLQueryItem(name: "addons", value: "1"), URLQueryItem(name: "family", value: "1")] : []
+        let home: HomeResponse = try await send(.get, "/api/home", query: query)
         return home.openable
     }
 

@@ -1754,8 +1754,8 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   `x/app/own` to each addon that plays it, their refusals ignored; for a title off the library the addon's POST alone,
   its refusal the error. What plays after: the mark's item from its place; a finished episode plays the series on;
   a finished movie from the start; an addon's mark runs its way at once (`quick`, it goes on from the own place).
-- Player prompt: the first open of a movie or episode (not from the start, not a fixed place, not a kid, not
-  `asksOwnMark: false`) asks the item's progress; with an `own` mark the prompt shows the Family's place first
+- Player prompt: the first open of a movie or episode (not from the start, not a fixed place, not
+  `asksOwnMark: false`; a kid is offered its own mark like any member, as the pages show it: `FamilyResume.ownScope`) asks the item's progress; with an `own` mark the prompt shows the Family's place first
   («Продолжить с 12:00 · Семья», or «Смотреть · Семья» with no position) and «Моя отметка · С1 Э2 0:43» under it,
   then the family rows and «Начать сначала». When the app picked the episode (`.series`: Continue, a series card) and the
   episode has no mark of its own, the series' progress is asked (at most 3 s). The prompt then is a list.
@@ -1766,3 +1766,24 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   is that addon's).
 - Not done: a library title whose only mark is the addon's shows no button on its library page (the addon's is put back
   beside the library's when the library has one).
+
+## Titles watched outside the library (Family & TV)
+
+- Home asks `GET /api/home?addons=1&family=1` (`APIClient.home(online:)`, the Top Shelf passes `false`): the addons'
+  «Продолжить» (core ids 0; `tmdbKind`, `tmdbId`, `addonId`, `key`, season/episode/resumeSec), on the Family profile
+  also its members' online places (each with a `viewer`), and the shelf «Семья смотрит» with the online part. A card with
+  `id` 0 and a `tmdbId` is `isOnline`: `openable` keeps it (a followed title of «New Releases» too), keyed by its addon's
+  `key` (else `tmdb-<kind>-<id>`); the hero and the Top Shelf stay in the library.
+- Select on an online card of «Продолжить» (and Play/Pause): `AddonWays.playOnline` runs the way of the card's addon at
+  once (`quick`: the addon goes on from its own record; the remembered way if it is that addon's), for the title, not the
+  episode. On the Family's member card (`viewer.positionMs > 0`) the member's place is taken first
+  (`POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`; a 404 is no error, any other refusal stops with its words).
+  With no way to run yet (addons not loaded, or the card is no addon's) the title's page opens; so do the long press
+  («Details») and every card on a poster shelf (`Card.route`).
+- The page of a title off the library asks `GET /api/title/{kind}/{tmdbId}/family` (empty for a kid and a library title;
+  404/405 from an older core is none): the `FamilyLine` and its sheet as on a library page, each place with `itemId` 0
+  and its `addonId`. Continuing takes the place (adopt), then runs that addon's way quick; a next episode or one not
+  started takes nothing and runs that episode (when the way runs for one). «Вернуться к своей отметке» is Task 6's.
+- Tests: `OpenableCardsTests` (online cards open with a TMDB id, keys, the Top Shelf and hero stay in the library, a tap =
+  `adopt` then `x/app/run` with `quick`), `FamilyTests` (title family and adopt, an older core is empty, a refusal is the
+  addon's words), `FamilyContinueTests` (a kid's own mark, `OwnMarkError.noMark`).

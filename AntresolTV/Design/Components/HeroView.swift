@@ -134,7 +134,7 @@ struct HeroView: View {
                     .accessibilityValue(Text(inWatchlist ? LocalizedStringKey("In Watchlist") : LocalizedStringKey("Not in Watchlist")))
                 }
 
-                NavigationLink(value: Route.item(card)) {
+                NavigationLink(value: card.route) {
                     RoundGlyph("Details", systemImage: "info.circle")
                 }
                 .buttonStyle(CircleButtonStyle(diameter: Theme.Layout.heroCircleButton))

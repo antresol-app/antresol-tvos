@@ -137,7 +137,7 @@ struct LibraryView: View {
     private var grid: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Layout.gridRowSpacing) {
             ForEach(list.items, id: \.uniqueKey) { card in
-                NavigationLink(value: Route.item(card)) {
+                NavigationLink(value: card.route) {
                     PosterCard(card: card, width: Theme.Layout.gridPosterWidth)
                 }
                 .buttonStyle(CardButtonStyle())

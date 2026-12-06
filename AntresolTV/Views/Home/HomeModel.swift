@@ -24,7 +24,8 @@ struct HomeContent {
             features = home.hero
                 .filter { seen.insert($0.uniqueKey).inserted }
                 .map { Feature(card: $0, eyebrow: Self.eyebrow(lead, $0)) }
-        } else if let next = continueShelf?.cards.first {
+        } else if let next = continueShelf?.cards.first(where: { $0.id > 0 }) {
+            // The hero's page is the library's: a title watched outside it is not the lead.
             features = [Feature(card: next, eyebrow: Self.eyebrow(String(localized: "Continue Watching", bundle: .localized), next))]
         } else {
             features = []

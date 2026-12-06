@@ -9,7 +9,8 @@ import Foundation
 // case with its numbers, not a sentence.
 
 /// One other profile's place in an item: the movie, the episode of a series (the page's own or the
-/// one the profile is at) or its next episode. As `family.go`'s `FamilyMember` sends it.
+/// one the profile is at) or its next episode. As `family.go`'s `FamilyMember` sends it. The place in a title
+/// off the library has `itemId` 0 and the addon that has it (`addonId`).
 public struct FamilyMember: Decodable, Hashable, Identifiable, Sendable {
     public var userId: Int
     public var name: String
@@ -36,6 +37,9 @@ public struct FamilyMember: Decodable, Hashable, Identifiable, Sendable {
     /// A series' finished and total regular episodes.
     public var done: Int
     public var total: Int
+    /// A title off the library (`itemId` 0): the addon that has the place, the one that plays it on from there; "" for
+    /// a library place.
+    public var addonId: String
 
     public var id: Int { userId }
 
@@ -43,7 +47,7 @@ public struct FamilyMember: Decodable, Hashable, Identifiable, Sendable {
         userId: Int, name: String, ownerName: String = "", avatar: String = "grad-1", photo: String = "", isKid: Bool = false,
         itemId: Int, positionMs: Int = 0, durationMs: Int = 0, fraction: Double = 0, finished: Bool = false,
         locator: String = "", updatedAt: Date? = nil, season: Int? = nil, episode: Int? = nil, title: String = "",
-        next: Bool = false, done: Int = 0, total: Int = 0
+        next: Bool = false, done: Int = 0, total: Int = 0, addonId: String = ""
     ) {
         self.userId = userId
         self.name = name
@@ -64,11 +68,12 @@ public struct FamilyMember: Decodable, Hashable, Identifiable, Sendable {
         self.next = next
         self.done = done
         self.total = total
+        self.addonId = addonId
     }
 
     enum CodingKeys: String, CodingKey {
         case userId, name, ownerName, avatar, photo, isKid, itemId, positionMs, durationMs, fraction, finished
-        case locator, updatedAt, season, episode, title, next, done, total
+        case locator, updatedAt, season, episode, title, next, done, total, addonId
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,6 +98,7 @@ public struct FamilyMember: Decodable, Hashable, Identifiable, Sendable {
         next = c.value(.next, default: false)
         done = c.value(.done, default: 0)
         total = c.value(.total, default: 0)
+        addonId = c.value(.addonId, default: "")
     }
 
     public var avatarPreset: AvatarPreset { AvatarPreset(value: avatar) }
@@ -301,25 +307,23 @@ public struct FamilyHold: Equatable, Sendable {
     }
 }
 
+/// `{"members": [...]}`: an entry that does not decode is left out.
+private struct FamilyAnswer: Decodable {
+    var members: [Lenient<FamilyMember>]
+
+    init(from decoder: Decoder) throws {
+        members = try decoder.container(keyedBy: CodingKeys.self).value(.members, default: [])
+    }
+
+    enum CodingKeys: String, CodingKey { case members }
+}
+
 extension APIClient {
     /// `GET /api/items/{id}/family`: the other profiles' places in the item, newest first. An older
     /// server, or an item with no family view, answers nothing: an empty list. An entry that does
     /// not decode is left out.
     public func family(itemId: Int) async throws -> [FamilyMember] {
-        struct Answer: Decodable {
-            var members: [Lenient<FamilyMember>]
-            init(from decoder: Decoder) throws {
-                members = try decoder.container(keyedBy: CodingKeys.self).value(.members, default: [])
-            }
-
-            enum CodingKeys: String, CodingKey { case members }
-        }
-        do {
-            let answer: Answer = try await send(.get, "/api/items/\(itemId)/family")
-            return answer.members.compactMap(\.value)
-        } catch let error as APIError where [400, 404, 405].contains(error.statusCode ?? 0) {
-            return []
-        }
+        try await members("/api/items/\(itemId)/family")
     }
 
     /// `POST /api/progress/{itemId}/adopt`: `userId`'s unfinished position in the item becomes this
@@ -328,5 +332,37 @@ extension APIClient {
     public func adoptProgress(itemId: Int, userId: Int) async throws {
         struct Body: Encodable { var userId: Int }
         try await sendWithoutResponse(.post, "/api/progress/\(itemId)/adopt", json: Body(userId: userId))
+    }
+
+    /// `GET /api/title/{kind}/{tmdbId}/family`: where the other profiles stopped in a movie or show the library does
+    /// not have (the addons that play it know): each place has `itemId` 0 and the `addonId` that has it. An older core
+    /// (404, 405), a title over the profile's limit (404) and a kid (none are listed) answer an empty list.
+    public func titleFamily(kind: String, tmdbId: Int) async throws -> [FamilyMember] {
+        try await members(try titlePath(kind, tmdbId, "family"))
+    }
+
+    /// `POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`: `userId`'s unfinished place in the title of addon
+    /// `addonId` becomes this profile's own (the addon copies its record, theirs is never written). 404 when they have
+    /// no place to continue from, 409 with the addon's own words when it refuses, 502 when it does not answer.
+    public func adoptTitle(kind: String, tmdbId: Int, userId: Int, addonId: String) async throws {
+        struct Body: Encodable {
+            var userId: Int
+            var addonId: String
+        }
+        try await sendWithoutResponse(.post, try titlePath(kind, tmdbId, "adopt"), json: Body(userId: userId, addonId: addonId))
+    }
+
+    private func titlePath(_ kind: String, _ tmdbId: Int, _ rest: String) throws -> String {
+        guard WayTarget(kind: kind, tmdbId: tmdbId, inLibrary: false).isTitle else { throw APIError.invalidURL("title \(kind)") }
+        return "/api/title/\(kind)/\(tmdbId)/\(rest)"
+    }
+
+    private func members(_ path: String) async throws -> [FamilyMember] {
+        do {
+            let answer: FamilyAnswer = try await send(.get, path)
+            return answer.members.compactMap(\.value)
+        } catch let error as APIError where [400, 404, 405].contains(error.statusCode ?? 0) {
+            return []
+        }
     }
 }
