@@ -25,7 +25,7 @@ enum LiveServer {
             if let client { return client }
             let env = ProcessInfo.processInfo.environment
             let client = APIClient(baseURL: baseURL, language: "en")
-            let device = DeviceInfo(id: "antresolkit-integration-tests", name: "AntresolKit tests", model: "CI", version: "1.0")
+            let device = DeviceInfo(id: "antresolkit-integration-tests", name: "AntresolKit tests", model: "CI", version: "1.0", platform: DeviceInfo.tvOSPlatform)
             try await client.signIn(
                 userId: Int(env["ANTRESOL_TEST_USER"] ?? "") ?? 1,
                 password: env["ANTRESOL_TEST_PASSWORD"] ?? "admin123",

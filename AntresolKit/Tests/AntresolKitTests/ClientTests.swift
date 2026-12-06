@@ -11,7 +11,7 @@ final class ClientTests: XCTestCase {
     func testHeadersAndBody() async throws {
         let transport = MockTransport { _ in .json(#"{"token":"t0k","user":{"id":1,"name":"Admin","avatar":"grad-1"}}"#) }
         let client = APIClient(baseURL: base, language: "ru-RU", transport: transport)
-        let device = DeviceInfo(id: "device-1234", name: "Living Room", model: "AppleTV14,1", version: "1.0")
+        let device = DeviceInfo(id: "device-1234", name: "Living Room", model: "AppleTV14,1", version: "1.0", platform: "tvos")
         try await client.signIn(userId: 1, password: "", device: device)
         XCTAssertEqual(client.token, "t0k")
 
@@ -26,9 +26,39 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(body["userId"] as? Int, 1)
         XCTAssertNil(body["password"], "an empty password is omitted")
         XCTAssertEqual((body["device"] as? [String: Any])?["id"] as? String, "device-1234")
+        XCTAssertEqual((body["device"] as? [String: Any])?["platform"] as? String, "tvos", "the sign-in says what the app runs on")
 
         _ = try? await client.me()
         XCTAssertEqual(transport.requests.last?.value(forHTTPHeaderField: "Authorization"), "Bearer t0k")
+    }
+
+    /// `PATCH /api/me/device`: the platform of a token signed in before the app said it. A server without
+    /// the call (`404`, `405`) is an answer, not an error; anything else throws.
+    func testReportPlatformRequestAndOlderServers() async throws {
+        let transport = MockTransport { _ in .noContent }
+        let client = APIClient(baseURL: base, token: "t0k", transport: transport)
+        let taken = try await client.reportPlatform("tvos")
+        XCTAssertTrue(taken)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "PATCH")
+        XCTAssertEqual(request.pathAndQuery, "/api/me/device")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer t0k")
+        XCTAssertEqual(request.bodyJSON as? [String: String], ["platform": "tvos"])
+
+        for status in [404, 405] {
+            let older = MockTransport { _ in .json(#"{"error":"not found"}"#, status: status) }
+            let answer = try await APIClient(baseURL: base, token: "t", transport: older).reportPlatform("tvos")
+            XCTAssertFalse(answer, "an older server (\(status)) is not told, and that is no error")
+        }
+        for status in [400, 401, 403, 500] {
+            let failing = MockTransport { _ in .json(#"{"error":"no"}"#, status: status) }
+            do {
+                _ = try await APIClient(baseURL: base, token: "t", transport: failing).reportPlatform("tvos")
+                XCTFail("\(status) must throw")
+            } catch let error as APIError {
+                XCTAssertEqual(error.statusCode, status)
+            }
+        }
     }
 
     /// «Отдельная история на этом устройстве»: the web's requests, and the state in `/api/me`.

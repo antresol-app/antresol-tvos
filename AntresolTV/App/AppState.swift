@@ -38,7 +38,10 @@ final class AppState {
     private(set) var phase: Phase = .launching {
         didSet {
             publishSharedSession()
-            if case .signedIn = phase { Task { await refreshInterfaceLanguage() } }
+            if case .signedIn(let user) = phase {
+                Task { await refreshInterfaceLanguage() }
+                reportPlatform(for: user)
+            }
         }
     }
     /// The profile's interface language as the server keeps it (`GET /api/me/ui-language`):
@@ -102,11 +105,14 @@ final class AppState {
     private let settings: AppSettings
     private let tokens: TokenStore
     private let device: DeviceIdentity
+    private let platformReporter: PlatformReporter
 
-    init(settings: AppSettings = AppSettings(), tokens: TokenStore = KeychainTokenStore(), device: DeviceIdentity = DeviceIdentity()) {
+    init(settings: AppSettings = AppSettings(), tokens: TokenStore = KeychainTokenStore(), device: DeviceIdentity = DeviceIdentity(),
+         platformReporter: PlatformReporter = PlatformReporter()) {
         self.settings = settings
         self.tokens = tokens
         self.device = device
+        self.platformReporter = platformReporter
         askProfileAtLaunch = settings.askProfileAtLaunch
         AppLanguage.captureSystemLanguage()
     }
@@ -241,6 +247,18 @@ final class AppState {
         settings.lastUserId = user.id
         phase = .signedIn(user)
         retire(left, signedInAs: user.id)
+    }
+
+    /// Tells the server this Apple TV is a TV when the signed-in token has not said so yet (a token
+    /// from before the app sent `platform`). Once per profile and server (`PlatformReporter`); an
+    /// older server that has no such call, or a failed request, is ignored and asked again next start.
+    private func reportPlatform(for user: User) {
+        guard let client = profileClient, let serverId = server?.serverId,
+              !platformReporter.isReported(serverId: serverId, userId: user.id)
+        else { return }
+        let platform = device.info.platform
+        let reporter = platformReporter
+        Task { await reporter.reportIfNeeded(client: client, platform: platform, serverId: serverId, userId: user.id) }
     }
 
     /// Ends a pending «Switch Profile» because another profile is signing in: its session (to retire).

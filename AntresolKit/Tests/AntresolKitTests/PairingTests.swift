@@ -4,7 +4,7 @@ import XCTest
 
 final class PairingTests: XCTestCase {
     let base = URL(string: "http://tv.test:8420")!
-    let device = DeviceInfo(id: "a1b2c3d4-0000", name: "Apple TV", model: "AppleTV14,1", version: "1.1.0")
+    let device = DeviceInfo(id: "a1b2c3d4-0000", name: "Apple TV", model: "AppleTV14,1", version: "1.1.0", platform: "tvos")
     let userJSON = #"{"id":3,"name":"Аня","avatar":"grad-2","hasPassword":true,"isAdmin":false,"isKid":false,"remote":false}"#
 
     // MARK: codes
@@ -45,6 +45,7 @@ final class PairingTests: XCTestCase {
         let sent = try XCTUnwrap(request.bodyJSON?["device"] as? [String: Any])
         XCTAssertEqual(sent["id"] as? String, "a1b2c3d4-0000")
         XCTAssertEqual(sent["name"] as? String, "Apple TV")
+        XCTAssertEqual(sent["platform"] as? String, "tvos", "the pairing says it is a tvOS TV")
     }
 
     func testPollAnswers() async throws {

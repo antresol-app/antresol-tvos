@@ -16,7 +16,7 @@ struct DeviceIdentity {
             defaults.set(id, forKey: Self.idKey)
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        info = DeviceInfo(id: id, name: Self.deviceName, model: Self.modelIdentifier, version: version)
+        info = DeviceInfo(id: id, name: Self.deviceName, model: Self.modelIdentifier, version: version, platform: DeviceInfo.tvOSPlatform)
     }
 
     /// Shown in the server's device list. tvOS no longer exposes the user-assigned

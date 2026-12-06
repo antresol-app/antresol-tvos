@@ -138,12 +138,19 @@ public struct DeviceInfo: Codable, Hashable, Sendable {
     public var name: String
     public var model: String
     public var version: String
+    /// What the app runs on (`tvos` here). A server that is not told never offers the device as a TV;
+    /// an unknown value is kept by the server as "other", never as one.
+    public var platform: String
 
-    public init(id: String, name: String, model: String, version: String) {
+    /// What this app tells the server it runs on.
+    public static let tvOSPlatform = "tvos"
+
+    public init(id: String, name: String, model: String, version: String, platform: String) {
         self.id = id
         self.name = name
         self.model = model
         self.version = version
+        self.platform = platform
     }
 
     /// Whether `id` is accepted by the server.

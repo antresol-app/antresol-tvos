@@ -352,6 +352,8 @@ AntresolTVUITests/    Screenshot tests against scripts/mock-server.py
 - **Auth.** Each profile signs in with `POST /api/auth/token` and gets a device token. Every
   request sends `Authorization: Bearer` and `Accept-Language`, and so do image requests. Player
   URLs carry a short-lived media key (`?mk=`) instead, so AVPlayer needs no headers.
+  The sign-in and the pairing say `device.platform = tvos`; a token from before that is told once with
+  `PATCH /api/me/device` (older servers without it are ignored).
 - **State.** `AppState` (`@Observable`) owns the server connection and the session phase.
   The signed-in shell has one `PlaybackCoordinator` for video and one `AudioPlayer` for music.
   Each tab has its own `NavigationStack`.

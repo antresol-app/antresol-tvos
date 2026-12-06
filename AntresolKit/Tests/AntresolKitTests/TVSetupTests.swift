@@ -241,7 +241,7 @@ final class TVSetupTests: XCTestCase {
         let clock = FakeClock()
         let api = FakePairingAPI(polls: [.approved(token: "tok", user: User(id: 3, name: "Аня", avatar: ""))])
         let ticket = PairingTicket(code: "ABC234", secret: "s", url: "http://x/pair?code=ABC234", expiresAt: clock.now.addingTimeInterval(300), interval: 2, serverId: sid)
-        let session = PairingSession(api: api, device: DeviceInfo(id: "a1b2c3d4-0000", name: "Apple TV", model: "", version: ""),
+        let session = PairingSession(api: api, device: DeviceInfo(id: "a1b2c3d4-0000", name: "Apple TV", model: "", version: "", platform: "tvos"),
                                      now: { clock.now }, sleep: { clock.advance($0) })
         let states = Locked<[PairingState]>([])
         let result = try await session.run(initial: ticket) { state in states.withLock { $0.append(state) } }

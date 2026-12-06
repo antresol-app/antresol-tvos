@@ -29,6 +29,20 @@ extension APIClient {
         return response
     }
 
+    /// `PATCH /api/me/device {"platform"}`: tells the server what this token's app runs on (the sign-in
+    /// says it itself; this is for a token signed in before the app did). Answers whether the server
+    /// took it: a server without the call (`404` or `405`) answers `false`, silently. Any other
+    /// failure throws.
+    @discardableResult
+    public func reportPlatform(_ platform: String) async throws -> Bool {
+        do {
+            try await sendWithoutResponse(.patch, "/api/me/device", json: ["platform": platform])
+            return true
+        } catch let error as APIError where error.statusCode == 404 || error.statusCode == 405 {
+            return false
+        }
+    }
+
     /// `GET /api/me`. A `401` means the stored token is no longer valid.
     public func me() async throws -> User {
         try await send(.get, "/api/me")

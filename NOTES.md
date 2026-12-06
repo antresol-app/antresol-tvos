@@ -1653,3 +1653,16 @@ typed in Settings (`connect(to:)`) and a return from the background are not cold
 - `ProfileSwitchUITests.testTopShelfLinkAtAColdStartWaitsForThePick` pins the `MainShellView` link guard: on the QR port it signs in as the adult, turns the setting on,
   starts the app again with `-AntresolOpenURL antresol://item/19`, expects no linked page under the question, picks the kid and expects its «Resume» page (before the
   guard the hidden shell had consumed the link, so the picked profile's new shell never saw it). `-AntresolResetSession` also puts the setting back to off.
+
+## `platform` in the session (Family & TV)
+
+The server offers a device as a TV («Continue on TV») only when its token says it is one. `DeviceInfo.platform` (`tvos`,
+`DeviceInfo.tvOSPlatform`; `DeviceIdentity` sets it) goes in the `device` of `POST /api/auth/token` and `POST /api/auth/pair/start`.
+A token signed in before the app said so is told once: `PlatformReporter` (AntresolKit) sends `PATCH /api/me/device {"platform"}`
+through `APIClient.reportPlatform(_:)` and sets the `UserDefaults` flag `device.platformSent.<serverId>.<userId>` only when the
+server took it (2xx). `AppState` calls it whenever a profile becomes signed in (the `phase` observer), so a restored session, a
+picked profile with a stored token, and a sign-in all go through it; the flag stops it after the first success, and one call
+at a time runs per profile. A server without the call (`404`/`405`), a failure or no network are silent and leave the flag unset,
+so the next start asks again (a server updated later learns it). A fresh sign-in does not set the flag for the same reason
+(the server it signed in on may have been older), so it costs one extra `PATCH` at the first start after it. Tests: `ClientTests`
+(sign-in and pairing bodies carry `platform`, the request, 404/405 are answers and the rest throws), `PlatformReporterTests`.
