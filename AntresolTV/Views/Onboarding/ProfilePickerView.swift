@@ -224,6 +224,8 @@ struct ProfilePickerView: View {
                 case .signedIn:
                     break
                 }
+            } catch is CancellationError {
+                // the server changed meanwhile: nothing to say
             } catch {
                 signInError = AppState.userMessage(for: error)
             }

@@ -39,4 +39,12 @@ extension PairingState {
         guard case .approved(let token, let user) = self, target == nil || user.id == target else { return nil }
         return (token, user)
     }
+
+    /// As `approval(boundTo:)`; an approval for another profile is revoked with `revoke(token)` (its own
+    /// Bearer: the TV keeps nothing of it) before nil is returned.
+    public func approval(boundTo target: Int?, revokingOther revoke: (String) async -> Void) async -> (token: String, user: User)? {
+        if let approved = approval(boundTo: target) { return approved }
+        if case .approved(let token, _) = self { await revoke(token) }
+        return nil
+    }
 }

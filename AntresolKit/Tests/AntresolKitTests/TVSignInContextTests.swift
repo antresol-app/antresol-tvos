@@ -57,4 +57,20 @@ final class TVSignInContextTests: XCTestCase {
         XCTAssertNil(approved.approval(boundTo: 4))
         XCTAssertNil(PairingState.denied.approval(boundTo: nil))
     }
+
+    /// The token of an approval for another profile is revoked; the right profile's is kept, and nothing else is revoked.
+    func testApprovalForAnotherProfileIsRevoked() async {
+        let daria = User(id: 1, name: "Daria", avatar: "grad-1", hasPassword: true)
+        let approved = PairingState.approved(token: "tok-daria", user: daria)
+        var revoked: [String] = []
+        let other = await approved.approval(boundTo: 4) { revoked.append($0) }
+        XCTAssertNil(other)
+        XCTAssertEqual(revoked, ["tok-daria"])
+        revoked = []
+        let own = await approved.approval(boundTo: 1) { revoked.append($0) }
+        XCTAssertEqual(own?.token, "tok-daria")
+        XCTAssertEqual(revoked, [])
+        _ = await PairingState.denied.approval(boundTo: 4) { revoked.append($0) }
+        XCTAssertEqual(revoked, [], "a denial has no token to revoke")
+    }
 }

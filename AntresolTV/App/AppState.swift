@@ -465,12 +465,16 @@ final class AppState {
     /// Runs a QR sign-in to its end; an approval signs the profile in. The end state, and what to
     /// show when the approved token could not be kept (the screen then offers a new code).
     /// A code bound to `target` that a phone approved for another profile (an older core ignores the
-    /// binding) signs nobody in: its token is not kept.
+    /// binding) signs nobody in: its token is revoked and not kept.
     func runPairing(_ session: PairingSession, target: Int? = nil, initial: PairingTicket? = nil,
                     update: @escaping @Sendable (PairingState) async -> Void) async throws -> (result: PairingState, finishError: String?) {
         let result = try await session.run(initial: initial, update: update)
         guard case .approved = result else { return (result, nil) }
-        guard let (token, user) = result.approval(boundTo: target) else {
+        let revoking = server
+        guard let (token, user) = await result.approval(boundTo: target, revokingOther: { token in
+            // the approved token of another profile is revoked at once, with its own Bearer
+            if let client = revoking?.profileClient(token: token) { try? await client.signOut() }
+        }) else {
             return (result, String(localized: "The phone approved another profile. Try again.", bundle: .localized))
         }
         do {
