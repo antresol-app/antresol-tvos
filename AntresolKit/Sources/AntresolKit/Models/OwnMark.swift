@@ -2,8 +2,8 @@ import Foundation
 
 // «Семья» watching on its own profile writes into its members' progress. A member then has two places in a
 // title: the Family's (where the progress is now, `viaFamily` names whose watching it is) and its own mark from
-// before («Вернуться к своей отметке»: `POST /api/progress/{id}/own` puts the own one back). The online addon
-// keeps its own history and its own mark (`x/app/own`). And the Family profile's «Продолжить» shows its members'
+// before («Вернуться к своей отметке»: `POST /api/progress/{id}/own` puts the own one back). An addon that
+// keeps its own history keeps its own mark too (`x/app/own`). And the Family profile's «Продолжить» shows its members'
 // own places, each card naming its `viewer`.
 //
 // The words are the app's; the kit says what a place is made of and what plays after going back.

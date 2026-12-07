@@ -90,9 +90,23 @@ final class PlaybackCoordinator {
     var presentedChannel: LiveRequest?
 
     /// A full-screen player (video, trailer or live) covers the tabs. They stay alive
-    /// under it, so their timers check this before doing work nobody sees.
+    /// under it, so their timers check this before doing work nobody sees. It holds until the
+    /// cover is gone, not only until its request is cleared: a cover being dismissed still covers them.
     var isPresenting: Bool {
-        presented != nil || presentedTrailer != nil || presentedChannel != nil || presentedWay != nil
+        presented != nil || presentedTrailer != nil || presentedChannel != nil || presentedWay != nil || !coversOnScreen.isEmpty
+    }
+
+    /// The requests whose full-screen cover is on screen (`coverAppeared` to `coverDisappeared`).
+    private var coversOnScreen: Set<UUID> = []
+
+    /// The cover of the request with `id` came on screen (the player's `onAppear`).
+    func coverAppeared(_ id: UUID) {
+        coversOnScreen.insert(id)
+    }
+
+    /// The cover of the request with `id` is gone (the player's `onDisappear`).
+    func coverDisappeared(_ id: UUID) {
+        coversOnScreen.remove(id)
     }
 
     /// Incremented each time the player closes; pages observe it to reload progress.
@@ -117,18 +131,22 @@ final class PlaybackCoordinator {
     }
 
     /// Closes every player, so another can start («Продолжить на TV»'s «Watch» over a playing one).
-    /// Waits for a closing cover to go before it returns, as a new cover cannot come up meanwhile.
+    /// Returns once the covers are gone (`isPresenting` is false), as a new cover cannot come up while an old one is going;
+    /// a cover that has not gone after `coverDismissalTimeout` is given up on.
     func closePlayers() async {
         guard isPresenting else { return }
         presented = nil
         presentedWay = nil
         presentedTrailer = nil
         presentedChannel = nil
-        try? await Task.sleep(for: .seconds(Self.coverDismissal))
+        if await !waitUntil(timeout: Self.coverDismissalTimeout, { !isPresenting }) {
+            // One that never reported going must not keep the tabs idle for good.
+            coversOnScreen.removeAll()
+        }
     }
 
-    /// How long a full-screen cover takes to go.
-    private static let coverDismissal: Double = 0.8
+    /// The longest `closePlayers` waits for a cover to go (a slow box takes a second or two).
+    static let coverDismissalTimeout: Duration = .seconds(5)
 
     /// The way player of `request` closed. Only that player's own presentation is cleared: a newer
     /// one stays up. Its progress was written (to the library item, for an input that names one),
@@ -176,6 +194,12 @@ final class PlaybackCoordinator {
 }
 
 extension View {
+    /// Tells the coordinator while this full-screen player's cover is on screen, so `closePlayers` can wait for it to go.
+    func tracksCover(_ id: UUID, in playback: PlaybackCoordinator) -> some View {
+        onAppear { playback.coverAppeared(id) }
+            .onDisappear { playback.coverDisappeared(id) }
+    }
+
     /// The remote's Play/Pause on a focused movie, show or episode card starts it (with
     /// resume), as in the TV app. Other cards keep the shell's handler (music).
     func playsOnPlayPause(_ card: Card, familyOffer: FamilyOffer = .sameItem) -> some View {

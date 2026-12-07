@@ -32,6 +32,11 @@ final class TabResetCoordinator {
         )
     }
 
+    /// The tab shows its first page: nothing is pushed on its stack.
+    func isAtRoot(_ tab: ShellTab) -> Bool {
+        paths[tab]?.isEmpty ?? true
+    }
+
     /// Replaces a tab's stack (a deep link opening a page on Home).
     func setPath(_ path: NavigationPath, for tab: ShellTab) {
         paths[tab] = path

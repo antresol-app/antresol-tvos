@@ -87,6 +87,27 @@ final class ProfileSwitchUITests: XCTestCase {
         snapshot("top-bar-avatar-cancelled")
     }
 
+    /// The tvOS 17 shell: the profile button belongs to the top bar. A title page pushed on the tab lets the bar scroll
+    /// away, so the button goes when the page opens and is back when it closes; it never floats alone over the art.
+    func testTopBarProfileButtonLeavesWithAPushedPage() {
+        signInAsKid(extraArguments: ["-AntresolTopTabBar", "YES"])
+        let profile = app.buttons["shell.profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10), "no profile button beside the top bar")
+        let details = app.buttons[tr("Details")]
+        // Focus starts on the page (the bar is above it): along the hero to Details, and Select opens the title page.
+        XCTAssertTrue(moveFocus(.right, to: details, limit: 4), "focus cannot reach Details: \(focusedLabel)")
+        remote.press(.select)
+        let gone = NSPredicate(format: "exists == false")
+        let pageOpened = XCTWaiter().wait(for: [expectation(for: gone, evaluatedWith: details)], timeout: 20)
+        XCTAssertEqual(pageOpened, .completed, "no title page: \(focusedLabel)")
+        let hidden = XCTWaiter().wait(for: [expectation(for: gone, evaluatedWith: profile)], timeout: 10)
+        XCTAssertEqual(hidden, .completed, "the profile button floats over the title page")
+        snapshot("top-bar-page-no-profile")
+        remote.press(.menu)
+        XCTAssertTrue(details.waitForExistence(timeout: 20), "Menu did not return to Home: \(focusedLabel)")
+        XCTAssertTrue(profile.waitForExistence(timeout: 10), "the profile button did not come back with the bar")
+    }
+
     /// Settings kept its page, now behind its own entry: the profile's buttons and the settings rows.
     func testSettingsTabStillReachable() {
         signInAsKid()

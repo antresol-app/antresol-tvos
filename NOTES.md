@@ -1620,7 +1620,7 @@ control; the avatar row below it is the entry.
 The top tab bar (tvOS 17, and `-AntresolTopTabBar YES` in a DEBUG build, which shows it on a newer system) selects a tab
 as soon as focus reaches it, so the avatar cannot be a tab there: it would open the picker as focus passed over it. It
 is `MainShellView.profileButton`, a button of its own beside the bar (an overlay, centred on the bar's centre line,
-`shell.profile`) that opens the picker on Select only and never touches the tab selection; the gear is an icon-only
+`shell.profile`; shown only on a tab's first page: a page pushed on the tab lets the bar scroll away, and the button goes while it is open) that opens the picker on Select only and never touches the tab selection; the gear is an icon-only
 tab. Moving Right from Settings puts focus on it and opens nothing; after Cancel the Settings tab is still the selected
 one. In the top bar the TV page takes focus into its list once it has loaded (older behaviour): UI tests press Up to get
 back to the bar.
@@ -1722,7 +1722,7 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   the buttons is «Not now» (declined); the focus leaving the armed banner puts it back to its hint. While «Watch» waits for its answer it keeps the
   focus (a spinner in place of its icon, not disabled) and «Not now» does nothing (a double Select never declines).
   «Watch»: a library item plays from the sent place with no prompt (`StartPoint.at`), an addon's runs `x/app/run` with the offer's way, play-ref and
-  `startSec` (+ the screen's `maxHeight`); the player that was up closes first. The live and trailer players show no banner (the offer waits for the shell).
+  `startSec` (+ the screen's `maxHeight`); the player that was up closes first (`PlaybackCoordinator.closePlayers` returns once no cover is on screen, `isPresenting` false, at most 5 s: the players report their cover with `tracksCover`). The live and trailer players show no banner (the offer waits for the shell).
 - Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon did not
   answer, 503 the title service) and an unreachable server show the text and keep the banner, to be pressed again.
 - The addon run failing after a successful accept (`wayRun` throws, or answers no playback): the offer is already taken over (the server handed the place
@@ -1744,7 +1744,7 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   0), otherwise the line is as before. `GET /api/progress/{id}` gives a member `own` `{itemId, season?, episode?,
   positionMs, played}` (a series': the episode it was left at) and `viaFamily` `{id, name}`; `POST /api/progress/{id}/own`
   puts the rows a Family wrote back (a series: the whole series) and answers like the GET; 404 when there is no mark.
-- The online addon (v0.2.1) keeps its own history: `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}`
+- An addon that keeps its own history (its place): `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}`
   (`viaFamily` is a plain name, and null does not make the place the profile's own: a mark is offered by `own`);
   `POST x/app/own {kind, tmdbId}` → 204, 409 «Своего места здесь нет» when there is nothing to go back to (shown in the
   server's words, it is not "the way is gone"). An addon without the route (404/405) keeps no marks.

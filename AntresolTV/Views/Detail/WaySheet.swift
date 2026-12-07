@@ -353,6 +353,7 @@ struct WayPresentations: ViewModifier {
                             .environment(appState)
                             .environment(addons)
                             .environment(playback)
+                            .tracksCover(request.id, in: playback)
                     }
             }
             .onChange(of: playback.presentedWay) { _, request in

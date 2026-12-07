@@ -66,6 +66,7 @@ struct MainShellView: View {
                 .environment(appState)
                 .environment(playback)
                 .environment(addons)
+                .tracksCover(request.id, in: playback)
         }
         .background {
             // A second full-screen cover needs its own host view.
@@ -82,6 +83,7 @@ struct MainShellView: View {
                     LivePlayerView(request: request)
                         .environment(appState)
                         .environment(playback)
+                        .tracksCover(request.id, in: playback)
                 }
         }
         .background {
@@ -89,6 +91,7 @@ struct MainShellView: View {
                 .fullScreenCover(item: $playback.presentedTrailer) { request in
                     TrailerPlayerView(request: request)
                         .environment(appState)
+                        .tracksCover(request.id, in: playback)
                 }
         }
         .onChange(of: selection) { old, new in
@@ -198,7 +201,8 @@ struct MainShellView: View {
 
     /// The top tab bar selects a tab when focus reaches it, so the avatar cannot be one of its tabs: it
     /// would open the picker as soon as focus passed over it. It is a button of its own beside the bar
-    /// (`profileButton`), which opens the picker on Select only; the tab selection never sees it.
+    /// (`profileButton`), which opens the picker on Select only; the tab selection never sees it. It shows only on a
+    /// tab's first page, where the bar stays; a pushed page lets the bar scroll away and the button goes with it.
     private var topTabs: some View {
         TabView(selection: $selection) {
             searchTab
@@ -247,8 +251,12 @@ struct MainShellView: View {
                 .tag(ShellTab.settings)
         }
         .overlay(alignment: .topTrailing) {
-            profileButton
-                .ignoresSafeArea(edges: .top)
+            // Only where the system bar is certain to be: a page pushed on the tab's stack (a title page) scrolls the bar
+            // away, and the pill would float alone over its art. It goes when such a page opens and comes back when it closes.
+            if tabReset.isAtRoot(selection) {
+                profileButton
+                    .ignoresSafeArea(edges: .top)
+            }
         }
     }
 

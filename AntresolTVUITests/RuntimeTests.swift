@@ -407,7 +407,8 @@ final class RuntimeTests: XCTestCase {
         remote.press(.right)
         sleep(2)
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Record")).firstMatch
-        for _ in 0..<4 where !(album.exists && album.hasFocus) {
+        // Home has a «New Releases» row above «Recently Played» (the followed titles off the library): a few more rows down.
+        for _ in 0..<8 where !(album.exists && album.hasFocus) {
             remote.press(.down)
             sleep(1)
         }
