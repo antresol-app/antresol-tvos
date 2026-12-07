@@ -18,12 +18,13 @@ extension APIClient {
     }
 
     /// `POST /api/auth/token`: signs in and stores the returned token on this client.
-    /// Re-registering the same device id revokes that device's previous token.
+    /// Re-registering the same device id revokes that device's previous token. `memberId` opens the
+    /// Family `userId` with that adult member's own password.
     @discardableResult
-    public func signIn(userId: Int, password: String?, device: DeviceInfo) async throws -> TokenResponse {
+    public func signIn(userId: Int, password: String?, memberId: Int? = nil, device: DeviceInfo) async throws -> TokenResponse {
         let password = password.flatMap { $0.isEmpty ? nil : $0 }
         let response: TokenResponse = try await send(
-            .post, "/api/auth/token", json: TokenRequest(userId: userId, password: password, device: device)
+            .post, "/api/auth/token", json: TokenRequest(userId: userId, password: password, memberId: memberId, device: device)
         )
         token = response.token
         return response

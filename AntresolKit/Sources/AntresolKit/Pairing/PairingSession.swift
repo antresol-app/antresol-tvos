@@ -15,10 +15,13 @@ public enum PairingState: Equatable, Sendable {
     /// The server could not be reached or refused; the session retries by itself after
     /// `retryIn` seconds.
     case failed(message: String, retryIn: Double)
+    /// The profile the code was bound to is gone (`400` on start): back to the profile picker,
+    /// which loads the profiles again. Terminal: no retry.
+    case targetGone
 
     public var isTerminal: Bool {
         switch self {
-        case .approved, .denied, .unsupported: return true
+        case .approved, .denied, .unsupported, .targetGone: return true
         default: return false
         }
     }
@@ -26,7 +29,7 @@ public enum PairingState: Equatable, Sendable {
 
 /// The calls the session makes; `APIClient` is the real one.
 public protocol PairingAPI: Sendable {
-    func pairStart(device: DeviceInfo, now: Date) async throws -> PairingTicket
+    func pairStart(device: DeviceInfo, userId: Int?, now: Date) async throws -> PairingTicket
     func pairPoll(secret: String, now: Date) async throws -> PairingPoll
 }
 
@@ -35,11 +38,13 @@ extension APIClient: PairingAPI {}
 /// The TV's side of QR sign-in: starts a code, polls every `interval` seconds, starts a
 /// new code when one expires, and stops on approval or denial. One `run` at a time (the
 /// token is handed out once; two pollers would race for it). Cancel the task to stop.
+/// With `targetUserId` every code it starts is bound to that profile.
 public struct PairingSession: Sendable {
     public typealias Sleep = @Sendable (Double) async throws -> Void
 
     let api: PairingAPI
     let device: DeviceInfo
+    let targetUserId: Int?
     let now: @Sendable () -> Date
     let sleep: Sleep
     /// What a failure says (the app's localized text for an error).
@@ -53,12 +58,14 @@ public struct PairingSession: Sendable {
     public init(
         api: PairingAPI,
         device: DeviceInfo,
+        targetUserId: Int? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         sleep: @escaping Sleep = { seconds in try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000)) },
         describe: @escaping @Sendable (Error) -> String = { $0.localizedDescription }
     ) {
         self.api = api
         self.device = device
+        self.targetUserId = targetUserId
         self.now = now
         self.sleep = sleep
         self.describe = describe
@@ -80,10 +87,13 @@ public struct PairingSession: Sendable {
                 ticket = started
             } else {
                 do {
-                    ticket = try await api.pairStart(device: device, now: now())
+                    ticket = try await api.pairStart(device: device, userId: targetUserId, now: now())
                 } catch let error as APIError where error.statusCode == 404 || error.statusCode == 405 {
                     await update(.unsupported)
                     return .unsupported
+                } catch let error as APIError where error.statusCode == 400 && targetUserId != nil {
+                    await update(.targetGone)
+                    return .targetGone
                 } catch {
                     try Task.checkCancellation()
                     if error is CancellationError { throw error }

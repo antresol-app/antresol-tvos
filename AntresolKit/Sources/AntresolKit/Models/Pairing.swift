@@ -68,6 +68,8 @@ public enum PairingPoll: Equatable, Sendable {
 
 struct PairingStartRequest: Encodable {
     let device: DeviceInfo
+    /// The profile the TV asks to sign in as; nil (left out) for any.
+    let userId: Int?
 }
 
 struct PairingStartBody: Decodable {

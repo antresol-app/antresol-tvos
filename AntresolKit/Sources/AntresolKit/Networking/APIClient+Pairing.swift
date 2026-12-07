@@ -7,9 +7,12 @@ import FoundationNetworking
 extension APIClient {
     /// `POST /api/auth/pair/start`: a new code for `device` (a new start with the same
     /// device id cancels the previous code). `now` is this device's clock; the expiry is
-    /// moved onto it using the response's `Date` header when there is one.
-    public func pairStart(device: DeviceInfo, now: Date = Date()) async throws -> PairingTicket {
-        let request = try makeRequest(.post, "/api/auth/pair/start", body: try APIClient.encoder.encode(PairingStartRequest(device: device)))
+    /// moved onto it using the response's `Date` header when there is one. `userId` binds the
+    /// code to that profile (a phone approving it signs the TV in to it); a core with the binding
+    /// answers `400` when the profile does not exist.
+    public func pairStart(device: DeviceInfo, userId: Int? = nil, now: Date = Date()) async throws -> PairingTicket {
+        let payload = try APIClient.encoder.encode(PairingStartRequest(device: device, userId: userId))
+        let request = try makeRequest(.post, "/api/auth/pair/start", body: payload)
         let (data, response) = try await perform(request)
         let body: PairingStartBody
         do {

@@ -1,0 +1,27 @@
+[
+    {
+        "id": 1,
+        "name": "Admin",
+        "avatar": "grad-1",
+        "hasPassword": true,
+        "isFamily": false,
+        "isKid": false
+    },
+    {
+        "id": 2,
+        "name": "Kiddo",
+        "avatar": "grad-4",
+        "hasPassword": false,
+        "isFamily": false,
+        "isKid": true
+    },
+    {
+        "id": 3,
+        "name": "Family",
+        "avatar": "grad-2",
+        "photo": "/api/profiles/3/photo?v=1763500000",
+        "hasPassword": false,
+        "isFamily": true,
+        "isKid": false
+    }
+]

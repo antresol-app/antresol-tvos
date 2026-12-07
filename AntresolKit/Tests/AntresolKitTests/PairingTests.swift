@@ -46,6 +46,18 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(sent["id"] as? String, "a1b2c3d4-0000")
         XCTAssertEqual(sent["name"] as? String, "Apple TV")
         XCTAssertEqual(sent["platform"] as? String, "tvos", "the pairing says it is a tvOS TV")
+        XCTAssertNil(request.bodyJSON?["userId"], "a code not bound to a profile sends no userId")
+    }
+
+    func testStartBoundToAProfileSendsItsId() async throws {
+        let transport = MockTransport { _ in
+            .json(#"{"code":"ABC234","secret":"s-1","expiresAt":"2026-11-14T12:05:00Z","interval":2,"url":"http://tv.test:8420/pair?code=ABC234"}"#)
+        }
+        let client = APIClient(baseURL: base, transport: transport)
+        _ = try await client.pairStart(device: device, userId: 7)
+        let body = try XCTUnwrap(transport.requests.first?.bodyJSON)
+        XCTAssertEqual(body["userId"] as? Int, 7)
+        XCTAssertEqual((body["device"] as? [String: Any])?["id"] as? String, "a1b2c3d4-0000")
     }
 
     func testPollAnswers() async throws {
@@ -152,6 +164,41 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(states.map(Self.kind), ["starting", "unsupported"])
     }
 
+    /// Review Focus 5: a code bound to a profile expires; the new code is bound to the same profile.
+    func testBoundSessionKeepsTheProfileInEveryNewCode() async throws {
+        let api = FakePairingAPI(polls: [.pending(expiresAt: nil, interval: nil), .expired, .approved(token: "tok-daria", user: User(id: 7, name: "Daria", avatar: ""))])
+        let (_, result) = try await run(api, targetUserId: 7)
+        guard case .approved(let token, _) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(token, "tok-daria")
+        XCTAssertEqual(api.startUserIds, [7, 7])
+    }
+
+    func testUnboundSessionSendsNoProfile() async throws {
+        let api = FakePairingAPI(polls: [.approved(token: "tok", user: User(id: 1, name: "A", avatar: ""))])
+        _ = try await run(api)
+        XCTAssertEqual(api.startUserIds, [nil])
+    }
+
+    /// Review Focus 5: the bound profile was deleted meanwhile: 400 on start is final, no retry every 5 s.
+    func testBoundStartRefusedIsTargetGone() async throws {
+        let api = FakePairingAPI(polls: [])
+        api.startErrors = [APIError.server(status: 400, message: "no such profile", code: nil, retryAfter: nil)]
+        let clock = FakeClock()
+        let (states, result) = try await run(api, clock: clock, targetUserId: 7)
+        XCTAssertEqual(result, .targetGone)
+        XCTAssertTrue(result.isTerminal)
+        XCTAssertEqual(states.map(Self.kind), ["starting", "targetGone"])
+        XCTAssertEqual(api.startAttempts, 1, "no second start")
+        XCTAssertEqual(clock.sleeps, [])
+    }
+
+    func testUnboundStartRefusedStillRetries() async throws {
+        let api = FakePairingAPI(polls: [.approved(token: "tok", user: User(id: 1, name: "A", avatar: ""))])
+        api.startErrors = [APIError.server(status: 400, message: "bad", code: nil, retryAfter: nil)]
+        let (states, _) = try await run(api)
+        XCTAssertEqual(states.map(Self.kind), ["starting", "failed", "waiting", "approved"])
+    }
+
     func testCancellationStops() async throws {
         let api = FakePairingAPI(polls: Array(repeating: .pending(expiresAt: nil, interval: nil), count: 1000))
         let clock = FakeClock()
@@ -170,9 +217,9 @@ final class PairingTests: XCTestCase {
 
     // MARK: helpers
 
-    private func run(_ api: FakePairingAPI, clock: FakeClock = FakeClock()) async throws -> ([PairingState], PairingState) {
+    private func run(_ api: FakePairingAPI, clock: FakeClock = FakeClock(), targetUserId: Int? = nil) async throws -> ([PairingState], PairingState) {
         let states = Locked<[PairingState]>([])
-        let session = PairingSession(api: api, device: device, now: { clock.now }, sleep: { clock.advance($0) }, describe: { "\($0)" })
+        let session = PairingSession(api: api, device: device, targetUserId: targetUserId, now: { clock.now }, sleep: { clock.advance($0) }, describe: { "\($0)" })
         let result = try await session.run { state in states.withLock { $0.append(state) } }
         return (states.current, result)
     }
@@ -185,6 +232,7 @@ final class PairingTests: XCTestCase {
         case .denied: return "denied"
         case .unsupported: return "unsupported"
         case .failed: return "failed"
+        case .targetGone: return "targetGone"
         }
     }
 }
@@ -199,18 +247,21 @@ final class FakeClock: @unchecked Sendable {
 }
 
 final class FakePairingAPI: PairingAPI, @unchecked Sendable {
-    private let state: Locked<(polls: [PairingPoll], starts: Int, pollCount: Int, startErrors: [Error], pollErrors: [Error])>
+    private let state: Locked<(polls: [PairingPoll], starts: Int, pollCount: Int, startErrors: [Error], pollErrors: [Error], startUserIds: [Int?])>
     let clock: FakeClock?
     let ttl: Double
 
     init(polls: [PairingPoll], clock: FakeClock? = nil, ttl: Double = 300) {
-        state = Locked((polls, 0, 0, [], []))
+        state = Locked((polls, 0, 0, [], [], []))
         self.clock = clock
         self.ttl = ttl
     }
 
     var starts: Int { state.current.starts }
     var pollCount: Int { state.current.pollCount }
+    /// The `userId` of every start, refused ones included.
+    var startUserIds: [Int?] { state.current.startUserIds }
+    var startAttempts: Int { startUserIds.count }
     var startErrors: [Error] {
         get { state.current.startErrors }
         set { state.withLock { $0.startErrors = newValue } }
@@ -220,8 +271,9 @@ final class FakePairingAPI: PairingAPI, @unchecked Sendable {
         set { state.withLock { $0.pollErrors = newValue } }
     }
 
-    func pairStart(device: DeviceInfo, now: Date) async throws -> PairingTicket {
+    func pairStart(device: DeviceInfo, userId: Int?, now: Date) async throws -> PairingTicket {
         let (error, n): (Error?, Int) = state.withLock { s in
+            s.startUserIds.append(userId)
             if !s.startErrors.isEmpty { return (s.startErrors.removeFirst(), s.starts) }
             s.starts += 1
             return (nil, s.starts)

@@ -667,3 +667,83 @@ final class SubtitleTransport: HTTPTransport, @unchecked Sendable {
         return (Data(body.utf8), response)
     }
 }
+
+// MARK: TV sign-in: «Вход на ТВ», a Family's members, a member's password
+
+extension ClientTests {
+    /// A transport that cannot reach the server.
+    final class UnreachableTransport: HTTPTransport, @unchecked Sendable {
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            throw APIError.transport("offline")
+        }
+    }
+
+    func testTVSignInMode() async throws {
+        let on = MockTransport { _ in .json(#"{"tvRememberProfiles":true}"#) }
+        let remember = await APIClient(baseURL: base, transport: on).tvSignInMode(fallback: .ask)
+        XCTAssertEqual(remember, .remember)
+        let request = try XCTUnwrap(on.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.pathAndQuery, "/api/auth/tv-signin")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+
+        let off = MockTransport { _ in .json(#"{"tvRememberProfiles":false}"#) }
+        let ask = await APIClient(baseURL: base, transport: off).tvSignInMode(fallback: .remember)
+        XCTAssertEqual(ask, .ask)
+
+        let old = MockTransport { _ in .json(#"{"error":"not found"}"#, status: 404) }
+        let legacy = await APIClient(baseURL: base, transport: old).tvSignInMode(fallback: .remember)
+        XCTAssertEqual(legacy, .legacy, "only a 404 proves an old core")
+    }
+
+    /// Review Focus 7: the request failed: the mode this server named last.
+    func testTVSignInModeFailureKeepsTheLastNamedMode() async {
+        let offline = await APIClient(baseURL: base, transport: UnreachableTransport()).tvSignInMode(fallback: .remember)
+        XCTAssertEqual(offline, .remember)
+        let broken = MockTransport { _ in .json(#"{"error":"busy"}"#, status: 500) }
+        let failed = await APIClient(baseURL: base, transport: broken).tvSignInMode(fallback: .remember)
+        XCTAssertEqual(failed, .remember)
+        let garbled = MockTransport { _ in .json("<html>") }
+        let unreadable = await APIClient(baseURL: base, transport: garbled).tvSignInMode(fallback: .ask)
+        XCTAssertEqual(unreadable, .ask)
+    }
+
+    func testFamilyMembers() async throws {
+        let transport = MockTransport { _ in
+            .json(#"[{"id":4,"name":"Daria","avatar":"grad-3","photo":"/api/profiles/4/photo?v=1","hasPassword":true},{"id":5,"name":"Pavel","avatar":"grad-1","hasPassword":false}]"#)
+        }
+        let members = try await APIClient(baseURL: base, transport: transport).familyMembers(familyId: 3)
+        XCTAssertEqual(members.map(\.id), [4, 5])
+        XCTAssertEqual(members[0].name, "Daria")
+        XCTAssertEqual(members[0].photo, "/api/profiles/4/photo?v=1")
+        XCTAssertTrue(members[0].hasPassword)
+        XCTAssertEqual(members[1].photo, "")
+        XCTAssertFalse(members[1].hasPassword)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.pathAndQuery, "/api/profiles/3/members")
+    }
+
+    func testSignInWithAMembersPassword() async throws {
+        let transport = MockTransport { _ in .json(#"{"token":"tok","user":{"id":3,"name":"Family","avatar":"grad-2"}}"#) }
+        let client = APIClient(baseURL: base, transport: transport)
+        let device = DeviceInfo(id: "tv-signin-01", name: "Living Room", model: "AppleTV14,1", version: "1.0", platform: "tvos")
+        try await client.signIn(userId: 3, password: "pw", memberId: 4, device: device)
+        let body = try XCTUnwrap(transport.requests.first?.bodyJSON)
+        XCTAssertEqual(body["userId"] as? Int, 3)
+        XCTAssertEqual(body["memberId"] as? Int, 4)
+        XCTAssertEqual(body["password"] as? String, "pw")
+
+        try await client.signIn(userId: 3, password: "pw", device: device)
+        XCTAssertNil(transport.requests.last?.bodyJSON?["memberId"], "no member: the field is left out")
+    }
+
+    func testProfilesSayFamilyAndKid() throws {
+        let family = try Samples.decode([Profile].self, "profiles-family.json")
+        XCTAssertEqual(family.map(\.isKid), [false, true, false])
+        XCTAssertEqual(family.map(\.isFamily), [false, false, true])
+        let old = try Samples.decode([Profile].self, "profiles.json")
+        XCTAssertEqual(old.map(\.isKid), [false, false], "an older core leaves the fields out")
+        XCTAssertEqual(old.map(\.isFamily), [false, false])
+    }
+}

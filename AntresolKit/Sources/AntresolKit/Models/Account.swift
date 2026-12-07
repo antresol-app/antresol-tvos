@@ -40,6 +40,51 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     /// changes with each upload, so a new photo is a new address), or "" for the letter.
     public var photo: String
     public var hasPassword: Bool
+    /// A «Семья» profile: its adult members may confirm or type their own password for it.
+    /// `false` from a core older than TV sign-in.
+    public var isFamily: Bool
+    /// A kid's profile: on a TV that remembers profiles, leaving it for any other kind asks.
+    /// `false` from a core older than TV sign-in.
+    public var isKid: Bool
+
+    public init(id: Int, name: String, avatar: String, photo: String = "", hasPassword: Bool,
+                isFamily: Bool = false, isKid: Bool = false) {
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+        self.photo = photo
+        self.hasPassword = hasPassword
+        self.isFamily = isFamily
+        self.isKid = isKid
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, avatar, photo, hasPassword, isFamily, isKid }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = c.value(.name, default: "")
+        avatar = c.value(.avatar, default: AvatarPreset.fallback.rawValue)
+        photo = c.value(.photo, default: "")
+        hasPassword = c.value(.hasPassword, default: false)
+        isFamily = c.value(.isFamily, default: false)
+        isKid = c.value(.isKid, default: false)
+    }
+
+    public var avatarPreset: AvatarPreset {
+        AvatarPreset(value: avatar)
+    }
+}
+
+/// An adult member of a «Семья» profile, `GET /api/profiles/{id}/members`: whom the TV may
+/// offer to type a password for the Family. The server lists no kid.
+public struct FamilySignInMember: Codable, Hashable, Identifiable, Sendable {
+    public var id: Int
+    public var name: String
+    public var avatar: String
+    /// As `Profile.photo`.
+    public var photo: String
+    public var hasPassword: Bool
 
     public init(id: Int, name: String, avatar: String, photo: String = "", hasPassword: Bool) {
         self.id = id
@@ -165,11 +210,14 @@ public struct DeviceInfo: Codable, Hashable, Sendable {
 public struct TokenRequest: Encodable, Sendable {
     public var userId: Int
     public var password: String?
+    /// The member of the Family `userId` whose own password `password` is; nil for `userId`'s own.
+    public var memberId: Int?
     public var device: DeviceInfo
 
-    public init(userId: Int, password: String?, device: DeviceInfo) {
+    public init(userId: Int, password: String?, memberId: Int? = nil, device: DeviceInfo) {
         self.userId = userId
         self.password = password
+        self.memberId = memberId
         self.device = device
     }
 }

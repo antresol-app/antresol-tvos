@@ -60,6 +60,7 @@ final class SampleDecodingTests: XCTestCase {
             "playlist.json": d(PlaylistDetail.self),
             "playlists.json": d(ItemsEnvelope<Playlist>.self),
             "profiles.json": d([Profile].self),
+            "profiles-family.json": d([Profile].self),
             "progress-get.json": d(PlaybackProgress.self),
             "progress-own.json": d(PlaybackProgress.self),
             "search-music.json": d(SearchResults.self),
