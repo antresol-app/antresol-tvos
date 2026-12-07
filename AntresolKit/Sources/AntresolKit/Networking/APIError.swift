@@ -54,6 +54,20 @@ public enum APIError: Error, Hashable, Sendable {
 
     /// `429`: the profile already has the maximum number of HLS sessions.
     public var isTooManySessions: Bool { statusCode == 429 }
+
+    /// The `code` of a `403` for a profile without a password used from outside the home network.
+    public static let remotePasswordlessCode = "remote-passwordless"
+
+    /// The whole app answers this one, not the screen that met it: the session is gone (`401`, back to the profile
+    /// picker), the profile may not be used from here (`403` `remote-passwordless`), or the server is out of reach (a
+    /// transport failure, no answer). Another page of the same title would meet the same wall.
+    public var isAppWide: Bool {
+        switch self {
+        case .unauthorized, .transport: return true
+        case .server(let status, _, let code, _): return status == 403 && code == Self.remotePasswordlessCode
+        case .decoding, .invalidURL: return false
+        }
+    }
 }
 
 extension APIError: LocalizedError {

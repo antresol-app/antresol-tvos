@@ -1790,13 +1790,21 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   once (`quick`: the addon goes on from its own record; the remembered way if it is that addon's), for the title, not the
   episode. On the Family's member card (`viewer.positionMs > 0`) the member's place is taken first
   (`POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`; a 404 is no error, any other refusal stops with its words).
-  With no way to run yet (addons not loaded, or the card is no addon's) the title's page opens; so do the long press
-  («Details») and every card on a poster shelf or in a shelf's «See All» grid (`Card.route`, from the kit's `Card.page`: never
-  `Route.item` for a card that may be online).
+  With no way to run yet (addons not loaded, or the card is no addon's) the title's page opens; so does a start that
+  fails (owner decision 07.12, the same on every platform): a place that cannot be taken, or a run the addon or the server
+  answers with an error (409/500/404, an answer with nothing to run), opens the title's page and its words show over it
+  (the shell's banner). An error the whole app answers (`APIError.isAppWide`: 401, 403 `remote-passwordless`, the server
+  out of reach) opens nothing: the words show and the app's own handling goes on. A `pick` answer is no failure (the
+  chooser opens); one start at a time stays. The whole start is `APIClient.startOnline` (kit): `OnlineStartEnd.answered`
+  or `.failed(error, opensPage:)`. The long press
+  («Details») and every card on a poster shelf or in a shelf's «See All» grid open the page too (`Card.route`, from the kit's
+  `Card.page`: never `Route.item` for a card that may be online).
 - The page of a title off the library asks `GET /api/title/{kind}/{tmdbId}/family` (empty for a kid and a library title;
   404/405 from an older core is none): the `FamilyLine` and its sheet as on a library page, each place with `itemId` 0
   and its `addonId`. Continuing takes the place (adopt), then runs that addon's way quick; a next episode or one not
   started takes nothing and runs that episode (when the way runs for one). «Вернуться к своей отметке» is Task 6's.
 - Tests: `OpenableCardsTests` (online cards open with a TMDB id, keys, the Top Shelf and hero stay in the library, a tap =
-  `adopt` then `x/app/run` with `quick`), `FamilyTests` (title family and adopt, an older core is empty, a refusal is the
+  `adopt` then `x/app/run` with `quick`), `OnlineStartFailureTests` (run error 409/500/404, an empty answer, a refused place,
+  a run error after the place was taken, pick, 401 and 403 `remote-passwordless` on the run and on the place, the server out
+  of reach), `FamilyTests` (title family and adopt, an older core is empty, a refusal is the
   addon's words), `FamilyContinueTests` (a kid's own mark, `OwnMarkError.noMark`).

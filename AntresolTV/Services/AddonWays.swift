@@ -172,31 +172,30 @@ final class AddonWays {
     }
 
     /// Select on an online card of Home: its addon plays the title on from its own record at once (a member's place on
-    /// the Family's «Продолжить» first becomes this profile's own). `fallback` runs instead when nothing can start it
-    /// here (the addon offers no way for it yet, or the card is no addon's): the title's page opens.
+    /// the Family's «Продолжить» first becomes this profile's own). `fallback` opens the title's page instead when
+    /// nothing can start it here (the addon offers no way for it yet, or the card is no addon's), or when the start
+    /// failed (the place could not be taken, or the addon or the server answered the run with an error): the failure's
+    /// words show too, over the page. An error the whole app answers (the session is gone, the profile is blocked from
+    /// here, the server is out of reach) opens nothing: the page would meet the same wall (`APIError.isAppWide`). An
+    /// addon that needs a choice opens the chooser: that is no failure.
     func playOnline(_ card: Card, appState: AppState, playback: PlaybackCoordinator, fallback: @escaping () -> Void) {
         guard let online = card.onlineStart, let way = watchWay(of: online.addonId, for: online.target), let client = appState.client else {
             fallback()
             return
         }
         let launch = WayLaunch(way: way, target: online.target, card: card)
-        guard online.adoptFrom != nil else {
-            start(launch, choose: false, appState: appState, playback: playback)
-            return
-        }
-        // The place is taken under the run's own slot: Select pressed again meanwhile does nothing.
+        // One start at a time: the slot is held from the place being taken (a member's card) until the run answers.
         let key = WayRunKey(wayId: way.id, target: online.target)
         guard runs.begin(key) else { return }
         Task {
-            do {
-                try await client.takePlace(of: online)
-            } catch {
-                runs.end(key)
+            defer { runs.end(key) }
+            switch await client.startOnline(online, way: way.way.id, maxHeight: PlayerDevice.maxHeight) {
+            case .answered(let result, let request):
+                finish(result, request: request, launch: launch, appState: appState, playback: playback)
+            case .failed(let error, let opensPage):
                 report(error, appState: appState)
-                return
+                if opensPage { fallback() }
             }
-            runs.end(key)
-            start(launch, choose: false, appState: appState, playback: playback)
         }
     }
 
