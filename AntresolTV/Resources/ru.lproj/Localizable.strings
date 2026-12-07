@@ -442,3 +442,4 @@
 "%@'s password" = "Пароль «%@»";
 "Who is entering the password?" = "Кто вводит пароль?";
 "%@ has no password — confirm on the phone" = "%@ — без пароля, подтвердите на телефоне";
+"The phone approved another profile. Try again." = "Телефон подтвердил другой профиль. Попробуйте снова.";

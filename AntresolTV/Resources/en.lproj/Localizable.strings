@@ -442,3 +442,4 @@
 "%@'s password" = "%@'s password";
 "Who is entering the password?" = "Who is entering the password?";
 "%@ has no password — confirm on the phone" = "%@ has no password — confirm on the phone";
+"The phone approved another profile. Try again." = "The phone approved another profile. Try again.";

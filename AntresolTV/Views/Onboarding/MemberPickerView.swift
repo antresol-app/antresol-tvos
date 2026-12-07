@@ -57,8 +57,10 @@ struct MemberPickerView: View {
                 }
             }
 
+            // the full width: Down from any tile reaches it
             Button("Back", action: onBack)
                 .buttonStyle(PillButtonStyle(kind: .glass))
+                .frame(maxWidth: .infinity)
                 .focusSection()
         }
         .padding(.horizontal, Theme.Layout.margin)

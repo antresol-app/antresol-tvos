@@ -93,9 +93,8 @@ final class AppState {
     private(set) var server: ServerConnection? {
         didSet {
             guard server?.serverId != oldValue?.serverId else { return }
-            // Until the new server is asked (`refreshSignInMode`): the mode it named last, and away from home.
-            signInMode = server.map { memory.lastMode(serverId: $0.serverId) ?? .ask } ?? .legacy
-            isAwayFromHome = true
+            // A new server's own context: the mode it named last, away from home, none of the old server's profiles.
+            tvSignIn = TVSignInContext(serverId: server?.serverId, memory: memory)
         }
     }
     /// The signed-in profile's client. Each profile gets its own client with a fixed token,
@@ -119,19 +118,13 @@ final class AppState {
     /// A sign-in code started by a phone setup, waiting for the sign-in screen.
     @ObservationIgnored private var pendingPairingTicket: PairingTicket?
 
-    /// The admin's «Вход на ТВ» as the server named it when «Who's watching?» opened last
-    /// (`refreshSignInMode`); `legacy` on a core without it. Once a server is known and before it is
-    /// asked: the mode it named last, «Спрашивать» when it never named one.
-    private(set) var signInMode: TVSignInMode = .legacy
-    /// The server says this TV is away from home (`GET /api/setup`): a Family without a password
-    /// offers no member's password (the server would refuse it). Until the server answers, or when
-    /// asking it fails, the TV counts as away.
-    private(set) var isAwayFromHome = true
-    /// The profiles «Who's watching?» shows (`profilesLoaded`): which ones have a password, for the
-    /// guard's «tokens are stored» and the sweep back in «Спрашивать».
-    private var pickerProfiles: [Profile] = []
+    /// The connected server's TV sign-in: its «Вход на ТВ», whether the TV is away, the picker's profiles
+    /// and the members of the Family being confirmed. A new server gets a new one.
+    private(set) var tvSignIn = TVSignInContext(mode: .legacy)
+    /// The admin's «Вход на ТВ» as the server named it when «Who's watching?» opened last.
+    var signInMode: TVSignInMode { tvSignIn.mode }
     /// The adult members of the Family being confirmed (`selectProfile`), for «Enter Password».
-    private(set) var familyMembers: [FamilySignInMember] = []
+    var familyMembers: [FamilySignInMember] { tvSignIn.familyMembers }
     /// What this TV remembers about its profiles, per server.
     @ObservationIgnored private let memory: TVProfileMemory
 
@@ -255,17 +248,17 @@ final class AppState {
         let mode = await server.client.tvSignInMode(fallback: memory.lastMode(serverId: serverId) ?? .ask)
         guard server.serverId == self.server?.serverId else { return }
         memory.setLastMode(mode, serverId: serverId)
-        signInMode = mode
+        tvSignIn.mode = mode
         if mode != .legacy {
             let status = try? await server.client.setupStatus()
             guard server.serverId == self.server?.serverId else { return }
-            isAwayFromHome = status?.remote ?? true
+            tvSignIn.isAwayFromHome = status?.remote ?? true
         }
     }
 
     /// The profiles «Who's watching?» loaded.
     func profilesLoaded(_ profiles: [Profile]) {
-        pickerProfiles = profiles
+        tvSignIn.profiles = profiles
     }
 
     /// Picks a profile on the picker. Whether it needs a confirmation is `ProfileGate`'s answer: an
@@ -281,9 +274,11 @@ final class AppState {
             return .signedIn
         }
         let mode = signInMode
-        familyMembers = []
+        tvSignIn.familyMembers = []
         if profile.isFamily, mode != .legacy {
-            familyMembers = (try? await server.client.familyMembers(familyId: profile.id)) ?? []
+            let members = (try? await server.client.familyMembers(familyId: profile.id)) ?? []
+            guard server.serverId == self.server?.serverId else { throw CancellationError() }
+            tvSignIn.familyMembers = members
         }
         let key = CredentialKey(serverId: server.serverId, userId: profile.id)
         if gate(profile, mode: mode, hasStoredToken: tokens.token(for: key) != nil) == .none, let token = tokens.token(for: key) {
@@ -313,16 +308,15 @@ final class AppState {
         let fromKid = ProfileGate.fromKid(
             sessionIsKid: profileSwitch?.from.isKid,
             storedLastKid: memory.lastKid(serverId: server.serverId),
-            hasStoredTokens: pickerProfiles.contains { tokens.token(for: CredentialKey(serverId: server.serverId, userId: $0.id)) != nil }
+            hasStoredTokens: tvSignIn.profiles.contains { tokens.token(for: CredentialKey(serverId: server.serverId, userId: $0.id)) != nil }
         )
         return ProfileGate.need(target: profile, mode: mode, fromKid: fromKid, hasStoredToken: hasStoredToken,
-                                hasPasswordMembers: offersMemberPassword(for: profile))
+                                hasPasswordMembers: tvSignIn.offersMemberPassword(for: profile))
     }
 
-    /// A Family's «Enter Password» may take a member's password: it has an adult member with one, and
-    /// the TV is at home or the Family has a password of its own.
+    /// A Family's «Enter Password» may take a member's password (`TVSignInContext.offersMemberPassword`).
     func offersMemberPassword(for profile: Profile) -> Bool {
-        profile.isFamily && familyMembers.contains(where: \.hasPassword) && (profile.hasPassword || !isAwayFromHome)
+        tvSignIn.offersMemberPassword(for: profile)
     }
 
     /// Requests a device token for a profile; it is kept in the Keychain per server and profile.
@@ -397,7 +391,7 @@ final class AppState {
             }
         }
         let swept = ProfileGate.sweptOnSwitch(mode: signInMode, remembered: memory.remembered(serverId: serverId),
-                                              profiles: pickerProfiles, incoming: userId)
+                                              profiles: tvSignIn.profiles, incoming: userId)
         for id in swept where !revoked.contains(id) {
             let key = CredentialKey(serverId: serverId, userId: id)
             if let token = tokens.token(for: key) {
@@ -470,10 +464,15 @@ final class AppState {
 
     /// Runs a QR sign-in to its end; an approval signs the profile in. The end state, and what to
     /// show when the approved token could not be kept (the screen then offers a new code).
-    func runPairing(_ session: PairingSession, initial: PairingTicket? = nil,
+    /// A code bound to `target` that a phone approved for another profile (an older core ignores the
+    /// binding) signs nobody in: its token is not kept.
+    func runPairing(_ session: PairingSession, target: Int? = nil, initial: PairingTicket? = nil,
                     update: @escaping @Sendable (PairingState) async -> Void) async throws -> (result: PairingState, finishError: String?) {
         let result = try await session.run(initial: initial, update: update)
-        guard case .approved(let token, let user) = result else { return (result, nil) }
+        guard case .approved = result else { return (result, nil) }
+        guard let (token, user) = result.approval(boundTo: target) else {
+            return (result, String(localized: "The phone approved another profile. Try again.", bundle: .localized))
+        }
         do {
             try signIn(pairedToken: token, user: user)
             return (result, nil)

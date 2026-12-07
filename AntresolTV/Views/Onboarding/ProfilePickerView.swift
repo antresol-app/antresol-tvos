@@ -10,12 +10,20 @@ struct ProfilePickerView: View {
     private enum Step: Equatable {
         /// An older core: the password at once.
         case password(Profile)
-        /// The QR bound to the profile; `offersPassword`: «Enter Password» too.
-        case confirm(Profile, offersPassword: Bool)
+        /// The QR bound to the profile.
+        case confirm(Confirming)
         /// «Who is entering the password?» of a Family, from its QR.
-        case members(Profile, offersPassword: Bool)
+        case members(Confirming)
         /// A password from the QR (for a Family: its own, or `member`'s); «Back» returns to the QR.
-        case confirmPassword(Profile, member: FamilySignInMember?, offersPassword: Bool)
+        case confirmPassword(Confirming, member: FamilySignInMember?)
+    }
+
+    /// A profile being confirmed, with what was decided when its QR opened: whether «Enter Password»
+    /// is offered, and whether it asks who enters it (a Family's members, `offersMemberPassword`).
+    private struct Confirming: Equatable {
+        let profile: Profile
+        let offersPassword: Bool
+        let memberPath: Bool
     }
 
     @Environment(AppState.self) private var appState
@@ -34,23 +42,23 @@ struct ProfilePickerView: View {
             case .password(let profile):
                 PasswordEntryView(profile: profile) { back(to: profile) }
                     .transition(.opacity)
-            case .confirm(let profile, let offersPassword):
-                ConfirmProfileView(profile: profile, offersPassword: offersPassword,
-                                   onPassword: { enterPassword(for: profile, offersPassword: offersPassword) },
-                                   onBack: { back(to: profile) },
+            case .confirm(let confirming):
+                ConfirmProfileView(profile: confirming.profile, offersPassword: confirming.offersPassword,
+                                   onPassword: { enterPassword(confirming) },
+                                   onBack: { back(to: confirming.profile) },
                                    onGone: {
                                        step = nil
                                        Task { await load() }
                                    })
                     .transition(.opacity)
-            case .members(let profile, let offersPassword):
-                MemberPickerView(family: profile, members: appState.familyMembers,
-                                 onPick: { step = .confirmPassword(profile, member: $0, offersPassword: offersPassword) },
-                                 onBack: { step = .confirm(profile, offersPassword: offersPassword) })
+            case .members(let confirming):
+                MemberPickerView(family: confirming.profile, members: appState.familyMembers,
+                                 onPick: { step = .confirmPassword(confirming, member: $0) },
+                                 onBack: { step = .confirm(confirming) })
                     .transition(.opacity)
-            case .confirmPassword(let profile, let member, let offersPassword):
-                PasswordEntryView(profile: profile, member: member, cancelTitle: "Back") {
-                    step = .confirm(profile, offersPassword: offersPassword)
+            case .confirmPassword(let confirming, let member):
+                PasswordEntryView(profile: confirming.profile, member: member, cancelTitle: "Back") {
+                    step = .confirm(confirming)
                 }
                 .transition(.opacity)
             case nil:
@@ -73,12 +81,8 @@ struct ProfilePickerView: View {
 
     /// «Enter Password» on a profile's QR. A Family whose members have passwords asks who enters it
     /// (its own password is one of the choices when it has one); otherwise the profile's own password.
-    private func enterPassword(for profile: Profile, offersPassword: Bool) {
-        if appState.offersMemberPassword(for: profile) {
-            step = .members(profile, offersPassword: offersPassword)
-        } else {
-            step = .confirmPassword(profile, member: nil, offersPassword: offersPassword)
-        }
+    private func enterPassword(_ confirming: Confirming) {
+        step = confirming.memberPath ? .members(confirming) : .confirmPassword(confirming, member: nil)
     }
 
     private var exitAction: (() -> Void)? {
@@ -215,7 +219,8 @@ struct ProfilePickerView: View {
                 case .needsPassword:
                     step = .password(profile)
                 case .needsConfirmation(let password):
-                    step = .confirm(profile, offersPassword: password)
+                    step = .confirm(Confirming(profile: profile, offersPassword: password,
+                                               memberPath: appState.offersMemberPassword(for: profile)))
                 case .signedIn:
                     break
                 }

@@ -85,7 +85,7 @@ struct ConfirmProfileView: View {
         guard let session = appState.makePairingSession(target: profile.id) else { return }
         finishError = nil
         do {
-            let (result, error) = try await appState.runPairing(session) { new in
+            let (result, error) = try await appState.runPairing(session, target: profile.id) { new in
                 await MainActor.run { state = new }
             }
             finishError = error

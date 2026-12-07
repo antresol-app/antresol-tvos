@@ -82,7 +82,18 @@ final class ProfileConfirmUITests: XCTestCase {
         sleep(2)
         snapshot("family-members")
 
-        XCTAssertTrue(moveFocus(.right, to: daria, limit: 3), "focus cannot reach Daria: \(focusedLabel)")
+        // Down from a tile, the first or one further along, reaches «Back»
+        let back = app.buttons[tr("Back")]
+        remote.press(.down)
+        XCTAssertTrue(waitForFocus(back), "Down from the first tile does not reach «Back»: \(focusedLabel)")
+        remote.press(.up)
+        sleep(1)
+        XCTAssertTrue(moveFocus(.right, to: daria, limit: 3) || moveFocus(.left, to: daria, limit: 3), "focus cannot reach Daria: \(focusedLabel)")
+        remote.press(.down)
+        XCTAssertTrue(waitForFocus(back), "Down from Daria does not reach «Back»: \(focusedLabel)")
+        remote.press(.up)
+        sleep(1)
+        XCTAssertTrue(moveFocus(.right, to: daria, limit: 3) || moveFocus(.left, to: daria, limit: 3), "focus cannot reach Daria: \(focusedLabel)")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Daria"].waitForExistence(timeout: 10), "the password page is not Daria's")
         enterPassword()
