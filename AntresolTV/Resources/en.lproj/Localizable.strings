@@ -422,6 +422,7 @@
 
 /* «Continue on TV»: a place another profile sent to this TV */
 "Continue %@ from %@?" = "Continue %1$@ from %2$@?";
+"at %@" = "at %@";
 "from %@" = "from %@";
 "Not now" = "Not now";
 "▲ Watch" = "▲ Watch";

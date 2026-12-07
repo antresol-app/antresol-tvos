@@ -64,6 +64,19 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// The offer card's title line is the quoted title and the place it goes on from, «Тихий фильм» с 0:40: two
+    /// texts side by side (the title is cut at its end, the place stays), so each reads right on its own.
+    func testTheOfferCardsTitleLineReadsAsOne() throws {
+        let en = try catalog("AntresolTV/Resources", "en"), ru = try catalog("AntresolTV/Resources", "ru")
+        XCTAssertEqual(en["“%@”"], "“%@”")
+        XCTAssertEqual(ru["“%@”"], "«%@»")
+        XCTAssertEqual(en["at %@"], "at %@")
+        XCTAssertEqual(ru["at %@"], "с %@")
+        // «Watch» and the sender stay what the banner over a video says
+        XCTAssertEqual(ru["▲ Watch"], "▲ Смотреть")
+        XCTAssertEqual(ru["from %@"], "от %@")
+    }
+
     /// The texts a view hands to SwiftUI or `String(localized:)` as a literal are keys of the catalog:
     /// one that is not shows in English in the Russian interface.
     func testEveryLiteralTextOfTheViewsIsInTheCatalog() throws {

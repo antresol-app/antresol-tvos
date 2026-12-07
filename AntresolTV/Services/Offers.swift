@@ -2,11 +2,15 @@ import AntresolKit
 import SwiftUI
 import UIKit
 
-/// «Продолжить на TV»'s banner at the top of a view: the shell's or a playing video's. It never takes the
-/// focus by itself. In the shell its buttons are there for the focus engine (the whole banner is a focus
-/// section: Up from the page's top row reaches them); over a video it holds none until Up (`armed`: then «Watch» takes the
-/// focus), so the video plays on and keeps the remote. Menu on the buttons is «Not now». «Watch» and
-/// «Not now» go to `AppState.offers`; nothing plays without «Watch».
+/// «Продолжить на TV» at the top of a view: the shell's small card (`OfferCard`, in the top-right corner) or a
+/// banner (`OfferBanner`) over a playing video and in the tvOS 17 shell. It never takes the focus by itself. In
+/// the shell the card is a focus stop of its own, found by the focus engine: it sits in a strip across the screen's
+/// top that is a focus section, so Up from the page's top row (from any column) reaches it, and it opens with «Watch»
+/// and «Not now» (the strip ends above the page, as an overlap with the page's top row would stop Up from reaching
+/// the card). The tvOS 17 top bar has the corner (the bar and the profile pill are there) and no room under it,
+/// so that shell keeps the full-width banner below the bar (`topBar`). Over a video the banner holds no button
+/// until Up (`armed`: then «Watch» takes the focus), so the video plays on and keeps the remote.
+/// Menu on the buttons is «Not now». «Watch» and «Not now» go to `AppState.offers`; nothing plays without «Watch».
 struct OfferOverlay: ViewModifier {
     /// Over a playing video: the buttons come with Up.
     var overPlayer = false
@@ -14,27 +18,55 @@ struct OfferOverlay: ViewModifier {
     var armed = false
     /// The focus left the armed banner: it is a hint again.
     var disarm: (() -> Void)?
+    /// The shell is the tvOS 17 top tab bar: a banner under it, not the corner's card.
+    var topBar = false
 
     @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(AddonWays.self) private var addons
 
+    /// The shell's strip: from the screen's top to just above the page's top row (the Movies and Shows sort pills
+    /// start at 124 pt), the card 24 pt down in it.
+    private static let stripHeight: CGFloat = 122
+    private static let cardTop: CGFloat = 24
+
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
-                // The shell's banner waits under a player (that player shows its own, or none).
+                // The shell's offer waits under a player (that player shows its own, or none).
                 if let offer = appState.offer, overPlayer || !playback.isPresenting {
-                    OfferBanner(
-                        offer: offer, isBusy: appState.isAnsweringOffer, showsButtons: !overPlayer || armed,
-                        takesFocus: overPlayer && armed, watch: watch, notNow: notNow,
-                        onLeave: overPlayer && armed ? disarm : nil
-                    )
-                    .padding(.horizontal, Theme.Layout.margin)
-                    .padding(.top, 50)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    if overPlayer || topBar {
+                        banner(offer)
+                    } else {
+                        card(offer)
+                    }
                 }
             }
             .animation(Theme.Motion.easeOut, value: appState.offer?.id)
+    }
+
+    private func banner(_ offer: Offer) -> some View {
+        OfferBanner(
+            offer: offer, isBusy: appState.isAnsweringOffer, showsButtons: !overPlayer || armed,
+            takesFocus: overPlayer && armed, watch: watch, notNow: notNow,
+            onLeave: overPlayer && armed ? disarm : nil
+        )
+        .padding(.horizontal, Theme.Layout.margin)
+        .padding(.top, 50)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    /// The card at the page's right margin, in a strip as wide as the screen: a focus section, so a focus moving
+    /// up from any column finds the card. The card opens downward past the strip.
+    private func card(_ offer: Offer) -> some View {
+        OfferCard(offer: offer, isBusy: appState.isAnsweringOffer, watch: watch, notNow: notNow)
+            .padding(.top, Self.cardTop)
+            .padding(.horizontal, Theme.Layout.margin)
+            .frame(maxWidth: .infinity, alignment: .topTrailing)
+            .frame(height: Self.stripHeight, alignment: .top)
+            .focusSection()
+            .ignoresSafeArea()
+            .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private func watch() {
@@ -49,8 +81,8 @@ struct OfferOverlay: ViewModifier {
 
 extension View {
     /// The offer banner over this view (see `OfferOverlay`).
-    func offerBanner(overPlayer: Bool = false, armed: Bool = false, disarm: (() -> Void)? = nil) -> some View {
-        modifier(OfferOverlay(overPlayer: overPlayer, armed: armed, disarm: disarm))
+    func offerBanner(overPlayer: Bool = false, armed: Bool = false, disarm: (() -> Void)? = nil, topBar: Bool = false) -> some View {
+        modifier(OfferOverlay(overPlayer: overPlayer, armed: armed, disarm: disarm, topBar: topBar))
     }
 }
 

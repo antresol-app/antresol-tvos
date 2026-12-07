@@ -1699,7 +1699,7 @@ name (`auth.IsTV` and the device's key): `sendto.offered` and `sendto.cleared`, 
 
 ## «Продолжить на TV» offers (Family & TV)
 
-A profile sends the place it watches to this TV (`sendto`); the TV shows «Continue Arrival from 0:43? · from Anna» with «Watch» and «Not now».
+A profile sends the place it watches to this TV (`sendto`); the TV shows «“Arrival” at 0:43 · from Anna» (over a video: «Continue Arrival from 0:43? · from Anna») with «Watch» and «Not now».
 Core v0.8.44: `GET /api/sendto/pending` (a TV's session) → `{offer}` or 204, `POST /api/sendto/{id}/accept` → `{item {id} | online {addon, way, kind,
 tmdbId, season, episode, ref}, positionMs}` (a library title's place is already written to the TV's history; an addon's went to its `family.adopt`), 403 with
 the reason when the TV's profile may not play it, 409 the addon's refusal; `…/decline` 204. Both send `sendto.cleared`; an expired offer sends nothing.
@@ -1714,13 +1714,25 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   background, the picker, sign-out; a new client gets a new stream; a stream that ended by itself after a `401` is opened again, if the profile is still
   signed in, after the stream's usual wait (`StreamRefusals`: `Reconnect.delay` 1, 2, 4 … 60 s; only a connection, another profile or sign-out resets it, never a plain restart — `StreamRefusalsTests`), `onConnected` asks `pending` (`event`), and so do
   the start (`launch`), the return (`resume`) and a pick (`profileChosen`).
-  `OfferOverlay` (`Services/Offers.swift`) draws `OfferBanner` (`Design/Components`) at the top of the shell (hidden under a player) and of the video and
-  way players. The banner never takes the focus by itself (owner's ruling after review): in the shell its buttons are there for the focus engine (the whole banner is one
-  focus section, so Up from the page's top row reaches them; from the sidebar, Right into the page first) and the focus stays on the page, so a Select meant for the page never lands on «Watch». Over a
-  playing video it holds no button and says «▲ Watch»; Up (`OfferUpTrigger`: a press and a swipe recognizer on the `AVPlayerViewController`'s view,
-  recognizing beside AVKit's own, on only while an offer waits) brings «Watch» with the focus; AVKit shows its transport bar on the same press. Menu on
-  the buttons is «Not now» (declined); the focus leaving the armed banner puts it back to its hint. While «Watch» waits for its answer it keeps the
-  focus (a spinner in place of its icon, not disabled) and «Not now» does nothing (a double Select never declines).
+  `OfferOverlay` (`Services/Offers.swift`) draws `OfferCard` in the shell (hidden under a player) and `OfferBanner` (both in `Design/Components`) over the video and
+  way players. Neither takes the focus by itself (owner's ruling after review), so a Select meant for the page never lands on «Watch».
+  - Shell (tvOS 18 and later): a small glass card in the top-right corner (550 pt wide, its right edge on the page margin, 24 pt from the top), «“Arrival” at 0:43» over
+    «from Anna · ▲ Watch», above the page's top row and over none of it (the Movies and Shows sort pills start at 124 pt). The owner picked this over a full-width
+    banner, which hid that row, and over a row of its own above the tabs, which pushed the page down. Closed it has no button. It is a focus stop of its own
+    (`.focusable` while closed) inside a strip across the screen's top that is a focus section and ends above the page's top row, so Up from that row,
+    from any column, finds it (a banner laid over the row never counted as «above»: Up went to the sidebar). Focused, it opens downward over the page's right end
+    with «Watch» (it takes the focus at once) and «Not now»; the focus leaving it closes it again. The page does not move. Menu on the buttons is
+    «Not now». Down closes the card under the focus (`onMoveCommand`; the card takes no focus for 0.6 s), so the focus goes to the page as it does when «Not now»
+    closes it: to the nearest page item below the card, which on Home with a hero is the Continue shelf (the page scrolls to it) and on Home without one the first shelf title.
+    The handler takes the whole move from the focus engine, so Left and Right between the two buttons are made in it too. Trying to put the focus back on the item it came from
+    failed: SwiftUI's focus items are re-made on every refresh, and a request to the one found by its frame left the focus on nothing.
+    The title is «“…” at 0:43» (`“%@”`, `at %@`: «с 0:43»): a long title is cut at its end and the place stays, on one line.
+  - Shell on the tvOS 17 top bar (`-AntresolTopTabBar YES`): the corner is the bar's and the profile pill's, and there is no room under it before the page's header, so
+    it keeps the full-width banner (`OfferBanner`) below the bar as before: its buttons are there for the focus engine, and the banner is one focus section.
+  - Over a playing video it holds no button and says «▲ Watch»; Up (`OfferUpTrigger`: a press and a swipe recognizer on the `AVPlayerViewController`'s view,
+    recognizing beside AVKit's own, on only while an offer waits) brings «Watch» with the focus; AVKit shows its transport bar on the same press. Menu on
+    the buttons is «Not now» (declined); the focus leaving the armed banner puts it back to its hint. While «Watch» waits for its answer it keeps the
+    focus (a spinner in place of its icon, not disabled) and «Not now» does nothing (a double Select never declines).
   «Watch»: a library item plays from the sent place with no prompt (`StartPoint.at`), an addon's runs `x/app/run` with the offer's way, play-ref and
   `startSec` (+ the screen's `maxHeight`); the player that was up closes first (`PlaybackCoordinator.closePlayers` returns once no cover is on screen, `isPresenting` false, at most 5 s: the players report their cover with `tracksCover`). The live and trailer players show no banner (the offer waits for the shell).
 - Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon did not

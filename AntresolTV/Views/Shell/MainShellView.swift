@@ -41,7 +41,7 @@ struct MainShellView: View {
         tabs
         // «Продолжить на TV» over the tabs (a playing video has its own, `VideoPlayerView`); inside the
         // environment below, which its «Watch» plays with.
-        .offerBanner()
+        .offerBanner(topBar: usesTopTabBar)
         .environment(playback)
         .environment(audio)
         .environment(playlists)
@@ -148,6 +148,12 @@ struct MainShellView: View {
         } else {
             topTabs
         }
+    }
+
+    /// The shell is the top tab bar (tvOS 17, or forced).
+    private var usesTopTabBar: Bool {
+        if #available(tvOS 18.0, *) { return forcesTopTabBar }
+        return true
     }
 
     /// UI tests may run the tvOS 17 shell (the top tab bar) on a newer system with `-AntresolTopTabBar YES`.

@@ -71,8 +71,9 @@ final class OfferBannerUITests: XCTestCase {
         snapshot("offer-4-after-not-now")
     }
 
-    /// Review ruling 1: in the shell the banner comes without the focus. A Select pressed as it arrives is
-    /// the page's (no accept); Up from the top of the page reaches «Watch»; Menu on it is «Not now».
+    /// Review ruling 1: in the shell the card comes without the focus. A Select pressed as it arrives is
+    /// the page's (no accept); Up from the top of the page opens it with «Watch» focused, Down closes it and
+    /// gives the focus back to the page; Right then Select is «Not now», and so is Menu on «Watch».
     func testShellBannerNeverTakesTheFocus() {
         signInOnSecondPort()
         XCTAssertNotNil(mock("POST", "/mock/reset"), "no answer from the mock's second port")
@@ -87,16 +88,37 @@ final class OfferBannerUITests: XCTestCase {
         sleep(3)
         XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/5/accept" }, "a Select meant for the page accepted the offer")
         XCTAssertTrue(banner.exists, "the banner went with a Select meant for the page")
-        // The nav is a sidebar here: step into the page, then Up from its top row reaches the banner.
+        XCTAssertFalse(watch.exists, "the card shows its buttons before it is reached")
+        // The nav is a sidebar here: step into the page, then Up from its top row reaches the card.
         remote.press(.right)
         sleep(1)
         XCTAssertTrue(moveFocus(.up, to: watch, limit: 8), "Up from the top did not reach «Watch»: \(focusedLabel)")
+        XCTAssertTrue(notNow.exists, "the card opened without «Not now»")
         snapshot("offer-6-shell-watch-reached")
-        remote.press(.menu)
-        XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "Menu on the banner did not close it")
+        // Down leaves it: the card closes and the page has the focus.
+        remote.press(.down)
+        XCTAssertTrue(watch.waitForNonExistence(timeout: 5), "the card stayed open after Down")
+        XCTAssertFalse(focusedLabel.contains("offer"), "the focus stayed on the card: \(focusedLabel)")
+        XCTAssertTrue(banner.exists, "Down declined the offer")
+        XCTAssertTrue(moveFocus(.up, to: watch, limit: 3), "Up again did not reach «Watch»: \(focusedLabel)")
+        // Right moves to «Not now» (the card's move handler makes the sideways moves itself; the focus there is not
+        // reported as `hasFocus`, so a Select shows it): it declines.
+        remote.press(.right)
+        sleep(1)
+        remote.press(.select)
+        XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "Select on «Not now» did not close the card")
         XCTAssertTrue(waitForEvent(10) { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/sendto/5/decline" },
-                      "Menu on the banner did not decline the offer")
+                      "Right then Select did not decline the offer")
         XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/5/accept" })
+        // Menu on «Watch» is «Not now» too.
+        XCTAssertNotNil(mock("POST", "/mock/sendto/offer/6/19/43000"))
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "no second offer in the shell")
+        XCTAssertTrue(moveFocus(.up, to: watch, limit: 8), "Up from the page did not reach «Watch»: \(focusedLabel)")
+        remote.press(.menu)
+        XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "Menu on the card did not close it")
+        XCTAssertTrue(waitForEvent(10) { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/sendto/6/decline" },
+                      "Menu on the card did not decline the offer")
+        XCTAssertFalse(mockEvents().contains { $0["path"] as? String == "/api/sendto/6/accept" })
     }
 
     /// Review Minor 3: while «Watch» waits for a slow answer it keeps the focus, and a second Select never

@@ -422,6 +422,7 @@
 
 /* «Continue on TV»: a place another profile sent to this TV */
 "Continue %@ from %@?" = "Продолжить просмотр %1$@ с %2$@?";
+"at %@" = "с %@";
 "from %@" = "от %@";
 "Not now" = "Не сейчас";
 "▲ Watch" = "▲ Смотреть";
