@@ -16,7 +16,9 @@ public enum PairingState: Equatable, Sendable {
     /// `retryIn` seconds.
     case failed(message: String, retryIn: Double)
     /// The profile the code was bound to is gone (`400` on start): back to the profile picker,
-    /// which loads the profiles again. Terminal: no retry.
+    /// which loads the profiles again. Terminal: no retry. The core's 400 carries only a localized
+    /// `error` text, no code, so any 400 on a bound start is read as "profile gone" (its other 400s,
+    /// a malformed device or body, would not get better by retrying either).
     case targetGone
 
     public var isTerminal: Bool {

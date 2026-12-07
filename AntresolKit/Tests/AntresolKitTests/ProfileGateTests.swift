@@ -83,6 +83,30 @@ final class ProfileGateTests: XCTestCase {
         }
     }
 
+    /// «Помнить всех»: all 2^6 inputs against the spec's invariants.
+    func testRememberInvariantsOverEveryInput() {
+        for n in 0..<64 {
+            let fromKid = n & 1 != 0, kid = n & 2 != 0, family = n & 4 != 0
+            let password = n & 8 != 0, token = n & 16 != 0, members = n & 32 != 0
+            let got = need(profile(password: password, kid: kid, family: family), .remember,
+                           fromKid: fromKid, token: token, members: members)
+            let label = "fromKid=\(fromKid) kid=\(kid) family=\(family) password=\(password) token=\(token) members=\(members)"
+            if fromKid && !kid {
+                XCTAssertNotEqual(got, .none, "a kid never slips into another kind of profile: \(label)")
+            }
+            if got == .confirm(password: false) {
+                XCTAssertFalse(password, label)
+                XCTAssertFalse(family && members, "a Family with password members offers a member's password: \(label)")
+            }
+            if !fromKid && token {
+                XCTAssertEqual(got, .none, "a stored token opens without asking: \(label)")
+            }
+            if !fromKid && !token && !password {
+                XCTAssertEqual(got, .none, "no password, no kid side: one press: \(label)")
+            }
+        }
+    }
+
     /// «From»: the live session wins, then the stored flag; never recorded counts as a kid only
     /// when tokens are stored on this TV.
     func testFromKid() {
@@ -104,7 +128,10 @@ final class ProfileGateTests: XCTestCase {
 
     /// Review Focus 1: a kid watched, signed out, the TV restarted; «Помнить всех»; Pavel's token is stored.
     func testKidSignedOutThenRestartStillGuardsAnAdult() {
-        let memory = TVProfileMemory(defaults: UserDefaults(suiteName: "gate-\(UUID().uuidString)")!)
+        let suite = "gate-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let memory = TVProfileMemory(defaults: defaults)
         memory.setLastKid(true, serverId: "s-1")
         memory.forget(4, serverId: "s-1") // «Выйти» of the kid
         let from = ProfileGate.fromKid(sessionIsKid: nil, storedLastKid: memory.lastKid(serverId: "s-1"), hasStoredTokens: true)

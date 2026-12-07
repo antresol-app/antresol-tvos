@@ -2,8 +2,22 @@ import XCTest
 @testable import AntresolKit
 
 final class TVProfileMemoryTests: XCTestCase {
+    private var suites: [String] = []
+
+    override func tearDown() {
+        for suite in suites { UserDefaults().removePersistentDomain(forName: suite) }
+        suites = []
+        super.tearDown()
+    }
+
+    private func defaults() -> UserDefaults {
+        let suite = "tv-memory-\(UUID().uuidString)"
+        suites.append(suite)
+        return UserDefaults(suiteName: suite)!
+    }
+
     private func memory() -> TVProfileMemory {
-        TVProfileMemory(defaults: UserDefaults(suiteName: "tv-memory-\(UUID().uuidString)")!)
+        TVProfileMemory(defaults: defaults())
     }
 
     func testRememberedProfilesArePerServer() {
@@ -42,7 +56,7 @@ final class TVProfileMemoryTests: XCTestCase {
     }
 
     func testKeys() {
-        let defaults = UserDefaults(suiteName: "tv-memory-\(UUID().uuidString)")!
+        let defaults = defaults()
         let memory = TVProfileMemory(defaults: defaults)
         memory.remember(3, serverId: "s-1")
         memory.setLastKid(true, serverId: "s-1")
