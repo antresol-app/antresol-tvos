@@ -34,6 +34,8 @@ enum Theme {
         static let watchedMarkFill = Color.black.opacity(0.62)
         static let watchedDim: Double = 0.5
         static let watchedDimFocused: Double = 0.15
+        /// A control that cannot be used now (a pill, a tile of someone without a password).
+        static let disabled: Double = 0.45
         /// A dark plate behind text laid over video or artwork (the live player's panels, the
         /// channel number, the TV list's header), and the stronger one under a label or a dimmed page.
         static let scrim = Color.black.opacity(0.35)

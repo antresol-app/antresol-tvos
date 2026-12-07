@@ -2,36 +2,83 @@ import AntresolKit
 import SwiftUI
 
 /// "Who's watching?": the profiles from `GET /api/profiles` as avatar tiles. Protected
-/// profiles show a lock and ask for their password.
+/// profiles show a lock. A profile that needs a confirmation opens a QR bound to it
+/// (`ConfirmProfileView`), with «Enter Password» (for a Family: its own or a member's,
+/// `MemberPickerView`); an older core asks the password at once.
 struct ProfilePickerView: View {
+    /// What is over the picker after a profile was picked.
+    private enum Step: Equatable {
+        /// An older core: the password at once.
+        case password(Profile)
+        /// The QR bound to the profile; `offersPassword`: «Enter Password» too.
+        case confirm(Profile, offersPassword: Bool)
+        /// «Who is entering the password?» of a Family, from its QR.
+        case members(Profile, offersPassword: Bool)
+        /// A password from the QR (for a Family: its own, or `member`'s); «Back» returns to the QR.
+        case confirmPassword(Profile, member: FamilySignInMember?, offersPassword: Bool)
+    }
+
     @Environment(AppState.self) private var appState
     @State private var profiles: [Profile] = []
     @State private var loadError: String?
     @State private var isLoading = true
     @State private var signInError: String?
     @State private var busyProfileId: Int?
-    @State private var passwordProfile: Profile?
+    @State private var step: Step?
     @FocusState private var focusedProfileId: Int?
 
     var body: some View {
         ZStack {
             OnboardingBackground()
-            if let profile = passwordProfile {
-                PasswordEntryView(profile: profile) {
-                    passwordProfile = nil
-                    focusedProfileId = profile.id
+            switch step {
+            case .password(let profile):
+                PasswordEntryView(profile: profile) { back(to: profile) }
+                    .transition(.opacity)
+            case .confirm(let profile, let offersPassword):
+                ConfirmProfileView(profile: profile, offersPassword: offersPassword,
+                                   onPassword: { enterPassword(for: profile, offersPassword: offersPassword) },
+                                   onBack: { back(to: profile) },
+                                   onGone: {
+                                       step = nil
+                                       Task { await load() }
+                                   })
+                    .transition(.opacity)
+            case .members(let profile, let offersPassword):
+                MemberPickerView(family: profile, members: appState.familyMembers,
+                                 onPick: { step = .confirmPassword(profile, member: $0, offersPassword: offersPassword) },
+                                 onBack: { step = .confirm(profile, offersPassword: offersPassword) })
+                    .transition(.opacity)
+            case .confirmPassword(let profile, let member, let offersPassword):
+                PasswordEntryView(profile: profile, member: member, cancelTitle: "Back") {
+                    step = .confirm(profile, offersPassword: offersPassword)
                 }
                 .transition(.opacity)
-            } else {
+            case nil:
                 picker
                     .transition(.opacity)
             }
         }
-        .animation(Theme.Motion.easeOut, value: passwordProfile)
+        .animation(Theme.Motion.easeOut, value: step)
         .task { await load() }
         // Menu goes back to the session «Switch Profile» opened this over (still signed in), or
         // to the QR code when that is where the picker was opened from.
-        .onExitCommand(perform: passwordProfile == nil ? exitAction : nil)
+        .onExitCommand(perform: step == nil ? exitAction : nil)
+    }
+
+    /// Back on the picker, on the profile that was picked.
+    private func back(to profile: Profile) {
+        step = nil
+        focusedProfileId = profile.id
+    }
+
+    /// «Enter Password» on a profile's QR. A Family whose members have passwords asks who enters it
+    /// (its own password is one of the choices when it has one); otherwise the profile's own password.
+    private func enterPassword(for profile: Profile, offersPassword: Bool) {
+        if appState.offersMemberPassword(for: profile) {
+            step = .members(profile, offersPassword: offersPassword)
+        } else {
+            step = .confirmPassword(profile, member: nil, offersPassword: offersPassword)
+        }
     }
 
     private var exitAction: (() -> Void)? {
@@ -141,7 +188,11 @@ struct ProfilePickerView: View {
         guard let client = appState.client else { return }
         isLoading = true
         do {
+            // «Вход на ТВ» is asked each time the picker opens; the profiles meanwhile.
+            async let mode: Void = appState.refreshSignInMode()
             profiles = try await client.profiles()
+            await mode
+            appState.profilesLoaded(profiles)
             loadError = nil
             isLoading = false
             // Let the tiles render before moving focus onto the first one.
@@ -160,8 +211,13 @@ struct ProfilePickerView: View {
         busyProfileId = profile.id
         Task {
             do {
-                if try await appState.selectProfile(profile) == .needsPassword {
-                    passwordProfile = profile
+                switch try await appState.selectProfile(profile) {
+                case .needsPassword:
+                    step = .password(profile)
+                case .needsConfirmation(let password):
+                    step = .confirm(profile, offersPassword: password)
+                case .signedIn:
+                    break
                 }
             } catch {
                 signInError = AppState.userMessage(for: error)

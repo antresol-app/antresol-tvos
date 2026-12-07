@@ -303,6 +303,10 @@ xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'pla
   a chooser, the chevron's menu of the ways, an input player that answers `202` first) and `TEST_RUNNER_ANTRESOL_MOCK_ADDONS=1`;
   it skips itself otherwise. `testSearchOpensATitleTheLibraryLacks` needs the same: it searches, opens a title the
   library lacks from an addon's shelf (the ways, a show's seasons, Menu back to the card) and one the library has.
+- `ProfileConfirmUITests` (confirming a change of profile: the QR bound to it, «Enter Password», a Family member's password,
+  «Спрашивать» and «Помнить всех») need a second mock started with `MOCK_TV_REMEMBER=0` (for example
+  `MOCK_TV_REMEMBER=0 python3 scripts/mock-server.py --port 8431 &`) and `TEST_RUNNER_ANTRESOL_MOCK_TV_SIGNIN=127.0.0.1:8431`;
+  they skip themselves otherwise. The mock on the usual port stays an older core for the other tests.
 - The address tests (`testAnAddressThatDoesNotResolveIsNotOfferedUnencrypted`, `testATypedAddressConnectsToTheServer`)
   start on the setup screen with discovery off (`-AntresolNoDiscovery YES`, Debug) and press Select only on a control
   they saw focused: they never connect to a server of the network. The first types a `.invalid` name, which never

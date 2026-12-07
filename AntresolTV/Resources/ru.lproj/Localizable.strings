@@ -432,3 +432,13 @@
 "My Mark · %@" = "Моя отметка · %@";
 "Back to My Mark %@" = "Вернуться к своей отметке %@";
 "watched" = "просмотрено";
+
+/* Confirming a change of profile: a QR bound to the profile, or a password */
+"Confirm on %@'s phone" = "Подтвердите на телефоне %@";
+"Confirm on any member's phone" = "Подтвердите на телефоне любого участника";
+"or code %@ in the app" = "или код %@ в приложении";
+"Enter Password" = "Ввести пароль";
+"Back" = "Назад";
+"%@'s password" = "Пароль «%@»";
+"Who is entering the password?" = "Кто вводит пароль?";
+"%@ has no password — confirm on the phone" = "У %@ нет пароля — подтвердите на телефоне";

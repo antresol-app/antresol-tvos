@@ -47,6 +47,20 @@ public final class TVProfileMemory: @unchecked Sendable {
         defaults.set(isKid, forKey: Self.lastKidKey(serverId))
     }
 
+    /// `user` became the active profile (signed in by password or QR, a session restored at a cold
+    /// start, or `/api/me` read again): it keeps a token here, and «from» for the next switch is it.
+    public func recordActive(_ user: User, serverId: String) {
+        remember(user.id, serverId: serverId)
+        setLastKid(user.isKid, serverId: serverId)
+    }
+
+    /// Forgets everything about the server (a clean start for UI tests).
+    public func reset(serverId: String) {
+        for key in [Self.rememberedKey(serverId), Self.lastKidKey(serverId), Self.modeKey(serverId)] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// The mode this server named last; nil when it never named one.
     public func lastMode(serverId: String) -> TVSignInMode? {
         defaults.string(forKey: Self.modeKey(serverId)).flatMap(TVSignInMode.init(rawValue:))

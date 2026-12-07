@@ -133,49 +133,7 @@ struct PairingView: View {
     }
 
     private var codePanel: some View {
-        VStack(spacing: 40) {
-            if let ticket {
-                QRCodeView(text: ticket.url, size: Self.qrSize)
-                    .transition(.opacity)
-                VStack(spacing: 12) {
-                    Text(verbatim: ticket.displayCode)
-                        .font(Theme.Typography.pairingCode)
-                        .tracking(6)
-                        .foregroundStyle(Theme.Colors.label)
-                        .accessibilityLabel(Text(verbatim: ticket.code.map(String.init).joined(separator: " ")))
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("Code expires in \(Self.countdown(until: ticket.expiresAt, now: context.date))")
-                            .font(Theme.Typography.meta)
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.Colors.label3)
-                    }
-                }
-            } else {
-                placeholder
-            }
-        }
-        .frame(width: Self.qrSize)
-        .animation(Theme.Motion.easeOut, value: ticket?.code)
-    }
-
-    /// The QR's place while there is no code: a spinner, or the state's symbol.
-    private var placeholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
-                .fill(Theme.Colors.fillSecondary)
-            if needsNewCode {
-                Image(systemName: "xmark.circle")
-                    .font(.system(size: 120, weight: .light))
-                    .foregroundStyle(Theme.Colors.label3)
-            } else if case .approved = state {
-                Image(systemName: "checkmark.circle")
-                    .font(.system(size: 120, weight: .light))
-                    .foregroundStyle(Theme.Colors.label2)
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(width: Self.qrSize, height: Self.qrSize)
+        PairingQRPanel(state: state, failed: needsNewCode, size: Self.qrSize, code: .large)
     }
 
     static let qrSize: CGFloat = 520
@@ -216,4 +174,81 @@ struct PairingView: View {
 #Preview {
     PairingView()
         .environment(AppState())
+}
+
+/// The QR of a sign-in code and the code as text, or its place while there is none (a spinner, or
+/// the state's symbol): the sign-in screen's panel, and the confirmation of a profile's (`ConfirmProfileView`).
+struct PairingQRPanel: View {
+    /// How the code shows under the QR.
+    enum Code {
+        /// Large, with its countdown (the sign-in screen).
+        case large
+        /// One line, «or code ABC 234 in the app».
+        case line
+    }
+
+    let state: PairingState
+    /// The session ended without a sign-in (declined, or the token could not be kept).
+    let failed: Bool
+    var size: CGFloat = PairingView.qrSize
+    var code: Code = .large
+
+    private var ticket: PairingTicket? {
+        if case .waiting(let ticket) = state { return ticket }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: code == .large ? 40 : 32) {
+            if let ticket {
+                QRCodeView(text: ticket.url, size: size)
+                    .transition(.opacity)
+                switch code {
+                case .large:
+                    VStack(spacing: 12) {
+                        Text(verbatim: ticket.displayCode)
+                            .font(Theme.Typography.pairingCode)
+                            .tracking(6)
+                            .foregroundStyle(Theme.Colors.label)
+                            .accessibilityLabel(Text(verbatim: ticket.code.map(String.init).joined(separator: " ")))
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text("Code expires in \(PairingView.countdown(until: ticket.expiresAt, now: context.date))")
+                                .font(Theme.Typography.meta)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.Colors.label3)
+                        }
+                    }
+                case .line:
+                    Text("or code \(ticket.displayCode) in the app")
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.Colors.label2)
+                        .fixedSize()
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: size)
+        .animation(Theme.Motion.easeOut, value: ticket?.code)
+    }
+
+    /// The QR's place while there is no code: a spinner, or the state's symbol.
+    private var placeholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
+                .fill(Theme.Colors.fillSecondary)
+            if failed {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 120, weight: .light))
+                    .foregroundStyle(Theme.Colors.label3)
+            } else if case .approved = state {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 120, weight: .light))
+                    .foregroundStyle(Theme.Colors.label2)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(width: size, height: size)
+    }
 }

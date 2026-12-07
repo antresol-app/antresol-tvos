@@ -45,4 +45,12 @@ public enum ProfileGate {
     public static func fromKid(sessionIsKid: Bool?, storedLastKid: Bool?, hasStoredTokens: Bool) -> Bool {
         sessionIsKid ?? storedLastKid ?? hasStoredTokens
     }
+
+    /// Back in «Спрашивать», the profiles whose stored tokens the next change of profile revokes and
+    /// forgets: those remembered on this TV that have a password (by `profiles`, the picker's list),
+    /// except `incoming`. Nothing in the other modes.
+    public static func sweptOnSwitch(mode: TVSignInMode, remembered: Set<Int>, profiles: [Profile], incoming: Int) -> [Int] {
+        guard mode == .ask else { return [] }
+        return profiles.filter { $0.hasPassword && $0.id != incoming && remembered.contains($0.id) }.map(\.id).sorted()
+    }
 }

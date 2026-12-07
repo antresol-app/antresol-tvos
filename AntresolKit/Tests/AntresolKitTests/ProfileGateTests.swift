@@ -137,4 +137,21 @@ final class ProfileGateTests: XCTestCase {
         let from = ProfileGate.fromKid(sessionIsKid: nil, storedLastKid: memory.lastKid(serverId: "s-1"), hasStoredTokens: true)
         XCTAssertEqual(need(profile(password: true), .remember, fromKid: from, token: true), .confirm(password: true))
     }
+
+    /// Review Focus 2: back in «Спрашивать», the next change of profile revokes the stored tokens of the
+    /// profiles with a password, except the one coming in; passwordless ones stay. «Помнить всех» and an
+    /// older core sweep nothing.
+    func testSweepOnAsk() {
+        let profiles = [
+            Profile(id: 1, name: "Daria", avatar: "grad-1", hasPassword: true),
+            Profile(id: 3, name: "Family", avatar: "grad-2", hasPassword: true, isFamily: true),
+            Profile(id: 4, name: "Pavel", avatar: "grad-3", hasPassword: true),
+            Profile(id: 5, name: "Konstantin", avatar: "grad-4", hasPassword: false),
+        ]
+        let remembered: Set<Int> = [1, 4, 5, 9]
+        XCTAssertEqual(ProfileGate.sweptOnSwitch(mode: .ask, remembered: remembered, profiles: profiles, incoming: 1), [4])
+        XCTAssertEqual(ProfileGate.sweptOnSwitch(mode: .ask, remembered: remembered, profiles: profiles, incoming: 5), [1, 4])
+        XCTAssertEqual(ProfileGate.sweptOnSwitch(mode: .remember, remembered: remembered, profiles: profiles, incoming: 1), [])
+        XCTAssertEqual(ProfileGate.sweptOnSwitch(mode: .legacy, remembered: remembered, profiles: profiles, incoming: 1), [])
+    }
 }

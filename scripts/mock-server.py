@@ -60,6 +60,18 @@ answers `{"item": {"id": itemId}, "positionMs"}` (or, after `POST /mock/sendto/r
 server's refusal text; after `POST /mock/sendto/slow/<seconds>`, that much later) and `…/decline` 204; both drop it and
 write `sendto.cleared`. `/mock/reset` drops it.
 
+«Вход на ТВ» (confirming a change of profile): with `MOCK_TV_REMEMBER` set (`0` «Спрашивать», `1` «Помнить всех») the
+second port answers `GET /api/auth/tv-signin` (`{"tvRememberProfiles": …}`; without the variable it is a 404, an older
+core, as the existing tests expect) and has its own profiles: Daria (a password), Kiddo (a kid), Семья (a Family with a
+password), Павел (a password) and Konstantin Konstantinopolsky (no password). `GET /api/profiles/3/members` answers the
+Family's adults with `hasPassword` (never the kid). Every profile's token is a plain word (`tok-daria`); `POST /api/auth/token`
+wants any password for a profile that has one, and for the Family also takes `memberId` (a member with a password).
+`pair/start` takes `userId` (an unknown one is a 400). Its events carry the body of `pair/start` and `auth/token`, and the
+token of `GET /api/me` and `POST /api/logout`. Hooks: `POST /mock/tv-signin/<legacy|ask|remember>` (the admin changes the
+setting; `legacy` answers 404), `POST /mock/revoke/<token>` (`/api/me` with it answers 401), `POST /mock/pair-ttl/<seconds>`
+(codes expire that soon) and `POST /mock/pair-refuse` (a bound `pair/start` answers 400: the profile was deleted); all
+until `/mock/reset`.
+
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
 
@@ -92,6 +104,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import queue
 import re
 import select
@@ -133,6 +146,74 @@ def kid_user(server):
 FAMILY_TOKEN = "mock-family-token"
 FAMILY_USER = {"id": 3, "name": "Family", "avatar": "grad-6", "hasPassword": False, "isAdmin": False,
                "isKid": False, "remote": False, "libraryOnly": True}
+
+
+# «Вход на ТВ»: the second port's profiles when `MOCK_TV_REMEMBER` is set. Names are the mock's own.
+TV_USERS = {
+    1: {"id": 1, "name": "Daria", "avatar": "grad-1", "hasPassword": True, "isAdmin": True, "isKid": False, "isFamily": False},
+    2: dict(KID_USER, isFamily=False),
+    3: {"id": 3, "name": "Семья", "avatar": "grad-6", "hasPassword": True, "isAdmin": False, "isKid": False, "isFamily": True},
+    4: {"id": 4, "name": "Павел", "avatar": "grad-3", "hasPassword": True, "isAdmin": False, "isKid": False, "isFamily": False},
+    5: {"id": 5, "name": "Konstantin Konstantinopolsky", "avatar": "grad-5", "hasPassword": False, "isAdmin": False, "isKid": False,
+        "isFamily": False},
+}
+TV_TOKENS = {1: "tok-daria", 2: KID_TOKEN, 3: "tok-family", 4: "tok-pavel", 5: "tok-konstantin"}
+TV_FAMILY_MEMBERS = {3: [1, 4, 5]}
+
+
+def new_tv_state(mode):
+    """The second port's «Вход на ТВ»: the mode (None without `MOCK_TV_REMEMBER`), revoked tokens, code lifetime."""
+    return {"mode": mode, "revoked": set(), "pairTTL": 300, "pairRefuse": False}
+
+
+def tv_user(user_id):
+    return {k: v for k, v in TV_USERS[user_id].items() if k != "isFamily"}
+
+
+def tv_request(server, method, path, body, authorization):
+    """(status, json) of the «Вход на ТВ» world on the second port, None for other requests."""
+    state = server.tv
+    if method == "GET" and path == "/api/auth/tv-signin":
+        if state["mode"] == "legacy":
+            return 404, {"error": "Not found"}
+        return 200, {"tvRememberProfiles": state["mode"] == "remember"}
+    if method == "GET" and path == "/api/profiles":
+        return 200, [{k: u[k] for k in ("id", "name", "avatar", "photo", "hasPassword", "isFamily", "isKid") if k in u}
+                     for u in TV_USERS.values()]
+    members = re.fullmatch(r"/api/profiles/(\d+)/members", path)
+    if method == "GET" and members:
+        family = int(members.group(1))
+        if family not in TV_FAMILY_MEMBERS:
+            return 404, {"error": "Not a Family"}
+        return 200, [{"id": i, "name": TV_USERS[i]["name"], "avatar": TV_USERS[i]["avatar"], "hasPassword": TV_USERS[i]["hasPassword"]}
+                     for i in TV_FAMILY_MEMBERS[family]]
+    if method == "POST" and path == "/api/auth/token":
+        asked = json.loads(body or b"{}")
+        user_id, member = asked.get("userId"), asked.get("memberId")
+        if user_id not in TV_USERS:
+            return 404, {"error": "No such profile"}
+        if member is not None:
+            if member not in TV_FAMILY_MEMBERS.get(user_id, []) or not TV_USERS[member]["hasPassword"] or not asked.get("password"):
+                return 401, {"error": "Wrong password"}
+        elif TV_USERS[user_id]["hasPassword"] and not asked.get("password"):
+            return 401, {"error": "Wrong password"}
+        return 200, {"token": TV_TOKENS[user_id], "user": tv_user(user_id)}
+    if method == "GET" and path == "/api/me":
+        token = authorization.removeprefix("Bearer ").strip()
+        found = next((i for i, t in TV_TOKENS.items() if t == token), None)
+        if found is None or token in state["revoked"]:
+            return 401, {"error": "Sign in again"}
+        return 200, dict(tv_user(found), deviceHistory=history_ref(server.history))
+    if method == "POST" and path == "/api/auth/pair/start":
+        asked = json.loads(body or b"{}")
+        target = asked.get("userId")
+        if target is not None and (state["pairRefuse"] or target not in TV_USERS):
+            return 400, {"error": "Этого профиля нет"}
+        answer = pairing_code(server.server_port)
+        expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=state["pairTTL"])
+        answer["expiresAt"] = expires.strftime("%Y-%m-%dT%H:%M:%SZ")
+        return 200, answer
+    return None
 
 
 def new_history_state():
@@ -1102,6 +1183,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(204, b"", "application/json")
         if path.startswith("/api/sendto/"):
             return self.sendto_request(method, path)
+        if getattr(self.server, "tv", None) and self.server.tv["mode"] is not None:
+            handled = tv_request(self.server, method, path, body, self.headers.get("Authorization") or "")
+            if handled:
+                return self.send(handled[0], json.dumps(handled[1]).encode(), "application/json")
         # Profile 2 is a kid profile, as on the sample server.
         if method == "POST" and path == "/api/auth/token" and json.loads(body or b"{}").get("userId") == 2:
             return self.send(200, json.dumps({"token": KID_TOKEN, "user": kid_user(self.server)}).encode(), "application/json")
@@ -1325,6 +1410,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.sendto = None
                     server.sendto_refusal = None
                     server.sendto_slow = 0
+                    server.tv = new_tv_state(server.tv_initial)
                     payload = b"{}"
                 elif method == "GET" and path == "/mock/sse":
                     payload = json.dumps({"streams": server.streams.count()}).encode()
@@ -1351,6 +1437,18 @@ class Handler(BaseHTTPRequestHandler):
                     payload = b"{}"
                 elif method == "POST" and re.fullmatch(r"/mock/sendto/slow/\d+", path):
                     server.sendto_slow = int(path.rsplit("/", 1)[1])
+                    payload = b"{}"
+                elif method == "POST" and re.fullmatch(r"/mock/tv-signin/(legacy|ask|remember)", path) and server.tv["mode"] is not None:
+                    server.tv["mode"] = path.rsplit("/", 1)[1]
+                    payload = b"{}"
+                elif method == "POST" and path.startswith("/mock/revoke/"):
+                    server.tv["revoked"].add(path.rsplit("/", 1)[1])
+                    payload = b"{}"
+                elif method == "POST" and re.fullmatch(r"/mock/pair-ttl/\d+", path):
+                    server.tv["pairTTL"] = int(path.rsplit("/", 1)[1])
+                    payload = b"{}"
+                elif method == "POST" and path == "/mock/pair-refuse":
+                    server.tv["pairRefuse"] = True
                     payload = b"{}"
                 elif method == "POST" and path == "/mock/sse/drop":
                     payload = json.dumps({"streams": server.streams.publish(None)}).encode()
@@ -1389,6 +1487,10 @@ class Handler(BaseHTTPRequestHandler):
         if method in ("POST", "PUT") and ("/x/app/" in path or path.startswith("/api/play/input/") or path == "/api/requests"
                                           or path.endswith("/adopt")):
             self.event["body"] = self.request_body.decode("utf-8", "replace")
+        if method == "POST" and path in ("/api/auth/pair/start", "/api/auth/token"):
+            self.event["body"] = self.request_body.decode("utf-8", "replace")
+        if (method, path) in (("GET", "/api/me"), ("POST", "/api/logout")):
+            self.event["token"] = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
         match = re.fullmatch(r"/api/progress/(\d+)", path)
         with server.hooks_lock:
             server.events.append(self.event)
@@ -1574,6 +1676,10 @@ def main():
     pairing.addons, pairing.addon_state = args.addons, new_addon_state()
     pairing.requests, pairing.request_state = args.requests, new_request_state()
     pairing.family, pairing.family_state = args.family, new_family_state()
+    # «Вход на ТВ»: `MOCK_TV_REMEMBER` unset is an older core (404), "0" «Спрашивать», "1" «Помнить всех».
+    remember = os.environ.get("MOCK_TV_REMEMBER")
+    pairing.tv_initial = None if remember is None else ("remember" if remember == "1" else "ask")
+    pairing.tv = new_tv_state(pairing.tv_initial)
     threading.Thread(target=pairing.serve_forever, daemon=True).start()
     main_server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     main_server.auto_skip = {}

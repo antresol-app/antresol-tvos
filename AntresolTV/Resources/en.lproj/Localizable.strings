@@ -432,3 +432,13 @@
 "My Mark · %@" = "My Mark · %@";
 "Back to My Mark %@" = "Back to My Mark %@";
 "watched" = "watched";
+
+/* Confirming a change of profile: a QR bound to the profile, or a password */
+"Confirm on %@'s phone" = "Confirm on %@'s phone";
+"Confirm on any member's phone" = "Confirm on any member's phone";
+"or code %@ in the app" = "or code %@ in the app";
+"Enter Password" = "Enter Password";
+"Back" = "Back";
+"%@'s password" = "%@'s password";
+"Who is entering the password?" = "Who is entering the password?";
+"%@ has no password — confirm on the phone" = "%@ has no password — confirm on the phone";

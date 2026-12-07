@@ -64,7 +64,7 @@ private struct PillButtonBody: View {
             .modifier(PillSurface(segment: segment, highlighted: isFocused, prominent: kind == .primary))
             .scaleEffect(scale)
             .focusShadow(Theme.Shadow.pill, isFocused: isFocused)
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled ? 1 : Theme.Colors.disabled)
             .animation(Theme.Motion.easeOut, value: isFocused)
             .animation(Theme.Motion.easeOut, value: configuration.isPressed)
     }
