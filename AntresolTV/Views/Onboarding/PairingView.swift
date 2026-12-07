@@ -49,7 +49,7 @@ struct PairingView: View {
                 .foregroundStyle(Theme.Colors.label2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            statusLine
+            PairingStatusLine(state: state, finishError: finishError)
                 .frame(minHeight: 44, alignment: .leading)
 
             HStack(spacing: 28) {
@@ -102,29 +102,6 @@ struct PairingView: View {
         return String(localized: "Scan the code with your phone's camera or in the Antresol app (Sign In on a TV). Or open \(page) on a phone signed in to Antresol and type the code.", bundle: .localized)
     }
 
-    @ViewBuilder
-    private var statusLine: some View {
-        if let finishError {
-            ErrorLine(message: finishError)
-        } else {
-            switch state {
-            case .approved:
-                HStack(spacing: 20) {
-                    ProgressView()
-                    Text("Approved on the phone. Signing in…")
-                        .font(Theme.Typography.meta)
-                        .foregroundStyle(Theme.Colors.label2)
-                }
-            case .denied:
-                ErrorLine(message: String(localized: "Sign-in was declined on the phone.", bundle: .localized))
-            case .failed(let message, _):
-                ErrorLine(message: message)
-            default:
-                EmptyView()
-            }
-        }
-    }
-
     // MARK: The code
 
     private var ticket: PairingTicket? {
@@ -150,20 +127,12 @@ struct PairingView: View {
         guard let session = appState.makePairingSession() else { return }
         finishError = nil
         do {
-            let result = try await session.run(initial: appState.takePendingPairingTicket()) { new in
+            let (result, error) = try await appState.runPairing(session, initial: appState.takePendingPairingTicket()) { new in
                 await MainActor.run { state = new }
             }
-            switch result {
-            case .approved(let token, let user):
-                do {
-                    try appState.signIn(pairedToken: token, user: user)
-                } catch {
-                    finishError = AppState.userMessage(for: error)
-                }
-            case .unsupported:
+            finishError = error
+            if result == .unsupported {
                 appState.pairingUnsupported()
-            default:
-                break
             }
         } catch {
             // cancelled: the screen went away
@@ -250,5 +219,34 @@ struct PairingQRPanel: View {
             }
         }
         .frame(width: size, height: size)
+    }
+}
+
+/// Where a QR sign-in stands, in a line under its text: approved and signing in, declined, a failure
+/// (retried by the session), or the approved token that could not be kept (`finishError`).
+struct PairingStatusLine: View {
+    let state: PairingState
+    let finishError: String?
+
+    var body: some View {
+        if let finishError {
+            ErrorLine(message: finishError)
+        } else {
+            switch state {
+            case .approved:
+                HStack(spacing: 20) {
+                    ProgressView()
+                    Text("Approved on the phone. Signing in…")
+                        .font(Theme.Typography.meta)
+                        .foregroundStyle(Theme.Colors.label2)
+                }
+            case .denied:
+                ErrorLine(message: String(localized: "Sign-in was declined on the phone.", bundle: .localized))
+            case .failed(let message, _):
+                ErrorLine(message: message)
+            default:
+                EmptyView()
+            }
+        }
     }
 }

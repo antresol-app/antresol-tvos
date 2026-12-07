@@ -37,7 +37,7 @@ struct ConfirmProfileView: View {
 
             PairingQRPanel(state: state, failed: needsNewCode, size: Self.qrSize, code: .line)
 
-            statusLine
+            PairingStatusLine(state: state, finishError: finishError)
                 .frame(minHeight: 36)
 
             HStack(spacing: 28) {
@@ -81,43 +81,15 @@ struct ConfirmProfileView: View {
     /// The session ended without a sign-in (declined, or the token could not be kept).
     private var needsNewCode: Bool { state == .denied || finishError != nil }
 
-    @ViewBuilder
-    private var statusLine: some View {
-        if let finishError {
-            ErrorLine(message: finishError)
-        } else {
-            switch state {
-            case .approved:
-                HStack(spacing: 20) {
-                    ProgressView()
-                    Text("Approved on the phone. Signing in…")
-                        .font(Theme.Typography.meta)
-                        .foregroundStyle(Theme.Colors.label2)
-                }
-            case .denied:
-                ErrorLine(message: String(localized: "Sign-in was declined on the phone.", bundle: .localized))
-            case .failed(let message, _):
-                ErrorLine(message: message)
-            default:
-                EmptyView()
-            }
-        }
-    }
-
     private func run() async {
         guard let session = appState.makePairingSession(target: profile.id) else { return }
         finishError = nil
         do {
-            let result = try await session.run { new in
+            let (result, error) = try await appState.runPairing(session) { new in
                 await MainActor.run { state = new }
             }
+            finishError = error
             switch result {
-            case .approved(let token, let user):
-                do {
-                    try appState.signIn(pairedToken: token, user: user)
-                } catch {
-                    finishError = AppState.userMessage(for: error)
-                }
             case .targetGone:
                 onGone()
             case .unsupported:

@@ -70,7 +70,7 @@ wants any password for a profile that has one, and for the Family also takes `me
 token of `GET /api/me` and `POST /api/logout`. Hooks: `POST /mock/tv-signin/<legacy|ask|remember>` (the admin changes the
 setting; `legacy` answers 404), `POST /mock/revoke/<token>` (`/api/me` with it answers 401), `POST /mock/pair-ttl/<seconds>`
 (codes expire that soon) and `POST /mock/pair-refuse` (a bound `pair/start` answers 400: the profile was deleted); all
-until `/mock/reset`.
+until `/mock/reset`, and only with `MOCK_TV_REMEMBER` set.
 
 `--channels N` gives the main port's channel list N channels (the sample's four, cut short or
 continued with copies), for screenshots of a short or a long list.
@@ -1441,13 +1441,13 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and re.fullmatch(r"/mock/tv-signin/(legacy|ask|remember)", path) and server.tv["mode"] is not None:
                     server.tv["mode"] = path.rsplit("/", 1)[1]
                     payload = b"{}"
-                elif method == "POST" and path.startswith("/mock/revoke/"):
+                elif method == "POST" and path.startswith("/mock/revoke/") and server.tv["mode"] is not None:
                     server.tv["revoked"].add(path.rsplit("/", 1)[1])
                     payload = b"{}"
-                elif method == "POST" and re.fullmatch(r"/mock/pair-ttl/\d+", path):
+                elif method == "POST" and re.fullmatch(r"/mock/pair-ttl/\d+", path) and server.tv["mode"] is not None:
                     server.tv["pairTTL"] = int(path.rsplit("/", 1)[1])
                     payload = b"{}"
-                elif method == "POST" and path == "/mock/pair-refuse":
+                elif method == "POST" and path == "/mock/pair-refuse" and server.tv["mode"] is not None:
                     server.tv["pairRefuse"] = True
                     payload = b"{}"
                 elif method == "POST" and path == "/mock/sse/drop":

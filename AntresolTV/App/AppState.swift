@@ -90,7 +90,14 @@ final class AppState {
     private(set) var libraryRevision = 0
     /// The connected server, once known. Its client never carries a token: it serves
     /// the profile picker and sign-in.
-    private(set) var server: ServerConnection?
+    private(set) var server: ServerConnection? {
+        didSet {
+            guard server?.serverId != oldValue?.serverId else { return }
+            // Until the new server is asked (`refreshSignInMode`): the mode it named last, and away from home.
+            signInMode = server.map { memory.lastMode(serverId: $0.serverId) ?? .ask } ?? .legacy
+            isAwayFromHome = true
+        }
+    }
     /// The signed-in profile's client. Each profile gets its own client with a fixed token,
     /// so requests still in flight when the profile changes (final progress writes,
     /// scrobbles) finish with the token they started with and never leak into the next one.
@@ -113,11 +120,13 @@ final class AppState {
     @ObservationIgnored private var pendingPairingTicket: PairingTicket?
 
     /// The admin's «Вход на ТВ» as the server named it when «Who's watching?» opened last
-    /// (`refreshSignInMode`); `legacy` on a core without it.
+    /// (`refreshSignInMode`); `legacy` on a core without it. Once a server is known and before it is
+    /// asked: the mode it named last, «Спрашивать» when it never named one.
     private(set) var signInMode: TVSignInMode = .legacy
     /// The server says this TV is away from home (`GET /api/setup`): a Family without a password
-    /// offers no member's password (the server would refuse it).
-    private(set) var isAwayFromHome = false
+    /// offers no member's password (the server would refuse it). Until the server answers, or when
+    /// asking it fails, the TV counts as away.
+    private(set) var isAwayFromHome = true
     /// The profiles «Who's watching?» shows (`profilesLoaded`): which ones have a password, for the
     /// guard's «tokens are stored» and the sweep back in «Спрашивать».
     private var pickerProfiles: [Profile] = []
@@ -247,8 +256,10 @@ final class AppState {
         guard server.serverId == self.server?.serverId else { return }
         memory.setLastMode(mode, serverId: serverId)
         signInMode = mode
-        if mode != .legacy, let status = try? await server.client.setupStatus() {
-            isAwayFromHome = status.remote
+        if mode != .legacy {
+            let status = try? await server.client.setupStatus()
+            guard server.serverId == self.server?.serverId else { return }
+            isAwayFromHome = status?.remote ?? true
         }
     }
 
@@ -455,6 +466,20 @@ final class AppState {
     func takePendingPairingTicket() -> PairingTicket? {
         defer { pendingPairingTicket = nil }
         return pendingPairingTicket
+    }
+
+    /// Runs a QR sign-in to its end; an approval signs the profile in. The end state, and what to
+    /// show when the approved token could not be kept (the screen then offers a new code).
+    func runPairing(_ session: PairingSession, initial: PairingTicket? = nil,
+                    update: @escaping @Sendable (PairingState) async -> Void) async throws -> (result: PairingState, finishError: String?) {
+        let result = try await session.run(initial: initial, update: update)
+        guard case .approved(let token, let user) = result else { return (result, nil) }
+        do {
+            try signIn(pairedToken: token, user: user)
+            return (result, nil)
+        } catch {
+            return (result, Self.userMessage(for: error))
+        }
     }
 
     /// The TV's side of QR sign-in on the connected server (nil before a server is). With `target`

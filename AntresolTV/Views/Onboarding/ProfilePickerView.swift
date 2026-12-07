@@ -227,18 +227,38 @@ struct ProfilePickerView: View {
     }
 }
 
-/// An avatar with the profile name underneath; a lock marks password-protected profiles.
-private struct ProfileTile: View {
+/// An avatar with the profile name underneath; a lock marks password-protected profiles. Also the
+/// tiles of «Who is entering the password?» (`MemberPickerView`), where one may be dimmed.
+struct ProfileTile: View {
     static let width: CGFloat = 240
 
-    let profile: Profile
-    let isBusy: Bool
+    let name: String
+    let avatar: AvatarView
+    var showsLock = false
+    var isBusy = false
+    /// Cannot be picked (a member without a password).
+    var dimmed = false
+    /// Lines the name may take (a member's full name wraps; the picker's row keeps one).
+    var nameLines = 1
+
+    init(profile: Profile, isBusy: Bool) {
+        self.init(name: profile.name, avatar: AvatarView(profile: profile, size: 200), showsLock: profile.hasPassword, isBusy: isBusy)
+    }
+
+    init(name: String, avatar: AvatarView, showsLock: Bool = false, isBusy: Bool = false, dimmed: Bool = false, nameLines: Int = 1) {
+        self.name = name
+        self.avatar = avatar
+        self.showsLock = showsLock
+        self.isBusy = isBusy
+        self.dimmed = dimmed
+        self.nameLines = nameLines
+    }
 
     @Environment(\.isCardFocused) private var isFocused
 
     var body: some View {
         VStack(spacing: 26) {
-            AvatarView(profile: profile, size: 200)
+            avatar
                 .overlay {
                     if isBusy {
                         Circle().fill(.black.opacity(0.45))
@@ -253,9 +273,10 @@ private struct ProfileTile: View {
                 .focusShadow(Theme.Shadow.tile, isFocused: isFocused)
 
             HStack(spacing: 10) {
-                Text(verbatim: profile.name)
-                    .lineLimit(1)
-                if profile.hasPassword {
+                Text(verbatim: name)
+                    .lineLimit(nameLines)
+                    .multilineTextAlignment(.center)
+                if showsLock {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(Theme.Colors.label3)
@@ -268,5 +289,6 @@ private struct ProfileTile: View {
         }
         .frame(width: Self.width)
         .padding(.vertical, 16)
+        .opacity(dimmed ? Theme.Colors.disabled : 1)
     }
 }

@@ -27,8 +27,8 @@ struct MemberPickerView: View {
                     Button {
                         onPick(nil)
                     } label: {
-                        MemberTile(name: String(localized: "\(family.name)'s password", bundle: .localized),
-                                   avatar: AvatarView(profile: family, size: 200), enabled: true)
+                        ProfileTile(name: String(localized: "\(family.name)'s password", bundle: .localized),
+                                    avatar: AvatarView(profile: family, size: 200), nameLines: 2)
                     }
                     .buttonStyle(CardButtonStyle())
                     .focused($focused, equals: Self.ownId)
@@ -37,9 +37,9 @@ struct MemberPickerView: View {
                     Button {
                         onPick(member)
                     } label: {
-                        MemberTile(name: member.name,
-                                   avatar: AvatarView(name: member.name, preset: member.avatarPreset, photo: member.photo, size: 200),
-                                   enabled: member.hasPassword)
+                        ProfileTile(name: member.name,
+                                    avatar: AvatarView(name: member.name, preset: member.avatarPreset, photo: member.photo, size: 200),
+                                    dimmed: !member.hasPassword, nameLines: 2)
                     }
                     .buttonStyle(CardButtonStyle())
                     .disabled(!member.hasPassword)
@@ -66,37 +66,5 @@ struct MemberPickerView: View {
             focused = family.hasPassword ? Self.ownId : members.first(where: \.hasPassword)?.id
         }
         .onExitCommand(perform: onBack)
-    }
-}
-
-/// An avatar with a name under it, like a tile of «Who's watching?»; dimmed when it cannot be picked.
-private struct MemberTile: View {
-    let name: String
-    let avatar: AvatarView
-    let enabled: Bool
-
-    @Environment(\.isCardFocused) private var isFocused
-
-    var body: some View {
-        VStack(spacing: 26) {
-            avatar
-                .overlay(
-                    Circle().strokeBorder(.white.opacity(isFocused ? 0.95 : 0), lineWidth: 6)
-                        .padding(-12)
-                )
-                .scaleEffect(isFocused ? Theme.Motion.Focus.tile : 1)
-                .focusShadow(Theme.Shadow.tile, isFocused: isFocused)
-            Text(verbatim: name)
-                .font(Theme.Typography.headline)
-                .foregroundStyle(isFocused ? Theme.Colors.label : Theme.Colors.label2)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .offset(y: isFocused ? 10 : 0)
-        }
-        .frame(width: 280)
-        .padding(.vertical, 16)
-        .opacity(enabled ? 1 : Theme.Colors.disabled)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: name))
     }
 }

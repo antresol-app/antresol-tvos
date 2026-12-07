@@ -441,4 +441,4 @@
 "Back" = "Назад";
 "%@'s password" = "Пароль «%@»";
 "Who is entering the password?" = "Кто вводит пароль?";
-"%@ has no password — confirm on the phone" = "У %@ нет пароля — подтвердите на телефоне";
+"%@ has no password — confirm on the phone" = "%@ — без пароля, подтвердите на телефоне";
