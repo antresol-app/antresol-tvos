@@ -13,13 +13,13 @@ final class StreamRefusalsTests: XCTestCase {
         return refusals.nextWait()
     }
 
-    func testConsecutiveRefusalsWaitLongerUpToAMinute() {
+    func testConsecutiveRefusalsWaitLongerUpToAMinute() async {
         let refusals = StreamRefusals()
         let waits = (0..<9).map { _ in refusedRestart(refusals) }
         XCTAssertEqual(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60].map { Duration.seconds($0) })
     }
 
-    func testAConnectionStartsTheCountAgain() {
+    func testAConnectionStartsTheCountAgain() async {
         let refusals = StreamRefusals()
         for _ in 0..<4 { _ = refusedRestart(refusals) }
         refusals.connected()
@@ -27,7 +27,7 @@ final class StreamRefusalsTests: XCTestCase {
         XCTAssertEqual(refusedRestart(refusals), .seconds(2))
     }
 
-    func testAnotherProfileOrSignOutStartsTheCountAgain() {
+    func testAnotherProfileOrSignOutStartsTheCountAgain() async {
         let refusals = StreamRefusals()
         for _ in 0..<4 { _ = refusedRestart(refusals) }
         refusals.opening(for: boris)
