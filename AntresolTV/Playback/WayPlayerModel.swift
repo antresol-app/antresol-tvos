@@ -245,7 +245,8 @@ final class WayPlayerModel {
         await reporter?.stop()
         await session?.stop()
         let session = VideoPlaybackSession(
-            client: client, mediaKeys: coordinator.mediaKeyStore(for: client), caps: PlayerDevice.caps
+            client: client, mediaKeys: coordinator.mediaKeyStore(for: client), caps: PlayerDevice.caps,
+            dataSaver: { DataSaver.isOn() }
         ) { play in
             try await client.startInputPlay(id: id, play)
         }

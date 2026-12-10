@@ -197,6 +197,11 @@
 "Audio Language" = "Язык аудио";
 "Automatic" = "Автоматически";
 "Autoplay Next Episode" = "Автовоспроизведение следующей серии";
+"Data Saver" = "Экономия трафика";
+"Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road" = "Видео до 480p (около 2 Мбит/с) — для медленного Wi-Fi в поездках";
+"%@ · Data Saver" = "%@ · экономия";
+"Data Saver is on: video plays at 480p. Your choice applies again when it is off." = "Экономия трафика включена: видео идёт в 480p. Ваш выбор снова заработает, когда её выключат.";
+"Data Saver: up to 480p" = "Экономия трафика: до 480p";
 "Language" = "Язык";
 "Some text changes language the next time Antresol is opened." = "Часть текста сменит язык при следующем запуске Antresol.";
 "App Language" = "Язык приложения";

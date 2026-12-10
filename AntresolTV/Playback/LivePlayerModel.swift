@@ -544,14 +544,27 @@ final class LivePlayerModel {
     /// The «Качество» rows: our channels the film player's choices, an external one its
     /// stream's own sizes when it has several; none means no menu.
     var qualityEntries: [LiveQualityEntry] {
+        let saver = dataSaverOn
+        let saverNote = String(localized: "Data Saver: up to 480p", bundle: .localized)
         if channel.external {
             let variants = externalVariants[front]
             guard variants.offersChoice else { return [] }
-            let cap = variants.size(forCap: externalCaps[channel.id])
-            return [LiveQualityEntry(id: "auto", title: VideoQuality.auto.displayName, isOn: cap == nil, pick: .cap(nil))]
-                + variants.sizes.map { LiveQualityEntry(id: $0.label, title: $0.label, isOn: $0 == cap, pick: .cap($0.height)) }
+            let cap = variants.size(forCap: externalCap)
+            // «Экономия трафика»: «Auto» and the taller sizes are not offered (when the stream has a size to keep to)
+            let capped = saver && variants.sizes.contains { $0.height <= DataSaver.maxHeight }
+            return [LiveQualityEntry(id: "auto", title: VideoQuality.auto.displayName, isOn: cap == nil, pick: .cap(nil), isDisabled: capped)]
+                + variants.sizes.map {
+                    LiveQualityEntry(id: $0.label, title: $0.label, isOn: $0 == cap, pick: .cap($0.height),
+                                     detail: capped && $0 == cap ? saverNote : nil, isDisabled: capped && $0.height > DataSaver.maxHeight)
+                }
         }
         return VideoQuality.allCases.map { q in
+            if saver {
+                // our channels play at 480p: that row is the one on, with its note, the rest are not offered
+                let on = q == DataSaver.quality
+                return LiveQualityEntry(id: q.rawValue, title: q.displayName, isOn: on, pick: .quality(q),
+                                        detail: on ? saverNote : nil, isDisabled: !on)
+            }
             var title = q.displayName
             if q == .auto, quality == .auto, let applied = appliedQuality.flatMap(PlayerMenus.appliedName) {
                 title += " (\(applied))"
@@ -564,7 +577,7 @@ final class LivePlayerModel {
         openMenu = nil
         switch pick {
         case .quality(let q):
-            guard q != quality, !channel.external else { return }
+            guard q != quality, !channel.external, !dataSaverOn else { return }
             quality = q
             preferences.quality = q
             appliedQuality = nil
@@ -578,10 +591,24 @@ final class LivePlayerModel {
         }
     }
 
+    /// «Экономия трафика» is on: our channels play at 480p, an external one is capped at 480 lines.
+    private var dataSaverOn: Bool { preferences.dataSaver }
+
+    /// The quality our channel's stream is asked for (`q`, and the quality-info read): the pick, or 480p
+    /// whatever it says while the saver is on. The pick itself (`quality`) is kept.
+    private var streamQuality: VideoQuality { DataSaver.effectiveLiveQuality(quality, on: dataSaverOn) }
+
+    /// The height an external channel is capped at: this session's pick for it, never above the saver's 480
+    /// (none is «Auto»).
+    private var externalCap: Int? {
+        let picked = externalCaps[channel.id]
+        return dataSaverOn ? min(picked ?? DataSaver.maxHeight, DataSaver.maxHeight) : picked
+    }
+
     private func refreshAppliedQuality() {
-        let q = quality
+        let q = quality, sent = streamQuality
         Task { [weak self] in
-            guard let info = try? await self?.service?.liveQuality(q), let self, self.quality == q else { return }
+            guard let info = try? await self?.service?.liveQuality(sent), let self, self.quality == q else { return }
             self.appliedQuality = info.applied
         }
     }
@@ -589,7 +616,7 @@ final class LivePlayerModel {
     /// Caps an external item at the picked size (none: no cap, the stream's own choice).
     private func applyCap(_ slot: Int) {
         guard channel.external, let item = players[slot].currentItem else { return }
-        let size = externalVariants[slot].size(forCap: externalCaps[channel.id])
+        let size = externalVariants[slot].size(forCap: externalCap)
         item.preferredMaximumResolution = size.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
     }
 
@@ -910,7 +937,7 @@ final class LivePlayerModel {
         guard let appState, let coordinator, let client = appState.client, let service else { return }
         do {
             let key = try await coordinator.mediaKeyStore(for: client).key()
-            let stream = try await service.tuneInStream(channelId: channelId, mediaKey: key, quality: quality) { [weak self] in
+            let stream = try await service.tuneInStream(channelId: channelId, mediaKey: key, quality: streamQuality) { [weak self] in
                 await self?.channelIsStarting(channelId)
             }
             guard !Task.isCancelled, channel.id == channelId, !isStopped else { return }
@@ -1252,4 +1279,8 @@ struct LiveQualityEntry: Identifiable, Equatable {
     let title: String
     let isOn: Bool
     let pick: Pick
+    /// A note on the row's trailing side («Data Saver: up to 480p»).
+    var detail: String?
+    /// Not offered («Экономия трафика» plays at 480p).
+    var isDisabled = false
 }

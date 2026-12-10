@@ -2,7 +2,7 @@ import AntresolKit
 import Foundation
 
 /// Player choices remembered across videos: preferred audio and subtitle languages,
-/// streaming quality and next-episode autoplay.
+/// streaming quality, «Экономия трафика» (data saver) and next-episode autoplay.
 struct PlayerPreferences {
     private let defaults: UserDefaults
 
@@ -15,6 +15,7 @@ struct PlayerPreferences {
         static let audioLanguage = "player.audioLanguage"
         static let subtitleLanguage = "player.subtitleLanguage"
         static let quality = "player.quality"
+        static let dataSaver = DataSaver.key
         static let autoplayNext = "player.autoplayNext"
     }
 
@@ -33,6 +34,13 @@ struct PlayerPreferences {
     var quality: VideoQuality {
         get { defaults.string(forKey: Key.quality).flatMap(VideoQuality.init(rawValue:)) ?? .auto }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Key.quality) }
+    }
+
+    /// «Экономия трафика»: this Apple TV's video plays at 480p (`DataSaver`), whatever `quality` says; that
+    /// choice is kept and applies again when this is off. Default off.
+    var dataSaver: Bool {
+        get { DataSaver.isOn(defaults) }
+        nonmutating set { defaults.set(newValue, forKey: Key.dataSaver) }
     }
 
     /// Whether the next episode starts by itself after the countdown (default on).

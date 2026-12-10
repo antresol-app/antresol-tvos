@@ -12,6 +12,6 @@ enum PlayerDevice {
         return .appleTV(maxHeight: hevc ? 2160 : 1080, hevc: hevc, av1: av1)
     }()
 
-    /// The tallest picture it shows: what an addon is told to stay within.
-    static var maxHeight: Int { caps.maxHeight ?? 1080 }
+    /// The tallest picture it shows: what an addon is told to stay within («Экономия трафика»: no taller than 480).
+    static var maxHeight: Int { DataSaver.height(caps.maxHeight ?? 1080, on: DataSaver.isOn()) }
 }

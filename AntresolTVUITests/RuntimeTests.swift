@@ -1551,7 +1551,7 @@ final class RuntimeTests: XCTestCase {
         remote.press(.down)
         sleep(1)
         moveFocus(.right, to: setting("Video Quality"), limit: 3)
-        XCTAssertTrue(moveFocus(.down, to: setting("Separate History"), limit: 8), "focus: \(focusedLabel)")
+        XCTAssertTrue(moveFocus(.down, to: setting("Separate History"), limit: 9), "focus: \(focusedLabel)")
     }
 
     /// Whether `element` gets focus within `seconds`, without a press.

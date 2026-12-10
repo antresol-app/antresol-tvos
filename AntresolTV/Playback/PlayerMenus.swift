@@ -123,6 +123,14 @@ enum PlayerMenus {
     private static func qualityMenu(_ state: PlayerMenuState, model: VideoPlayerModel) -> UIMenu {
         let actions = VideoQuality.allCases.map { quality in
             var title = quality.displayName
+            if state.dataSaver {
+                // «Экономия трафика»: 480p is the row on, with its note; the taller ones are not offered
+                // (the pick is kept for when the saver goes off)
+                let on = quality == DataSaver.quality
+                let action = UIAction(title: title, attributes: on ? [] : .disabled, state: on ? .on : .off) { _ in }
+                if on { action.subtitle = String(localized: "Data Saver: up to 480p", bundle: .localized) }
+                return action
+            }
             if quality == .auto, state.quality == .auto, let applied = appliedName(state.appliedQuality) {
                 title += " (\(applied))"
             }

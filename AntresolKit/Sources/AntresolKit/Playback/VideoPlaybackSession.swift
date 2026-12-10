@@ -90,6 +90,9 @@ public actor VideoPlaybackSession {
     private let requester: (@Sendable (PlayRequest) async throws -> PlayResponse)?
     private let mediaKeys: MediaKeyStore
     private let caps: DeviceCaps
+    /// Whether «Экономия трафика» is on, asked at every request: 480p and its caps replace the pick and the
+    /// device's caps while it is (a change applies to the next request, not to the one playing).
+    private let dataSaver: @Sendable () -> Bool
     private let keepAliveInterval: TimeInterval
     private var keepAliveTask: Task<Void, Never>?
     private var endHandler: (@Sendable (PlaybackSessionEnd) -> Void)?
@@ -103,13 +106,15 @@ public actor VideoPlaybackSession {
 
     public init(
         client: APIClient, mediaKeys: MediaKeyStore, fileId: Int,
-        caps: DeviceCaps = .appleTV(), keepAliveInterval: TimeInterval = 20
+        caps: DeviceCaps = .appleTV(), dataSaver: @escaping @Sendable () -> Bool = { false },
+        keepAliveInterval: TimeInterval = 20
     ) {
         self.client = client
         self.mediaKeys = mediaKeys
         self.fileId = fileId
         self.requester = nil
         self.caps = caps
+        self.dataSaver = dataSaver
         self.keepAliveInterval = keepAliveInterval
     }
 
@@ -118,7 +123,8 @@ public actor VideoPlaybackSession {
     /// HLS session, replacing it for a seek, stopping it) is the same.
     public init(
         client: APIClient, mediaKeys: MediaKeyStore,
-        caps: DeviceCaps = .appleTV(), keepAliveInterval: TimeInterval = 20,
+        caps: DeviceCaps = .appleTV(), dataSaver: @escaping @Sendable () -> Bool = { false },
+        keepAliveInterval: TimeInterval = 20,
         requester: @escaping @Sendable (PlayRequest) async throws -> PlayResponse
     ) {
         self.client = client
@@ -126,6 +132,7 @@ public actor VideoPlaybackSession {
         self.fileId = 0
         self.requester = requester
         self.caps = caps
+        self.dataSaver = dataSaver
         self.keepAliveInterval = keepAliveInterval
     }
 
@@ -220,10 +227,11 @@ public actor VideoPlaybackSession {
 
     private func requestPlay(startSec: Double, replacing session: String?, options: PlaybackOptions) async throws -> PlayResponse {
         // The server ignores an unknown `replaceSession`, so an expired one needs no fallback.
+        let saver = dataSaver()
         let request = PlayRequest(
-            caps: caps,
+            caps: DataSaver.caps(caps, on: saver),
             startSec: startSec,
-            quality: options.quality,
+            quality: DataSaver.effectiveQuality(options.quality, on: saver),
             audioIndex: options.audioIndex,
             audioSrc: (options.audioIndex ?? 0) >= 2000 ? options.audioSrc : nil,
             replaceSession: session,

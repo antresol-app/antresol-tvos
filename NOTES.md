@@ -335,7 +335,15 @@ Running log between milestones. Newest entry last.
     with `POST /api/logout`.
   - The right column is a scrolling list of glass rows (`SettingsRowButtonStyle`,
     `SettingsRowLabel`, `SettingsInfoRow`) in four sections:
-    - Playback: Video Quality, Audio Language, Subtitles and Autoplay Next Episode. These are the
+    - Video: Video Quality and Data Saver («Экономия трафика», this Apple TV's switch, `player.dataSaver`,
+      default off; the hint under it says what it does). On, every video request asks for the `480`
+      preset with `maxHeight` 480 / `maxBitrate` 2 000 000 (`DataSaver` in the kit, applied in
+      `VideoPlaybackSession.requestPlay` for `/api/play` and `/api/play/input/{id}`, in the live player
+      for `?q=480` and the quality read, and in `PlayerDevice.maxHeight` for an addon's run); an
+      external live channel is capped at 480 lines. The saved Video Quality choice is kept (its row
+      reads «480p · Data Saver») and applies again when it is off; the player's Quality menus show
+      480p ticked and the rest not offered. A change applies to the next request, not the one playing.
+    - Playback: Audio Language, Subtitles and Autoplay Next Episode. These are the
       same `UserDefaults` keys the player uses (`PlayerPreferences.Key`, bound with `@AppStorage`),
       so choices made in the player's menus show here and the other way round.
     - Language: App Language (System / English / Русский).

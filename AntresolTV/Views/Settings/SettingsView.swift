@@ -23,6 +23,7 @@ private struct SettingsPage: View {
     @Environment(KidRequests.self) private var requests
     @Environment(\.locale) private var locale
     @AppStorage(PlayerPreferences.Key.quality) private var quality: VideoQuality = .auto
+    @AppStorage(PlayerPreferences.Key.dataSaver) private var dataSaver = false
     @AppStorage(PlayerPreferences.Key.audioLanguage) private var audioLanguage: String?
     @AppStorage(PlayerPreferences.Key.subtitleLanguage) private var subtitleLanguage: String?
     @AppStorage(PlayerPreferences.Key.autoplayNext) private var autoplayNext = true
@@ -41,6 +42,7 @@ private struct SettingsPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 60) {
                     if user.isKid && user.canRequest { requestsSection }
+                    videoSection
                     playbackSection
                     if appState.channelPrefs != nil { tvSection }
                     deviceSection
@@ -135,20 +137,44 @@ private struct SettingsPage: View {
         .task { await requests.load(using: appState) }
     }
 
-    // MARK: Playback
+    // MARK: Video
 
-    private var playbackSection: some View {
-        SettingsSection("Playback") {
+    /// «Video Quality», and «Data Saver» under it: this Apple TV's switch (not the profile's) that plays video at
+    /// 480p on a slow link. The quality choice is kept while it is on (the row says it is overridden) and applies
+    /// again when it is off.
+    private var videoSection: some View {
+        SettingsSection("Video", footnote: "Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road") {
             NavigationLink {
                 SettingsChoiceView(
                     title: "Video Quality",
+                    footnote: dataSaver ? "Data Saver is on: video plays at 480p. Your choice applies again when it is off." : nil,
                     options: VideoQuality.allCases.map { SettingsOption(value: $0, title: $0.displayName) },
                     selection: $quality
                 )
             } label: {
-                SettingsRowLabel("Video Quality", value: quality.displayName)
+                SettingsRowLabel(
+                    "Video Quality",
+                    value: dataSaver ? String(localized: "\(DataSaver.quality.displayName) · Data Saver", bundle: .localized) : quality.displayName
+                )
             }
 
+            Button {
+                dataSaver.toggle()
+            } label: {
+                SettingsRowLabel(
+                    "Data Saver",
+                    value: dataSaver ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    symbol: nil
+                )
+            }
+            .accessibilityIdentifier("settings.dataSaver")
+        }
+    }
+
+    // MARK: Playback
+
+    private var playbackSection: some View {
+        SettingsSection("Playback") {
             NavigationLink {
                 SettingsChoiceView(
                     title: "Audio Language",

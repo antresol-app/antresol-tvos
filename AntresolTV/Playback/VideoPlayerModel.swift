@@ -276,7 +276,8 @@ final class VideoPlayerModel {
     }
 
     func selectQuality(_ quality: VideoQuality) {
-        guard quality != menus.quality else { return }
+        // «Экономия трафика»: the menu offers no other row, the pick would not play anyway
+        guard quality != menus.quality, !menus.dataSaver else { return }
         preferences.quality = quality
         requestOptions { $0.quality = quality }
     }
@@ -491,7 +492,8 @@ final class VideoPlayerModel {
             client: client,
             mediaKeys: coordinator.mediaKeyStore(for: client),
             fileId: file.id,
-            caps: Self.caps
+            caps: Self.caps,
+            dataSaver: { DataSaver.isOn() }
         )
         await session.onEnded { [weak self] end in
             Task { @MainActor in
@@ -662,6 +664,7 @@ final class VideoPlayerModel {
             }),
             quality: VideoQuality(rawValue: response.quality.selected) ?? options.quality ?? .auto,
             appliedQuality: response.quality.applied,
+            dataSaver: preferences.dataSaver,
             autoSkip: menuAutoSkip,
             family: menus.family,
             familyReturn: menus.familyReturn
@@ -1243,6 +1246,9 @@ struct PlayerMenuState: Equatable {
     var quality: VideoQuality = .auto
     /// What the server uses, e.g. "original" or "720".
     var appliedQuality: String = "original"
+    /// «Экономия трафика» is on: the stream plays at 480p whatever the pick says, so the quality menu shows
+    /// 480p and no other row.
+    var dataSaver = false
     /// «Пропускать сам», nil when the menu is not offered.
     var autoSkip: AutoSkip?
     /// «Family»: the other profiles with a place in what plays (empty: no menu).

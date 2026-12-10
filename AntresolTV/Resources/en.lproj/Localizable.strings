@@ -197,6 +197,11 @@
 "Audio Language" = "Audio Language";
 "Automatic" = "Automatic";
 "Autoplay Next Episode" = "Autoplay Next Episode";
+"Data Saver" = "Data Saver";
+"Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road" = "Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road";
+"%@ · Data Saver" = "%@ · Data Saver";
+"Data Saver is on: video plays at 480p. Your choice applies again when it is off." = "Data Saver is on: video plays at 480p. Your choice applies again when it is off.";
+"Data Saver: up to 480p" = "Data Saver: up to 480p";
 "Language" = "Language";
 "Some text changes language the next time Antresol is opened." = "Some text changes language the next time Antresol is opened.";
 "App Language" = "App Language";

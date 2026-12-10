@@ -261,7 +261,7 @@ final class ScreenshotTests: XCTestCase {
         remote.press(.down)
         pause(1)
         moveFocus(.right, to: setting(app, "Video Quality"), limit: 3)
-        XCTAssertTrue(moveFocus(.down, to: setting(app, "Interface Language"), limit: 6))
+        XCTAssertTrue(moveFocus(.down, to: setting(app, "Interface Language"), limit: 7))
         remote.press(.select)
         pause(3)
         snapshot(app, "38-settings-language")

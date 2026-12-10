@@ -403,9 +403,11 @@ private struct TrackMenu: View {
         let selected = entries.first(where: \.isOn)?.id ?? ""
         return list(title: "Quality", count: entries.count, selected: selected) {
             ForEach(entries) { entry in
-                row(id: entry.id, title: entry.title, isOn: entry.isOn) {
+                row(id: entry.id, title: entry.title, detail: entry.detail, isOn: entry.isOn) {
                     model.selectQuality(entry.pick)
                 }
+                .disabled(entry.isDisabled)
+                .opacity(entry.isDisabled ? Theme.Colors.disabled : 1)
                 .id(entry.id)
             }
         }
