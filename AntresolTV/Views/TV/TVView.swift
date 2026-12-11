@@ -523,7 +523,7 @@ private struct ChannelListView: View {
                 HStack(alignment: .top, spacing: Self.gap) {
                     list(channels, rowHeight: rowHeight)
                         .frame(width: ((proxy.size.width - Self.gap) * Self.listShare).rounded(), height: proxy.size.height)
-                        .background(Theme.Colors.fillSecondary, in: RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
+                        .background(Theme.Colors.fill3, in: RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
                     // What the focused row is showing, at full size (the list keeps to a few lines).
                     if let shown = channels.first(where: { $0.id == (focused.wrappedValue ?? shownId) }) ?? channels.first(where: { $0.id == initial }) {

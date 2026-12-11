@@ -16,8 +16,11 @@ enum Theme {
         static let orange = Color(hex: 0xFF9F0A)
         static let green = Color(hex: 0x30D158)
         static let red = Color(hex: 0xFF453A)
-        static let fill = Color(hex: 0x787880).opacity(0.36)
-        static let fillSecondary = Color(hex: 0x767680).opacity(0.16)
+        /// The system fills, named as on the web and in the iOS app: fill1 (the strongest) to fill4.
+        static let fill1 = Color(hex: 0x787880).opacity(0.36)
+        static let fill2 = Color(hex: 0x787880).opacity(0.24)
+        static let fill3 = Color(hex: 0x767680).opacity(0.16)
+        static let fill4 = Color(hex: 0x767680).opacity(0.10)
         static let hairline = Color.white.opacity(0.12)
         static let glassFill = Color(hex: 0x1C1C20).opacity(0.92)
         static let glassBorder = Color.white.opacity(0.08)

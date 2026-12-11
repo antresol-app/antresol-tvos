@@ -225,7 +225,7 @@ struct GuideView: View {
         }
         .padding(.trailing, 18)
         .frame(width: Self.channelColumn, height: Self.rowHeight, alignment: .leading)
-        .background(isCurrent ? Theme.Colors.fill : Theme.Colors.fillSecondary, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+        .background(isCurrent ? Theme.Colors.fill1 : Theme.Colors.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
     }
 
     /// A row's blocks: every programme loaded from a little before the view to a little

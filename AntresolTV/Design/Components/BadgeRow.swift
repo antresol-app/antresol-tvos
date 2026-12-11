@@ -29,7 +29,7 @@ struct BadgeRow: View {
                     .frame(height: BadgeMetrics.height)
                     .background(
                         RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous)
-                            .fill(onLightPlate ? Color.black.opacity(0.07) : Theme.Colors.fillSecondary)
+                            .fill(onLightPlate ? Color.black.opacity(0.07) : Theme.Colors.fill3)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous)

@@ -139,7 +139,7 @@ private struct ProgramBackdrop: View {
             } else {
                 Image(systemName: "tv")
                     .font(.system(size: 260, weight: .ultraLight))
-                    .foregroundStyle(Theme.Colors.fill)
+                    .foregroundStyle(Theme.Colors.fill1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, 140)
                     .padding(.trailing, 220)

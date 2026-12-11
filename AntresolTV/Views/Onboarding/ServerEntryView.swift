@@ -157,7 +157,7 @@ struct ServerEntryView: View {
         } else {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
-                    .fill(Theme.Colors.fillSecondary)
+                    .fill(Theme.Colors.fill3)
                 ProgressView()
             }
             .frame(width: PairingView.qrSize, height: PairingView.qrSize)

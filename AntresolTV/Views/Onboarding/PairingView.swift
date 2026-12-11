@@ -205,7 +205,7 @@ struct PairingQRPanel: View {
     private var placeholder: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
-                .fill(Theme.Colors.fillSecondary)
+                .fill(Theme.Colors.fill3)
             if failed {
                 Image(systemName: "xmark.circle")
                     .font(.system(size: 120, weight: .light))
