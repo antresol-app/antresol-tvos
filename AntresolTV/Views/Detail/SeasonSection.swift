@@ -220,7 +220,7 @@ struct EpisodeCardView: View {
                 if progress > 0, !watched {
                     ZStack(alignment: .bottom) {
                         Theme.Gradients.scrim
-                        ProgressBar(value: progress)
+                        ProgressCapsule(value: progress)
                             .padding(.horizontal, 18)
                             .padding(.bottom, 16)
                     }

@@ -109,24 +109,3 @@ struct BadgeLabel: Equatable {
             : String(localized: "Audio", bundle: .localized)
     }
 }
-
-/// A thin watched-fraction bar.
-struct ProgressBar: View {
-    /// 0...1.
-    let value: Double
-    var height: CGFloat = 6
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.28))
-                Capsule()
-                    .fill(.white)
-                    .frame(width: proxy.size.width * min(max(value, 0), 1))
-            }
-        }
-        .frame(height: height)
-        .accessibilityElement()
-        .accessibilityValue(Text(verbatim: "\(Int((min(max(value, 0), 1) * 100).rounded()))%"))
-    }
-}

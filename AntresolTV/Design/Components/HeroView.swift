@@ -69,7 +69,7 @@ struct HeroView: View {
                         .padding(.top, 10)
                 }
                 if progress > 0 {
-                    ProgressBar(value: progress, height: 6)
+                    ProgressCapsule(value: progress, height: 6)
                         .frame(width: 320)
                         .padding(.top, 18)
                 }
@@ -179,7 +179,7 @@ struct HeroView: View {
         HStack(spacing: 10) {
             ForEach(features.indices, id: \.self) { dot in
                 Capsule()
-                    .fill(.white.opacity(dot == index ? 0.95 : 0.35))
+                    .fill(dot == index ? Theme.Colors.label : Theme.Colors.label3)
                     .frame(width: dot == index ? 26 : 10, height: 10)
             }
         }

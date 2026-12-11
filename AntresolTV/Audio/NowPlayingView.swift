@@ -306,21 +306,7 @@ private struct ScrubBar: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25))
-                    Capsule().fill(.white).frame(width: proxy.size.width * fraction)
-                    if isFocused {
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 26, height: 26)
-                            .shadow(color: .black.opacity(0.4), radius: 6)
-                            .offset(x: proxy.size.width * fraction - 13)
-                    }
-                }
-                .frame(height: proxy.size.height)
-            }
-            .frame(height: isFocused ? 12 : 8)
+            ProgressCapsule(value: fraction, height: isFocused ? 12 : 8, showsHandle: isFocused)
             HStack {
                 Text(verbatim: PlaybackTime.clock(shown))
                 Spacer()

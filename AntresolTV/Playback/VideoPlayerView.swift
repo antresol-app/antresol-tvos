@@ -346,7 +346,7 @@ private struct ResumePromptView: View {
         let content = VStack(alignment: .leading, spacing: 28) {
             if showsProgress {
                 HStack(spacing: 20) {
-                    ProgressBar(value: min(1, positionSec / durationSec), height: 8)
+                    ProgressCapsule(value: min(1, positionSec / durationSec), height: 8)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("resume.progress")
                     Text(verbatim: PlaybackTime.remaining(durationSec - positionSec))

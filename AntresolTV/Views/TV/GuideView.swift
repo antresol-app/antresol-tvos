@@ -244,7 +244,7 @@ struct GuideView: View {
                         .padding(.horizontal, 22)
                         .frame(width: Self.timeAreaWidth - Self.blockGap, height: Self.rowHeight, alignment: .leading)
                 }
-                .buttonStyle(GuideBlockStyle(fill: Color.white.opacity(0.04)))
+                .buttonStyle(GuideBlockStyle(fill: Theme.Colors.fill4))
                 .focused($focused, equals: Self.emptyKey(row.id))
             }
             ForEach(shown, id: \.key) { program in
@@ -278,8 +278,8 @@ struct GuideView: View {
     }
 
     private func fill(_ program: ChannelProgram, now: Date) -> Color {
-        if program.isOnAir(at: now) { return Color.white.opacity(0.16) }
-        return Color.white.opacity(program.end <= now ? 0.04 : 0.08)
+        if program.isOnAir(at: now) { return Theme.Colors.mediaFill }
+        return program.end <= now ? Theme.Colors.fill4 : Theme.Colors.mediaFillSubtle
     }
 
     @ViewBuilder

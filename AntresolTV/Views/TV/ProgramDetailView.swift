@@ -52,7 +52,7 @@ struct ProgramDetailView: View {
                     .foregroundStyle(Theme.Colors.label2)
                     if onAir {
                         HStack(spacing: 18) {
-                            LiveProgressBar(value: program.progress(at: now), height: 6)
+                            ProgressCapsule(value: program.progress(at: now), height: 6)
                                 .frame(width: 420)
                             Text(verbatim: program.untilLine(locale))
                                 .font(Theme.Typography.meta)

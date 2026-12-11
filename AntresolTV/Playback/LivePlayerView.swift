@@ -205,7 +205,7 @@ private struct LiveBanner: View {
                                 .foregroundStyle(Theme.Colors.label)
                                 .lineLimit(1)
                             HStack(spacing: 24) {
-                                LiveProgressBar(value: now.progress(at: context.date), height: 8)
+                                ProgressCapsule(value: now.progress(at: context.date), height: 8)
                                     .frame(width: 420)
                                 Text(verbatim: now.timeRange(locale))
                                     .font(Theme.Typography.meta)
@@ -746,7 +746,7 @@ private struct PanelChannelRow: View {
                         .opacity(0.7)
                         .lineLimit(1)
                     if let program, program.isOnAir(at: context.date) {
-                        LiveProgressBar(value: program.progress(at: context.date), height: 4)
+                        ProgressCapsule(value: program.progress(at: context.date), height: 4)
                             .frame(width: 260)
                             .padding(.top, 2)
                     }

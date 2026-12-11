@@ -71,7 +71,7 @@ struct PosterCard: View {
             )
             .overlay(alignment: .bottom) {
                 if showsProgress {
-                    ProgressBar(value: card.progress)
+                    ProgressCapsule(value: card.progress)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
                 }
@@ -126,7 +126,7 @@ struct WideCard: View {
                 if card.progress > 0, !card.watched {
                     ZStack(alignment: .bottom) {
                         Theme.Gradients.scrim
-                        ProgressBar(value: card.progress)
+                        ProgressCapsule(value: card.progress)
                             .padding(.horizontal, 20)
                             .padding(.bottom, 18)
                     }

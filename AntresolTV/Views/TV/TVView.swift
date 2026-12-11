@@ -642,7 +642,7 @@ struct ChannelRow: View {
                         .foregroundStyle(primary.opacity(0.8))
                         .lineLimit(showsStill ? 2 : 1)
                         .truncationMode(.tail)
-                    LiveProgressBar(value: program.map { $0.isOnAir(at: context.date) ? $0.progress(at: context.date) : 0 } ?? 0, onLight: isFocused, height: 4)
+                    ProgressCapsule(value: program.map { $0.isOnAir(at: context.date) ? $0.progress(at: context.date) : 0 } ?? 0, onLight: isFocused, height: 4)
                         .opacity(program?.isOnAir(at: context.date) == true ? 1 : 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -708,7 +708,7 @@ private struct ProgrammeCard: View {
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.Colors.label)
                             if program.isOnAir(at: context.date) {
-                                LiveProgressBar(value: program.progress(at: context.date))
+                                ProgressCapsule(value: program.progress(at: context.date))
                                     .frame(maxWidth: .infinity)
                                 Text(verbatim: program.untilLine(locale))
                                     .monospacedDigit()
@@ -788,27 +788,6 @@ private struct KeyHint: View {
                 .foregroundStyle(Theme.Colors.label2)
                 .lineLimit(1)
         }
-    }
-}
-
-/// A thin live progress bar that reads on the dark page and on a focused light plate.
-struct LiveProgressBar: View {
-    let value: Double
-    var onLight = false
-    var height: CGFloat = 6
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(onLight ? Color.black.opacity(0.15) : Color.white.opacity(0.22))
-                Capsule()
-                    .fill(onLight ? Color.black.opacity(0.75) : Color.white)
-                    .frame(width: proxy.size.width * min(max(value, 0), 1))
-            }
-        }
-        .frame(height: height)
-        .accessibilityElement()
-        .accessibilityValue(Text(verbatim: "\(Int((min(max(value, 0), 1) * 100).rounded()))%"))
     }
 }
 

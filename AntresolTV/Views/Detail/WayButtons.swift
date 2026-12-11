@@ -224,7 +224,7 @@ private struct WayRing: View {
     var body: some View {
         if let state, state.active {
             ZStack {
-                Circle().stroke(Color.white.opacity(0.2), lineWidth: 6)
+                Circle().stroke(Theme.Colors.mediaFill, lineWidth: 6)
                 if let fraction = state.fraction {
                     Circle()
                         .trim(from: 0, to: max(fraction, 0.02))

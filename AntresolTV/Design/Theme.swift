@@ -12,6 +12,8 @@ enum Theme {
         static let label2 = Color(hex: 0xEBEBF5).opacity(0.7)
         static let label3 = Color(hex: 0xEBEBF5).opacity(0.45)
         static let labelInverse = Color.black
+        /// The unfilled part of a bar on a white plate.
+        static let labelInverse3 = Color.black.opacity(0.25)
         static let accent = Color(hex: 0x0A84FF)
         static let orange = Color(hex: 0xFF9F0A)
         static let green = Color(hex: 0x30D158)
@@ -33,6 +35,9 @@ enum Theme {
         static let segmentFocusTint = Color.white.opacity(0.78)
         /// Lyric lines other than the current one, over the artwork colour.
         static let lyricInactive = Color.white.opacity(0.4)
+        /// On media (artwork, video): a track, or a tile quieter than the page's fills.
+        static let mediaFill = Color.white.opacity(0.22)
+        static let mediaFillSubtle = Color.white.opacity(0.12)
         /// A QR code's plate and modules: pure white and black, which every camera reads.
         static let qrBackground = Color.white
         static let qrModule = Color.black

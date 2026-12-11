@@ -81,7 +81,7 @@ Running log between milestones. Newest entry last.
     artists; progress bar; title, year/context line, badges), `WideCard` (16:9 backdrop → poster,
     progress), `ShelfRow` (title + horizontal `LazyHStack`, focus section, unclipped lift),
     `HeroView` + `HeroBackground` (backdrop with fades, glow tinted with the artwork's average colour
-    via CoreImage, title-seeded fallback), `AvatarView`, `BadgeRow`, `ProgressBar`,
+    via CoreImage, title-seeded fallback), `AvatarView`, `BadgeRow`, `ProgressCapsule`,
     `ErrorStateView`, `EmptyStateView`. `ItemKind.displayName` gives localized kind names.
 - **Images** (`Services/ImagePipeline.swift`): Bearer-authenticated loads, ImageIO downsampling to
   the on-screen size, `NSCache` (192 MB cost limit) + disk cache in `Caches/Artwork` (7-day reuse,

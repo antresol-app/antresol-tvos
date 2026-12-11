@@ -124,7 +124,7 @@ struct VideoDetailView: View {
                 }
                 if let resume = resumeInfo {
                     HStack(spacing: 20) {
-                        ProgressBar(value: resume.fraction, height: 8)
+                        ProgressCapsule(value: resume.fraction, height: 8)
                             .frame(width: 360)
                         Text(verbatim: resume.label)
                             .font(Theme.Typography.meta)
