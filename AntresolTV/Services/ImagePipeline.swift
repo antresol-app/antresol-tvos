@@ -12,14 +12,13 @@ import UIKit
 /// - Memory: `NSCache` keyed by URL and target size, bounded by decoded byte cost.
 /// - Disk: the server's bytes in `Caches/Artwork` (a copy at the width asked for, see
 ///   `ServerURLs.image(_:width:)`), reused for 7 days (the server's `max-age`); a file that
-///   turns out not to decode at any size is removed. Launch removes the files not written
-///   for 30 days, then the oldest over `byteCap`.
-/// - Its own `URLSession` (four connections to a host, no `URLCache`: this cache is the
-///   cache), so a cold grid does not queue the API calls behind its pictures.
-/// - Concurrent requests for the same URL share one download, whatever pixel sizes they
-///   decode it to (the server's copy at another width is another URL), and one decode per
-///   size; a download nobody waits for any more is cancelled.
-/// - A few decodes run at once (`decodeSlots`); the others wait their turn.
+///   does not decode at any size is removed. Files not written for 30 days go on launch, and
+///   the oldest over `byteCap` on launch and after every `trimInterval` bytes written.
+/// - Its own `URLSession` (four connections to a host, no `URLCache`: this cache is the cache),
+///   so a cold grid does not queue the API calls behind its pictures.
+/// - Concurrent requests for a URL share one download (whatever size they decode it to) and one
+///   decode per size; a download nobody waits for any more is cancelled. A few decodes run at
+///   once (`decodeSlots`).
 final class ImagePipeline: @unchecked Sendable {
     static let shared = ImagePipeline()
 
@@ -27,8 +26,10 @@ final class ImagePipeline: @unchecked Sendable {
     private static let maxAge: TimeInterval = 7 * 24 * 60 * 60
     /// Files not touched for this long are removed on launch.
     private static let evictAfter: TimeInterval = 30 * 24 * 60 * 60
-    /// The disk cache is trimmed to this many bytes on launch, oldest files first.
+    /// The disk cache is trimmed to this many bytes, oldest files first: on launch, and again
+    /// after every `trimInterval` bytes written (a box that stays up for days would pass it).
     private static let byteCap = 300 * 1024 * 1024
+    private static let trimInterval = 48 * 1024 * 1024
 
     private static let imageSession: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -51,6 +52,8 @@ final class ImagePipeline: @unchecked Sendable {
     /// By URL.
     private var downloads: [String: Download] = [:]
     private var nextDownloadID = 0
+    /// Bytes written to the disk cache since the last trim.
+    private var writtenSinceTrim = 0
     /// By URL and size.
     private var decoding: [String: Task<UIImage?, Never>] = [:]
     /// Decodes at once: at most four, and one thread of the shared pool (as wide as the
@@ -156,6 +159,7 @@ final class ImagePipeline: @unchecked Sendable {
                 return nil
             }
             try? data.write(to: file, options: .atomic)
+            noteWritten(data.count)
             return data
         } catch {
             guard !Task.isCancelled else { return nil }
@@ -189,6 +193,21 @@ final class ImagePipeline: @unchecked Sendable {
         return image
     }
 
+    /// Counts the bytes just written; every `trimInterval` the cache is trimmed in the background.
+    private func noteWritten(_ bytes: Int) {
+        let due: Bool = lock.withLock {
+            writtenSinceTrim += bytes
+            guard writtenSinceTrim >= Self.trimInterval else { return false }
+            writtenSinceTrim = 0
+            return true
+        }
+        guard due else { return }
+        let directory = directory
+        Task.detached(priority: .background) {
+            Self.evictStaleFiles(in: directory)
+        }
+    }
+
     private func freshData(at file: URL) -> Data? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
               let modified = attributes[.modificationDate] as? Date,
@@ -204,7 +223,7 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     /// Removes the files not written for `evictAfter`, then the oldest ones while the rest
-    /// is over `byteCap`.
+    /// is over `byteCap` (on launch, and every `trimInterval` bytes written).
     private static func evictStaleFiles(in directory: URL) {
         let manager = FileManager.default
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
