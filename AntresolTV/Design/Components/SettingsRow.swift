@@ -23,6 +23,11 @@ private struct SettingsRowBody: View {
     }
 }
 
+/// «On» or «Off»: the value a settings row shows for a switch.
+func onOffText(_ isOn: Bool) -> String {
+    isOn ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized)
+}
+
 /// Title, value and an optional trailing symbol (chevron, check mark) of a settings row.
 struct SettingsRowLabel: View {
     let title: Text

@@ -523,15 +523,9 @@ enum SkipLabels {
 
 /// Clock and "time left" strings for the player.
 enum PlaybackTime {
-    /// "1:02:03" or "12:34".
+    /// "1:02:03" or "12:34": the Kit's formatter, the one the Family's lines use.
     static func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let secs = total % 60
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
-            : String(format: "%d:%02d", minutes, secs)
+        FamilyMember.clock(seconds: seconds)
     }
 
     /// "42 min left", or "1 min left" for the last minute.

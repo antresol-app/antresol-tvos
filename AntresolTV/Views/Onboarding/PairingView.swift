@@ -117,8 +117,7 @@ struct PairingView: View {
 
     /// "4:32".
     static func countdown(until end: Date, now: Date) -> String {
-        let seconds = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        PlaybackTime.clock(end.timeIntervalSince(now).rounded(.up))
     }
 
     // MARK: Session

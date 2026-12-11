@@ -163,7 +163,7 @@ private struct SettingsPage: View {
             } label: {
                 SettingsRowLabel(
                     "Data Saver",
-                    value: dataSaver ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    value: onOffText(dataSaver),
                     symbol: nil
                 )
             }
@@ -202,7 +202,7 @@ private struct SettingsPage: View {
             } label: {
                 SettingsRowLabel(
                     "Autoplay Next Episode",
-                    value: autoplayNext ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    value: onOffText(autoplayNext),
                     symbol: nil
                 )
             }
@@ -227,7 +227,7 @@ private struct SettingsPage: View {
             } label: {
                 SettingsRowLabel(
                     "Favorite Channels First",
-                    value: on ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    value: onOffText(on),
                     symbol: nil
                 )
             }
@@ -247,7 +247,7 @@ private struct SettingsPage: View {
             } label: {
                 SettingsRowLabel(
                     "Ask Who's Watching at Launch",
-                    value: appState.askProfileAtLaunch ? String(localized: "On", bundle: .localized) : String(localized: "Off", bundle: .localized),
+                    value: onOffText(appState.askProfileAtLaunch),
                     symbol: nil
                 )
             }
