@@ -31,7 +31,4 @@ public enum AvatarPreset: String, CaseIterable, Sendable {
         case .grad8: return (0x8E8E93, 0x48484A)
         }
     }
-
-    /// Gradient angle in degrees, CSS convention (0° points up, clockwise).
-    public static let angleDegrees: Double = 145
 }

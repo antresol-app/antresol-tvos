@@ -42,8 +42,6 @@ public actor TVSetupHandler {
         used = false
     }
 
-    public var currentNonce: TVSetupNonce { nonce }
-
     /// Whether `value` is the live nonce: not used, not expired.
     func accepts(_ value: String?) -> Bool {
         guard let value, !used, !nonce.isExpired(at: now()) else { return false }

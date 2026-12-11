@@ -35,9 +35,4 @@ public struct ItemKind: RawRepresentable, Codable, Hashable, Sendable, Expressib
     public var isBook: Bool {
         [.book, .audiobook, .comic, .comicVolume].contains(self)
     }
-
-    /// Artists, albums and playlists: opened through the music endpoints.
-    public var isMusic: Bool {
-        [.artist, .album, .playlist].contains(self)
-    }
 }

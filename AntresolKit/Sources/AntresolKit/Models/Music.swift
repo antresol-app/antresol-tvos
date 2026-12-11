@@ -280,7 +280,7 @@ struct PlayRecord: Encodable, Sendable {
     var at: String?
 }
 
-/// Sort orders of `GET /api/music/albums`.
+/// The sort orders of `GET /api/music/albums` the app offers (the server also has `frequent`, most played).
 public enum AlbumSort: String, CaseIterable, Sendable {
     /// Date added (server default).
     case added
@@ -288,8 +288,6 @@ public enum AlbumSort: String, CaseIterable, Sendable {
     case artist
     case year
     case random
-    /// Most played.
-    case frequent
     /// Recently played.
     case recent
 }

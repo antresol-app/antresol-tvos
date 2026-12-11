@@ -214,7 +214,6 @@ public enum ShelfID {
     public static let recentMovies = "recent-movies"
     public static let recentSeries = "recent-series"
     public static let watchlist = "watchlist"
-    public static let recentAlbums = "recent-albums"
     public static let artists = "artists"
     public static let playlists = "playlists"
     public static let want = "want"
