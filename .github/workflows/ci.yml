@@ -104,7 +104,12 @@ jobs:
   ui-screenshots:
     name: UI screenshots (tvOS Simulator)
     runs-on: xcode-27
-    timeout-minutes: 60
+    # The 50 UI tests that are not skipped here took 56 minutes on the run of 916c628 (3347 s; the 39 of 30b6fe1 took
+    # 2302 s, before 11 more were added), and the setup, the build, the Reduce Motion run and the gallery take seven
+    # more: about 63 minutes, which 60 cut off. Runners differ by a tenth or more and the suite grows with the app,
+    # hence two hours. The «Slowest UI tests» step says where the time goes; when a run needs 90 minutes, split the
+    # suite into two jobs (NOTES.md, «CI: the screenshots job ran out of its hour») rather than give it more time.
+    timeout-minutes: 120
     permissions:
       contents: write
     steps:
@@ -144,7 +149,10 @@ jobs:
           fi
           # A run that failed or was cancelled before it could put the setting back
           # (the Reduce Motion step below) must not decide what this one sees.
-          xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
+          # (`defaults delete` of a key that is not there is an error, so look first.)
+          if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
+            xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
+          fi
       - name: Run UI tests
         id: uitests
         # The hero test fails if Reduce Motion is on here: with it on it would pass the
@@ -183,7 +191,15 @@ jobs:
       - name: Put Reduce Motion back
         # Also after a failure or a cancelled job: the simulator may be used again.
         if: ${{ always() }}
-        run: xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
+        run: |
+          if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
+            xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
+          fi
+      - name: Slowest UI tests
+        # Where the time went. Also after a failure or a cancelled job (the logs are what the runs wrote up to then):
+        # a run that hits the timeout otherwise says nothing about which test it was in.
+        if: ${{ always() }}
+        run: python3 scripts/test-durations.py uitest.log reduce-motion.log | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Export screenshots
         if: ${{ !cancelled() }}
         run: |

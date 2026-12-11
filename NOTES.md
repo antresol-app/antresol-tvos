@@ -1615,6 +1615,41 @@ CI), and gone with the fix. `RuntimeTests.setUp` now resets the mock, so a test 
 printed the first 80 lines matching `error:|failed|Test Case`, which the Test Case lines of the skipped tests filled: it
 now prints the `: error: ` lines and the failed Test Cases first.
 
+## CI: the screenshots job ran out of its hour (2026-12-11)
+
+`UI screenshots (tvOS Simulator)` was cut off by its 60-minute timeout on 916c628 and 57c2882. Three pushes before them
+(6c83f4d, 5f3fa05, 2889c11) never ran it at all: «The job was not acquired by Runner of type hosted even after multiple
+attempts» after 15 minutes in the queue, GitHub finding no hosted runner for the `xcode-27` label (re-run them; nothing in the
+repository decides it). The runner is a GitHub-hosted macOS VM, not a machine of ours, and nothing hung: the simulator
+boots in 40–80 s. The run of 916c628 got through all 101 tests (`Executed 101 tests, with 51 tests skipped and 1
+failure`, 3347 s) 13 seconds before the timeout, so the Reduce Motion run, the export and the gallery had no time left; the run
+of 57c2882 was still in the suite after 58 minutes.
+
+| run | tests run (of those not skipped) | suite | job |
+| --- | --- | --- | --- |
+| 30b6fe1 (5 Dec, green) | 39 of 81 | 2302 s | 45 min |
+| 916c628 (10 Dec) | 50 of 101 | 3347 s | cut off at 60 min |
+
+Skipped here: `FamilyUITests` (22), `ProfileConfirmUITests` (9), `ChannelScreenshotTests` (13), six `RuntimeTests` that need the
+mock's addons or request log, and `StoreScreenshotTests`: they need environment the job does not set, and take no time.
+Of the 1045 s more, 11 are tests added since 30b6fe1 that run here (`OfferBannerUITests` 4, `ProfileSwitchUITests` 7); the
+rest is a runner about a tenth slower on the one class that can be compared (`SettingsScreensTests`, the same four tests: 205 s,
+then 232 s). The job needs about 63 minutes (setup and boot 1–2, build 2–3, the suite 56, Reduce Motion, export and gallery 2–3), so
+`timeout-minutes` is 120. The step «Slowest UI tests» (`scripts/test-durations.py`) puts the time per class, the slowest tests
+and the test a cut-off job was in into the log and the job summary: the xcodebuild log is otherwise only printed when the
+step fails by itself.
+
+`RuntimeTests.testTiviMateRemote` failed in that run («no «1_» overlay», 167 s into a test that took 112–131 s whole on
+earlier runs). It looked at the screen for the overlay with a 1 s timeout, and the overlay is there 1.5 s, so a slow runner
+missed it. The check now accepts the channel the digit tuned to when the overlay was gone. The «Could not find key
+'ReduceMotionEnabled'» lines in the log were `defaults delete` of a setting that had not been set: the job deletes it only
+when it is there.
+
+When one run needs 90 minutes, split the job instead of raising the limit: `RuntimeTests` (19 tests that run, the longest
+ones) in one job and `-skip-testing` for it in the other, so that a new test class lands there; each job with its own mock
+server (the tests reset and read the second port's state), and the gallery published from a third job that downloads both
+exports (`scripts/build-gallery.py` reads the export directory's `manifest.json` and those one level below it).
+
 ## The avatar opens «Who's watching?»; Settings has its own tab
 
 tvOS 18+ (sidebar): the profile's entry is no longer the Settings page: selecting it calls `AppState.switchProfile()` and
