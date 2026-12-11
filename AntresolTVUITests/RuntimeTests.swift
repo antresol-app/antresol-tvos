@@ -334,9 +334,14 @@ final class RuntimeTests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(waitForFocus(one), "the player's pad did not open on 1: \(focusedLabel)")
         remote.press(.select)
-        XCTAssertTrue(app.descendants(matching: .any)["channel.number"].waitForExistence(timeout: 1), "no «1_» overlay")
+        // «1_» is on the screen for the 1.5 s the first digit waits for a second one. A slow runner reads the screen later
+        // than that (the run that failed here was at this line after 167 s; the whole test took 112–131 s on others) and
+        // sees the channel the digit tuned to instead, which is what the next line waits for: the digit was typed either
+        // way, and if it was not, neither is there.
+        let overlay = app.descendants(matching: .any)["channel.number"].waitForExistence(timeout: 1)
         snapshot("rt-82-numberpad-1")
-        XCTAssertTrue(picture("1 · Все фильмы").waitForExistence(timeout: 10), "1 and the pause did not tune to channel 1")
+        XCTAssertTrue(picture("1 · Все фильмы").waitForExistence(timeout: 10),
+                      overlay ? "1 and the pause did not tune to channel 1" : "no «1_» overlay, and 1 did not tune to channel 1")
         snapshot("rt-84-player-number-after-pause")
 
         // 25 is the adult channel: not from All.
