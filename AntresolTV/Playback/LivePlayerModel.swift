@@ -6,28 +6,21 @@ import Observation
 import os
 import UIKit
 
-/// The live player of a channel («ТВ»): starts the channel's stream (waiting while the
-/// server starts its encoder), plays it at the live edge and zaps to the neighbouring
-/// channels of the list it was opened from (all, favourites or a theme) in its order, or to a
-/// channel picked in the mini-guide. The channel's guide (on now, next) and the list are
-/// refreshed every 30 s.
+/// The live player of a channel («ТВ»): starts the channel's stream (waiting while the server
+/// starts its encoder), plays it at the live edge and zaps through the list it was opened from
+/// (all, favourites or a theme), or to a channel picked in the mini-guide. The channel's guide
+/// and the list refresh every 30 s.
 ///
-/// TV is TV: every request goes through `ChannelService`. Nothing here reports progress or
-/// playback, saves a resume point, marks anything watched, remembers tracks on the server
-/// or scrobbles; the audio and subtitle picks live in this session only. The writes are the
-/// star (favourites) and the last channel (on tune-in).
+/// TV is TV: every request goes through `ChannelService`; nothing here reports progress, saves a
+/// resume point, marks anything watched or scrobbles, and audio and subtitle picks live in this
+/// session only. The writes are the star (favourites) and the last channel (on tune-in).
 ///
-/// An external channel (an admin's M3U / Xtream source) plays the provider's URL
-/// directly, with the User-Agent / Referer its playlist asked for (AVURLAsset options);
-/// only the server's redirect form (`/api/channels/live/ext/…`) carries the media key. A
-/// source that fails, ends at once or does not start in 20 s gives way to the next fallback;
-/// when none plays, «This channel won’t open right now» once (no retry loop; Try Again and
-/// Up / Down are the viewer's). Its audio and subtitles are the stream's own options; the
-/// pick is kept per channel on this device (`ExternalTrackMemory`), never sent.
-///
-/// Zapping never goes black: there are two players, each with its own layer. The new
-/// channel loads into the one underneath while the other holds its last frame (paused,
-/// dimmed by the view); they swap once the new picture's first frame is ready.
+/// An external channel (an admin's M3U / Xtream source) plays the provider's URL directly, with
+/// the headers its playlist asked for; only the server's redirect form carries the media key. A
+/// source that fails, ends at once or does not start in 20 s gives way to the next fallback; when
+/// none plays, the failure shows once (no retry loop). Zapping never goes black: the new channel
+/// loads into the second player while the first holds its last frame, and they swap on the new
+/// picture's first frame.
 @MainActor
 @Observable
 final class LivePlayerModel {
@@ -214,9 +207,11 @@ final class LivePlayerModel {
             // the stream may have started before the profile's languages came: choose again
             self?.applyTracks(force: true)
         }
+        // Ends with the model: `stop()` cancels it, and a model released without `stop()` ends it
+        // here (`self?.refresh()` is nil), instead of the loop waking every 30 s for nothing.
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refresh()
+                guard await self?.refresh() != nil else { return }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
