@@ -181,6 +181,26 @@ enum Theme {
         static let lyricsTrackTitle = Font.system(size: 28, weight: .semibold)
         /// The TV sign-in code ("ABC 234"), read off the screen and typed on a phone.
         static let pairingCode = Font.system(size: 96, weight: .bold, design: .rounded).monospacedDigit()
+        /// A channel's name in the TV tab's list (the guide's rows are a step smaller), and the second line
+        /// of the list's row: what is on now.
+        static let rowTitle = Font.system(size: 28, weight: .semibold)
+        static let rowTitleCompact = Font.system(size: 26, weight: .semibold)
+        static let rowSubtitle = Font.system(size: 24, weight: .regular)
+        /// The song title at the head of the music player's page.
+        static let nowPlayingTitle = Font.system(size: 44, weight: .bold)
+        /// The channel number on the live banner, and the one typed on the number pad.
+        static let bannerNumber = Font.system(size: 76, weight: .semibold)
+        static let numberEntry = Font.system(size: 88, weight: .bold, design: .rounded)
+        /// "Antresol" on the splash screen.
+        static let wordmark = Font.system(size: 76, weight: .bold)
+
+        /// SF Symbols beside text, one size per step; a mark that has to be heavier (a check, a chevron)
+        /// takes `.weight(.bold)`. Symbols that are artwork in themselves (an empty state's, 56 pt and
+        /// more) are sized where they are drawn.
+        static let glyphSmall = Font.system(size: 18, weight: .semibold)
+        static let glyphMedium = Font.system(size: 22, weight: .semibold)
+        static let glyphLarge = Font.system(size: 26, weight: .semibold)
+        static let glyphXLarge = Font.system(size: 30, weight: .semibold)
 
         static func avatarInitial(size: CGFloat) -> Font {
             .system(size: size * 0.44, weight: .semibold, design: .rounded)

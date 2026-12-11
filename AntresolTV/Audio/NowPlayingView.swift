@@ -128,7 +128,7 @@ private struct NowPlayingContent: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: item.title)
-                    .font(.system(size: 44, weight: .bold))
+                    .font(Theme.Typography.nowPlayingTitle)
                     .foregroundStyle(Theme.Colors.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

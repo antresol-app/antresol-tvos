@@ -360,14 +360,14 @@ private struct FallbackRowLabel: View {
     var body: some View {
         HStack(spacing: 28) {
             Image(systemName: systemImage)
-                .font(.system(size: 30, weight: .semibold))
+                .font(Theme.Typography.glyphXLarge)
                 .frame(width: 44)
                 .accessibilityHidden(true)
             Text(title)
                 .lineLimit(1)
             Spacer(minLength: 24)
             Image(systemName: "chevron.right")
-                .font(.system(size: 26, weight: .semibold))
+                .font(Theme.Typography.glyphLarge)
                 .opacity(0.5)
                 .accessibilityHidden(true)
         }
@@ -383,7 +383,7 @@ private struct DiscoveredServerLabel: View {
     var body: some View {
         HStack(spacing: 28) {
             Image(systemName: "server.rack")
-                .font(.system(size: 30, weight: .semibold))
+                .font(Theme.Typography.glyphXLarge)
                 .frame(width: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
@@ -399,7 +399,7 @@ private struct DiscoveredServerLabel: View {
                 ProgressView()
             } else {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(Theme.Typography.glyphLarge)
                     .opacity(0.5)
                     .accessibilityHidden(true)
             }

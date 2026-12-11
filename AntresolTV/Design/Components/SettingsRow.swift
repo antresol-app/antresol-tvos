@@ -53,7 +53,7 @@ struct SettingsRowLabel: View {
             }
             if let symbol {
                 Image(systemName: symbol)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(Theme.Typography.glyphLarge)
                     .opacity(symbol == "chevron.right" ? 0.5 : 1)
                     .accessibilityHidden(symbol == "chevron.right")
             }

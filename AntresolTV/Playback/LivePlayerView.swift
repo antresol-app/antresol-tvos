@@ -179,7 +179,7 @@ private struct LiveBanner: View {
                 }
                 HStack(alignment: .center, spacing: 44) {
                     Text(verbatim: String(model.channel.number))
-                        .font(.system(size: 76, weight: .semibold))
+                        .font(Theme.Typography.bannerNumber)
                         .monospacedDigit()
                         .foregroundStyle(Theme.Colors.label2)
                         .frame(minWidth: 120, alignment: .trailing)
@@ -194,7 +194,7 @@ private struct LiveBanner: View {
                                 .lineLimit(1)
                             if model.isFavorite {
                                 Image(systemName: "star.fill")
-                                    .font(.system(size: 22, weight: .semibold))
+                                    .font(Theme.Typography.glyphMedium)
                                     .foregroundStyle(Theme.Colors.label2)
                             }
                             if model.isBehindLive { GoLiveBadge() } else { LiveBadge() }
@@ -494,7 +494,7 @@ private struct TrackMenu: View {
         Button(action: action) {
             HStack(spacing: 18) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(Theme.Typography.glyphMedium.weight(.bold))
                     .opacity(isOn ? 1 : 0)
                     .frame(width: 28)
                 Text(verbatim: title)
@@ -539,7 +539,7 @@ private struct HintLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 14) {
             configuration.icon
-                .font(.system(size: 20, weight: .bold))
+                .font(Theme.Typography.glyphMedium.weight(.bold))
                 .frame(width: 44, height: 44)
                 .glassSurface(in: Circle(), highlighted: false, interactive: false)
             configuration.title
@@ -669,7 +669,7 @@ private struct LiveChannelPanel: View {
                             } label: {
                                 HStack(spacing: 16) {
                                     Image(systemName: "checkmark")
-                                        .font(.system(size: 20, weight: .bold))
+                                        .font(Theme.Typography.glyphMedium.weight(.bold))
                                         .opacity(option.filter == model.filter ? 1 : 0)
                                         .frame(width: 24)
                                     Text(verbatim: option.title(in: model.categories))
@@ -729,7 +729,7 @@ private struct PanelChannelRow: View {
                     HStack(spacing: 10) {
                         if isCurrent {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(Theme.Typography.glyphSmall.weight(.bold))
                                 .accessibilityLabel(Text("Now Watching"))
                         }
                         Text(verbatim: channel.name)
@@ -737,7 +737,7 @@ private struct PanelChannelRow: View {
                             .lineLimit(1)
                         if channel.favorite {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(Theme.Typography.glyphSmall)
                                 .opacity(0.7)
                         }
                     }

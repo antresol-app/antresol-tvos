@@ -160,7 +160,7 @@ private struct BrowseTileView: View {
         // title sits on the same line whatever the symbol's height.
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: tile.systemImage)
-                .font(.system(size: 30, weight: .semibold))
+                .font(Theme.Typography.glyphXLarge)
                 .foregroundStyle(Theme.Colors.label)
                 .frame(height: 36, alignment: .leading)
             Spacer(minLength: 8)

@@ -159,7 +159,7 @@ struct GuideView: View {
                         .frame(width: 2, height: 20)
                         .offset(x: x - 1, y: 14)
                     Text(verbatim: date.clock(locale))
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(Theme.Typography.eyebrow)
                         .monospacedDigit()
                         .foregroundStyle(Theme.Colors.label3)
                         .fixedSize()
@@ -201,7 +201,7 @@ struct GuideView: View {
         let isCurrent = row.programs.contains { Self.focusKey(row.id, $0) == focused } || focused == Self.emptyKey(row.id)
         return HStack(spacing: 18) {
             Text(verbatim: String(row.number))
-                .font(.system(size: 30, weight: .semibold))
+                .font(Theme.Typography.headline)
                 .monospacedDigit()
                 .foregroundStyle(Theme.Colors.label3)
                 // external channels start at 100: room for three digits, a fourth fits by shrinking
@@ -210,7 +210,7 @@ struct GuideView: View {
                 .frame(width: 76, alignment: .trailing)
             ChannelLogo(row.channel, height: 36)
             Text(verbatim: row.name)
-                .font(.system(size: 26, weight: .semibold))
+                .font(Theme.Typography.rowTitleCompact)
                 .foregroundStyle(isCurrent ? Theme.Colors.label : Theme.Colors.label2)
                 // One clean line: a long name ends in an ellipsis, never hyphenated.
                 .lineLimit(1)
@@ -218,7 +218,7 @@ struct GuideView: View {
             Spacer(minLength: 0)
             if row.favorite {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(Theme.Typography.glyphSmall)
                     .foregroundStyle(Theme.Colors.label3)
                     .accessibilityLabel(Text("Favorite Channel"))
             }
@@ -441,15 +441,15 @@ private struct GuideBlock: View {
                     HStack(spacing: 8) {
                         if continuesBefore {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(Theme.Typography.glyphSmall.weight(.bold))
                         }
                         Text(verbatim: program.title)
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(Theme.Typography.cardTitle)
                             .lineLimit(1)
                     }
                     .foregroundStyle(isFocused ? Theme.Colors.labelInverse : (isPast ? Theme.Colors.label3 : Theme.Colors.label))
                     Text(verbatim: program.subtitle.isEmpty ? program.timeRange(locale) : "\(program.timeRange(locale)) · \(program.subtitle)")
-                        .font(.system(size: 20, weight: .regular))
+                        .font(Theme.Typography.cardMeta)
                         .monospacedDigit()
                         .lineLimit(1)
                         .foregroundStyle(isFocused ? Theme.Colors.labelInverse.opacity(0.6) : Theme.Colors.label3)

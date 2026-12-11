@@ -285,7 +285,7 @@ struct ProfileTile: View {
                     .multilineTextAlignment(.center)
                 if showsLock {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(Theme.Typography.glyphMedium)
                         .foregroundStyle(Theme.Colors.label3)
                         .accessibilityLabel(Text("Password protected"))
                 }

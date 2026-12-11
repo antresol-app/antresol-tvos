@@ -101,7 +101,7 @@ private struct WayPlayButtons: View {
                 WayMenuItems(menu: menu, target: target, card: card)
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 30, weight: .semibold))
+                    .font(Theme.Typography.glyphXLarge)
             }
             .buttonStyle(PillButtonStyle(kind: kind, segment: .trailing))
             .accessibilityLabel(Text("Ways to Watch"))

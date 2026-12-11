@@ -19,7 +19,7 @@ struct SplashView: View {
                         .scaledToFit()
                         .frame(width: 140, height: 140)
                     Text(verbatim: "Antresol")
-                        .font(.system(size: 76, weight: .bold))
+                        .font(Theme.Typography.wordmark)
                         .foregroundStyle(Theme.Colors.label)
                 }
                 Group {

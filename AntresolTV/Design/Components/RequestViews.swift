@@ -88,7 +88,7 @@ struct RequestCandidateCard: View {
             .overlay(alignment: .topTrailing) {
                 if let request {
                     Image(systemName: request.status.symbol)
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(Theme.Typography.glyphXLarge)
                         .foregroundStyle(Theme.Colors.label)
                         .padding(14)
                         .background(Theme.Colors.scrimStrong, in: Circle())

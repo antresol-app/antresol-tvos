@@ -18,7 +18,7 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Cell: View>: View {
                     HStack(spacing: 14) {
                         Text(verbatim: title)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(Theme.Typography.glyphXLarge.weight(.bold))
                     }
                 }
                 .buttonStyle(ShelfTitleButtonStyle())

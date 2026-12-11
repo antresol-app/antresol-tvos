@@ -186,7 +186,7 @@ struct FamilyLineLabel: View {
                 .font(Theme.Typography.meta)
             }
             Image(systemName: "chevron.right")
-                .font(.system(size: 22, weight: .bold))
+                .font(Theme.Typography.glyphMedium.weight(.bold))
                 .opacity(0.6)
         }
         .accessibilityElement(children: .ignore)

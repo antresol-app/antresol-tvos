@@ -291,7 +291,7 @@ private struct CategoryButton: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: "list.bullet")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(Theme.Typography.glyphLarge)
                 Text(verbatim: title)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -299,7 +299,7 @@ private struct CategoryButton: View {
                     .monospacedDigit()
                     .opacity(0.6)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(Theme.Typography.glyphMedium.weight(.bold))
             }
             .frame(maxWidth: 560)
             .fixedSize(horizontal: true, vertical: false)
@@ -412,7 +412,7 @@ private struct CategoriesPanel: View {
         } label: {
             HStack(spacing: 18) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(Theme.Typography.glyphMedium.weight(.bold))
                     .opacity(isOn ? 1 : 0)
                     .frame(width: 28)
                 Text(verbatim: title)
@@ -616,7 +616,7 @@ struct ChannelRow: View {
             let program = channel.program(at: context.date)
             HStack(alignment: .center, spacing: 22) {
                 Text(verbatim: String(channel.number))
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(Theme.Typography.headline)
                     .monospacedDigit()
                     .foregroundStyle(secondary)
                     // external channels start at 100: room for three digits, a fourth fits by shrinking
@@ -627,18 +627,18 @@ struct ChannelRow: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
                         Text(verbatim: channel.name)
-                            .font(.system(size: 28, weight: .semibold))
+                            .font(Theme.Typography.rowTitle)
                             .foregroundStyle(primary)
                             .lineLimit(1)
                         if channel.favorite {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(Theme.Typography.glyphSmall)
                                 .foregroundStyle(secondary)
                                 .accessibilityLabel(Text("Favorite Channel"))
                         }
                     }
                     Text(verbatim: program?.fullTitle ?? String(localized: "Nothing on now", bundle: .localized))
-                        .font(.system(size: 24, weight: .regular))
+                        .font(Theme.Typography.rowSubtitle)
                         .foregroundStyle(primary.opacity(0.8))
                         .lineLimit(showsStill ? 2 : 1)
                         .truncationMode(.tail)
@@ -754,7 +754,7 @@ private struct ProgrammeCard: View {
                             .lineLimit(1)
                         if channel.favorite {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 20, weight: .semibold))
+                                .font(Theme.Typography.glyphSmall)
                                 .foregroundStyle(Theme.Colors.label2)
                         }
                     }

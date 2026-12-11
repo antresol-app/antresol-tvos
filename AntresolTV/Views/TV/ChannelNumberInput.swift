@@ -95,7 +95,7 @@ struct ChannelNumberOverlay: View {
                 Spacer()
                 if let entry = input.entry {
                     Text(verbatim: entry.display)
-                        .font(.system(size: 88, weight: .bold, design: .rounded))
+                        .font(Theme.Typography.numberEntry)
                         .monospacedDigit()
                         .foregroundStyle(Theme.Colors.label)
                         .padding(.horizontal, 44)

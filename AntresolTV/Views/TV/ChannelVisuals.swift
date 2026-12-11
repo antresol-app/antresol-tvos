@@ -123,7 +123,7 @@ struct GoLiveBadge: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "forward.end.fill")
-                .font(.system(size: 18, weight: .semibold))
+                .font(Theme.Typography.glyphSmall)
             Text("Go Live")
                 .font(Theme.Typography.eyebrow)
                 .tracking(1.5)

@@ -124,7 +124,7 @@ private struct TrackRowLabel: View {
             Spacer(minLength: 20)
             if isStarred {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 22))
+                    .font(Theme.Typography.glyphMedium)
                     .foregroundStyle(isFocused ? Theme.Colors.labelInverse : Theme.Colors.orange)
                     .accessibilityLabel(Text("Favorite"))
             }
@@ -144,7 +144,7 @@ private struct TrackRowLabel: View {
             ZStack {
                 if isCurrent {
                     Image(systemName: "waveform")
-                        .font(.system(size: 26, weight: .semibold))
+                        .font(Theme.Typography.glyphLarge)
                         .foregroundStyle(isFocused ? Theme.Colors.labelInverse : Theme.Colors.accent)
                         .symbolEffect(.variableColor.iterative, isActive: !isFocused)
                         .accessibilityLabel(Text("Now Playing"))
@@ -162,7 +162,7 @@ private struct TrackRowLabel: View {
                     if isCurrent {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Colors.scrimStrong)
                         Image(systemName: "waveform")
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(Theme.Typography.glyphLarge)
                             .foregroundStyle(Theme.Colors.label)
                             .accessibilityLabel(Text("Now Playing"))
                     }
