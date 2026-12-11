@@ -45,7 +45,7 @@ struct LivePlayerView: View {
                     .ignoresSafeArea()
                 if model.isHoldingFrame {
                     // The previous channel's last frame, dimmed, with a quiet spinner.
-                    Color.black.opacity(0.45)
+                    Theme.Colors.scrimStrong
                         .ignoresSafeArea()
                         .overlay {
                             ProgressView()
@@ -252,7 +252,7 @@ private struct LiveBanner: View {
                 .padding(.vertical, 32)
                 .padding(.horizontal, 40)
                 // A dark backing keeps the glass legible over a bright, saturated picture.
-                .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous))
+                .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous))
                 .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous), highlighted: false, interactive: false)
                 .padding(.horizontal, Theme.Layout.margin)
                 .padding(.bottom, 60)
@@ -550,11 +550,9 @@ private struct HintLabelStyle: LabelStyle {
 /// A soft dark fade up from the bottom edge, so text and glass read over a bright picture.
 private struct BottomScrim: View {
     let height: CGFloat
-    /// The darkness at the bottom edge.
-    var depth: Double = 0.7
 
     var body: some View {
-        LinearGradient(colors: [.clear, .black.opacity(depth * 0.55), .black.opacity(depth)], startPoint: .top, endPoint: .bottom)
+        Theme.Gradients.bottomScrim
             .frame(height: height)
             .frame(maxWidth: .infinity)
             .allowsHitTesting(false)
@@ -589,8 +587,7 @@ private struct LiveChannelPanel: View {
         .padding(.top, 70)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(alignment: .leading) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.8), location: 0.75), .init(color: .clear, location: 1)],
-                           startPoint: .leading, endPoint: .trailing)
+            Theme.Gradients.listScrim
                 .frame(width: (model.showsCategories ? Self.categoryWidth + 12 : 0) + Self.channelWidth + Theme.Layout.margin + 220)
                 .allowsHitTesting(false)
         }

@@ -257,7 +257,7 @@ private struct NowPlayingBackground: View {
                     .opacity(isVivid ? 1 : 0.45)
                     .scaleEffect(isVivid ? 1.8 : 1.3)
             }
-            LinearGradient(colors: isVivid ? [.black.opacity(0.0), .black.opacity(0.3)] : [.black.opacity(0.25), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+            Theme.Gradients.coverWash(vivid: isVivid)
         }
         .animation(Theme.Motion.slowEaseOut, value: isVivid)
         .ignoresSafeArea()

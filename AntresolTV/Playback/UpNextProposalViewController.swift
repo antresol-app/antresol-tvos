@@ -79,12 +79,8 @@ private struct UpNextPanel: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.55), .black.opacity(0.9)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Theme.Gradients.scrim
+                .ignoresSafeArea()
 
             HStack(alignment: .bottom, spacing: 44) {
                 thumbnail

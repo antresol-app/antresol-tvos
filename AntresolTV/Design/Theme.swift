@@ -40,6 +40,8 @@ enum Theme {
         /// channel number, the TV list's header), and the stronger one under a label or a dimmed page.
         static let scrim = Color.black.opacity(0.35)
         static let scrimStrong = Color.black.opacity(0.55)
+        /// The heaviest: under a block of text on a bright picture (the foot of a card, a side panel).
+        static let scrimHeavy = Color.black.opacity(0.75)
     }
 
     enum Gradients {
@@ -70,12 +72,79 @@ enum Theme {
             )
         }
 
+        // The scrims below are made of `Colors.scrim`, `scrimStrong` and `scrimHeavy`: a darkening over
+        // artwork or video gets its stops here, not from a black with an alpha of its own.
+
         /// Bottom fade used under titles laid over artwork.
         static let scrim = LinearGradient(
-            colors: [.clear, .black.opacity(0.75)],
+            colors: [.clear, Colors.scrimHeavy],
             startPoint: .center,
             endPoint: .bottom
         )
+
+        /// The same fade as a view of its own: a band along a player's bottom edge.
+        static let bottomScrim = LinearGradient(
+            colors: [.clear, Colors.scrimHeavy],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        /// A dark side behind text at a picture's leading edge: heavy at the edge, light about
+        /// halfway, gone by 80 % of the width.
+        static let leadingScrim = LinearGradient(
+            colors: [Colors.scrimHeavy, Colors.scrim, .clear],
+            startPoint: .leading,
+            endPoint: UnitPoint(x: 0.8, y: 0.5)
+        )
+
+        /// The fade into the page's black along the bottom of a backdrop, from `start` (a share of
+        /// its height) down.
+        static func pageFade(from start: CGFloat) -> LinearGradient {
+            LinearGradient(
+                stops: [.init(color: .clear, location: start), .init(color: Colors.background, location: 1)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+
+        /// The page seen behind a side panel: dimmed, most beside the panel.
+        static let sidePanelScrim = LinearGradient(
+            colors: [Colors.scrimHeavy, Colors.scrim],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+
+        /// Behind a list laid over live video: heavy over the list, fading out past its right edge.
+        static let listScrim = LinearGradient(
+            stops: [
+                .init(color: Colors.scrimHeavy, location: 0),
+                .init(color: Colors.scrimHeavy, location: 0.75),
+                .init(color: .clear, location: 1),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+
+        /// Under the text on the lower part of a programme's picture: clear above, black at the foot.
+        static let captionScrim = LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0.3),
+                .init(color: Colors.scrimHeavy, location: 0.62),
+                .init(color: Colors.background, location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        /// The darkening over the blurred cover behind the music player: little over a vivid
+        /// cover, more (and from the top) over a calm one.
+        static func coverWash(vivid: Bool) -> LinearGradient {
+            LinearGradient(
+                colors: vivid ? [.clear, Colors.scrim] : [Colors.scrim, Colors.scrimHeavy],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
     }
 
     enum Typography {

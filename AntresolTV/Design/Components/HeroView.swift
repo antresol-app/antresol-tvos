@@ -288,16 +288,8 @@ struct HeroBackground: View {
                         )
                     )
             }
-            LinearGradient(
-                colors: [.black.opacity(0.8), .black.opacity(0.25), .clear],
-                startPoint: .leading,
-                endPoint: UnitPoint(x: 0.75, y: 0.5)
-            )
-            LinearGradient(
-                stops: [.init(color: .clear, location: 0.5), .init(color: .black, location: 1)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            Theme.Gradients.leadingScrim
+            Theme.Gradients.pageFade(from: 0.5)
         }
         .animation(Theme.Motion.slowEaseOut, value: tint)
         .task(id: tintSource) { await loadTint() }

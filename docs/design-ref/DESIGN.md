@@ -52,7 +52,9 @@ Focus, shadow and scrim values are tokens, not literals in the views:
   `focusShadow(_:isFocused:)` (nothing at rest) or `softShadow(_:)` (always on, `title`). A card's
   shadow keeps its size: the faint one at rest (`cardRest`) fades out as the lifted one (`card`) fades in,
   because a blur radius that grows is drawn again on every frame.
-- `Theme.Colors.scrim` and `scrimStrong`: the dark plate behind text over video or artwork.
+- `Theme.Colors.scrim`, `scrimStrong` and `scrimHeavy` (black at 35, 55 and 75 %): the dark plate behind text over video
+  or artwork. A fade over a picture is a `Theme.Gradients` preset made of them (`scrim`, `bottomScrim`, `leadingScrim`,
+  `pageFade(from:)`, `sidePanelScrim`, `listScrim`, `captionScrim`, `coverWash(vivid:)`), not a black with an alpha of its own.
 - `focusPlate(...)` (ListRow.swift) is the focus of every full-width row: the lit plate, the lift and the shadow.
 
 A new control takes its scale and shadow from these; a new value is added here first.

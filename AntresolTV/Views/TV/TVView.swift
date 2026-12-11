@@ -394,7 +394,7 @@ private struct CategoriesPanel: View {
         }
         .background {
             // The page stays visible behind, dimmed.
-            LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.2)], startPoint: .leading, endPoint: .trailing)
+            Theme.Gradients.sidePanelScrim
                 .ignoresSafeArea()
         }
         .ignoresSafeArea()
@@ -681,15 +681,7 @@ private struct ProgrammeCard: View {
                 Theme.Colors.elevated
                 ProgrammeStill(program: program, maxPixelSize: 1500, cornerRadius: 0)
                 // Clear over the picture's upper part, dark under the text.
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0), location: 0),
-                        .init(color: .black.opacity(0.05), location: 0.3),
-                        .init(color: .black.opacity(0.82), location: 0.62),
-                        .init(color: .black.opacity(0.97), location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
+                Theme.Gradients.captionScrim
                 VStack(alignment: .leading, spacing: 12) {
                     if let program {
                         if !program.metaLine.isEmpty {

@@ -160,7 +160,7 @@ private struct TrackRowLabel: View {
                 .frame(width: 64, height: 64)
                 .overlay {
                     if isCurrent {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.5))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Colors.scrimStrong)
                         Image(systemName: "waveform")
                             .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(.white)

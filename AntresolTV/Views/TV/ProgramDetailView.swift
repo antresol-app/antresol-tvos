@@ -144,8 +144,8 @@ private struct ProgramBackdrop: View {
                     .padding(.top, 140)
                     .padding(.trailing, 220)
             }
-            LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.35), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
-            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+            Theme.Gradients.leadingScrim
+            Theme.Gradients.pageFade(from: 0.35)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

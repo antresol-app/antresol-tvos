@@ -91,7 +91,7 @@ struct RequestCandidateCard: View {
                         .font(.system(size: 30, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(14)
-                        .background(Color.black.opacity(0.55), in: Circle())
+                        .background(Theme.Colors.scrimStrong, in: Circle())
                         .padding(12)
                 }
             }

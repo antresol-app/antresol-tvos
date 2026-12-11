@@ -268,7 +268,7 @@ struct ProfileTile: View {
             avatar
                 .overlay {
                     if isBusy {
-                        Circle().fill(.black.opacity(0.45))
+                        Circle().fill(Theme.Colors.scrimStrong)
                         ProgressView()
                     }
                 }
