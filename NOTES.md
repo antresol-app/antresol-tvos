@@ -1851,3 +1851,37 @@ the reason when the TV's profile may not play it, 409 the addon's refusal; `…/
   a run error after the place was taken, pick, 401 and 403 `remote-passwordless` on the run and on the place, the server out
   of reach), `FamilyTests` (title family and adopt, an older core is empty, a refusal is the
   addon's words), `FamilyContinueTests` (a kid's own mark, `OwnMarkError.noMark`).
+
+## Review round, 2026-12-11 (palette tokens, dead code)
+
+A review of the app against the palette (web and iOS tokens) found literals where `Theme` has, or should have, a token. What
+changed (several commits on `fix/review-dec11`):
+
+- **Scrims.** `Colors.scrimHeavy` (0.75) beside `scrim` (0.35) and `scrimStrong` (0.55); the ten hand-written black fades are
+  `Theme.Gradients` presets (`bottomScrim`, `leadingScrim`, `pageFade(from:)`, `sidePanelScrim`, `listScrim`, `captionScrim`,
+  `coverWash(vivid:)` and the old `scrim`). Their stops moved to the nearest token (by 0.2 at most); the 0.45 and 0.5 plates are
+  `scrimStrong`, the 0.3 one `scrim`. Masks (`.black`/`.clear` stops that fade a view out) are not scrims and stay.
+- **White.** `Colors.focusPlate` is the lit white of a focus; text and glyphs over artwork are `label` (#F5F5F7), not pure white.
+  `mediaFill` (0.22) is a track on media, `mediaFillSubtle` (0.12) the quieter step, `labelInverse3` the unfilled part of a bar
+  on a white plate. `ProgressCapsule` (Design/Components) replaces `ProgressBar`, `LiveProgressBar` and the scrub bar's capsule.
+- **Fills.** `Colors.fill` and `fillSecondary` are `fill1` and `fill3` (the web's names; the value of the TV's `fillSecondary` is
+  the web's fill-3, not a second step), and `fill2` (0.24) and `fill4` (0.10) exist now. The rename was mechanical (nine uses, all
+  `Theme.Colors.…`), with no value changed.
+- **Type.** 40 of the 55 literal `.font(.system(size:))` calls are tokens: text sizes (`rowTitle`, `rowTitleCompact`,
+  `rowSubtitle`, `nowPlayingTitle`, `bannerNumber`, `numberEntry`, `wordmark`) and four glyph sizes (`glyphSmall` 18,
+  `glyphMedium` 22, `glyphLarge` 26, `glyphXLarge` 30, `.weight(.bold)` for a check or a chevron). The 15 left are artwork
+  symbols (56 to 260 pt) and sizes derived from the size of what they sit in.
+- **Code.** The live player's 30 s refresh loop ends when the model is gone (it used to wake every 30 s for nothing); the disk
+  image cache is trimmed every 48 MB written, not only at launch; `onOffText(_:)` for the settings switches, and
+  `PlaybackTime.clock` is the Kit's formatter. Dead: `ItemKind.isMusic`, `ShelfID.recentAlbums`, `AlbumSort.frequent` (the
+  server still takes it), `AvatarPreset.angleDegrees`, `TVSetupHandler.currentNonce` and four strings.
+
+Left as they were, on purpose or for another round:
+
+- Focus rims with their own alpha (`cardLift` 0.85 / 0.08, the facts card 0.35 / 0.06), and the black shadows' alphas: they are
+  the lift's, not a fill.
+- Layout: no `Theme.Spacing` scale (the 28/24/20/14/10 gaps and the 9/14/18/22 paddings), and the radii 8, 10, 14, 16 beside
+  `Theme.Radius`. The brand glow of `OnboardingBackground` repeats the two brand hexes of `Gradients.brand`. The Top Shelf's
+  `UIColor(0x1C1C1E)` mirrors `Colors.elevated` (the extension cannot import `Theme`).
+- Kit members used only by tests (`ChannelService.tuneIn`, `startLiveChannel`, `hasJump`, `isTerminal`,
+  `DeviceSession.displayOrder`) and the long comments of `LiveRenditions`, `ChannelEPG` and `EventStreamLoop`: not touched.

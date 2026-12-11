@@ -56,5 +56,11 @@ Focus, shadow and scrim values are tokens, not literals in the views:
   or artwork. A fade over a picture is a `Theme.Gradients` preset made of them (`scrim`, `bottomScrim`, `leadingScrim`,
   `pageFade(from:)`, `sidePanelScrim`, `listScrim`, `captionScrim`, `coverWash(vivid:)`), not a black with an alpha of its own.
 - `focusPlate(...)` (ListRow.swift) is the focus of every full-width row: the lit plate, the lift and the shadow.
+- `Theme.Colors.focusPlate` is the lit white of a focus (it takes `labelInverse` text); text over artwork is `label`, not
+  pure white. `fill1` to `fill4` are the system fills (the web's names), `mediaFill` (0.22) and `mediaFillSubtle` (0.12) a track
+  or a tile on media, `labelInverse3` the unfilled part of a bar on a white plate (`ProgressCapsule`).
+- Type: text sizes are `Theme.Typography` tokens, and so are the symbols beside text (`glyphSmall` 18, `glyphMedium` 22,
+  `glyphLarge` 26, `glyphXLarge` 30; `.weight(.bold)` for a check or a chevron). A symbol that is artwork (56 pt and more)
+  and a size derived from the size of what it sits in are the only `.font(.system(size:))` left in the views.
 
 A new control takes its scale and shadow from these; a new value is added here first.
