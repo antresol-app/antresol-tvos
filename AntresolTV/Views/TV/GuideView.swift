@@ -412,7 +412,7 @@ private struct GuideBlockBody: View {
         configuration.label
             .environment(\.isCardFocused, isFocused)
             .foregroundStyle(isFocused ? Theme.Colors.labelInverse : Theme.Colors.label3)
-            .background(isFocused ? Color.white : fill, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+            .background(isFocused ? Theme.Colors.focusPlate : fill, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .scaleEffect(configuration.isPressed ? Theme.Motion.Press.block : (isFocused ? Theme.Motion.Focus.block : 1))
             .focusShadow(Theme.Shadow.block, isFocused: isFocused)

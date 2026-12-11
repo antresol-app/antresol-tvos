@@ -19,7 +19,7 @@ struct CardArtwork: View {
             if showsPlaceholderTitle {
                 Text(verbatim: title)
                     .font(Theme.Typography.overlayTitle)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Colors.label)
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .padding(22)

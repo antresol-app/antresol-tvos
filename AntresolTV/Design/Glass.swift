@@ -15,7 +15,7 @@ extension View {
             self.glassEffect(Self.glass(highlighted: highlighted, prominent: prominent, interactive: interactive), in: shape)
         } else {
             self
-                .background(highlighted || prominent ? Color.white : Theme.Colors.glassFill, in: shape)
+                .background(highlighted || prominent ? Theme.Colors.focusPlate : Theme.Colors.glassFill, in: shape)
                 .overlay(shape.strokeBorder(highlighted || prominent ? .clear : Theme.Colors.glassBorder, lineWidth: 1.5))
         }
     }
@@ -24,7 +24,7 @@ extension View {
     private static func glass(highlighted: Bool, prominent: Bool, interactive: Bool) -> Glass {
         let glass: Glass
         if highlighted {
-            glass = .regular.tint(.white)
+            glass = .regular.tint(Theme.Colors.focusPlate)
         } else if prominent {
             // The primary action (Play) stays a near-white pill at rest, like the TV app's;
             // focus adds the lift and shadow.

@@ -22,7 +22,7 @@ struct AvatarView: View {
             .overlay {
                 Text(initial)
                     .font(Theme.Typography.avatarInitial(size: size))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Colors.label)
                     .minimumScaleFactor(0.5)
             }
             .overlay {

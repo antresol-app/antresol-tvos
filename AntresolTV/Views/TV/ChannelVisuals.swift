@@ -77,7 +77,7 @@ struct ChannelTile: View {
             .overlay {
                 Text(verbatim: monogram)
                     .font(.system(size: height * 0.44, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Colors.label)
                     .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

@@ -24,6 +24,9 @@ enum Theme {
         static let hairline = Color.white.opacity(0.12)
         static let glassFill = Color(hex: 0x1C1C20).opacity(0.92)
         static let glassBorder = Color.white.opacity(0.08)
+        /// The plate of a focused control (a pill, a row, a guide block, a segment): lit white, which takes
+        /// `labelInverse` text.
+        static let focusPlate = Color.white
         /// Glass tint of the primary pill (Play) at rest: near-white, like the TV app's.
         static let glassProminentTint = Color.white.opacity(0.94)
         /// A focused but unselected option of a segmented pill.

@@ -273,7 +273,7 @@ struct ProfileTile: View {
                     }
                 }
                 .overlay(
-                    Circle().strokeBorder(.white.opacity(isFocused ? 0.95 : 0), lineWidth: 6)
+                    Circle().strokeBorder(Theme.Colors.focusPlate.opacity(isFocused ? 1 : 0), lineWidth: 6)
                         .padding(-12)
                 )
                 .scaleEffect(isFocused ? Theme.Motion.Focus.tile : 1)

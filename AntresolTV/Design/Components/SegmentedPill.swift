@@ -62,7 +62,7 @@ private struct SegmentBody: View {
     }
 
     private var plate: Color {
-        if isSelected { return .white }
+        if isSelected { return Theme.Colors.focusPlate }
         return isFocused ? Theme.Colors.segmentFocusTint : .clear
     }
 

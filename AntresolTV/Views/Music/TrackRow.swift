@@ -163,7 +163,7 @@ private struct TrackRowLabel: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Colors.scrimStrong)
                         Image(systemName: "waveform")
                             .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.Colors.label)
                             .accessibilityLabel(Text("Now Playing"))
                     }
                 }

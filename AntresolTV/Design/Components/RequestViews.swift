@@ -89,7 +89,7 @@ struct RequestCandidateCard: View {
                 if let request {
                     Image(systemName: request.status.symbol)
                         .font(.system(size: 30, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.Colors.label)
                         .padding(14)
                         .background(Theme.Colors.scrimStrong, in: Circle())
                         .padding(12)

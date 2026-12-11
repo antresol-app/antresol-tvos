@@ -37,7 +37,7 @@ private struct CastCell: View {
                 Circle().fill(Theme.Gradients.placeholder(key: member.name))
                 Text(verbatim: initials)
                     .font(Theme.Typography.avatarInitial(size: size * 0.8))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Colors.label)
                 if !member.photo.isEmpty {
                     // Covers the initials once it loads; a missing portrait leaves them.
                     RemoteImage(path: member.photo, maxPixelSize: size * 2)

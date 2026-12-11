@@ -416,7 +416,7 @@ private struct GenreTile: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: genre.name)
                 .font(Theme.Typography.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.Colors.label)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
             Text(verbatim: metaLine([
@@ -424,7 +424,7 @@ private struct GenreTile: View {
                 genre.songs > 0 ? String(localized: "\(genre.songs) songs", bundle: .localized) : "",
             ]))
             .font(Theme.Typography.cardMeta)
-            .foregroundStyle(.white.opacity(0.8))
+            .foregroundStyle(Theme.Colors.label2)
         }
         .padding(28)
         .frame(width: 410, height: 180, alignment: .bottomLeading)

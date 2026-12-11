@@ -487,7 +487,7 @@ private struct SyncedLyrics: View {
                         // others translucent over the artwork colour.
                         Text(verbatim: line.text.isEmpty ? "♪" : line.text)
                             .font(Theme.Typography.lyricLine)
-                            .foregroundStyle(index == current ? Color.white : Theme.Colors.lyricInactive)
+                            .foregroundStyle(index == current ? Theme.Colors.label : Theme.Colors.lyricInactive)
                             .blur(radius: index == current ? 0 : 0.6)
                             .scaleEffect(index == current ? 1 : 0.97, anchor: .leading)
                             .animation(Theme.Motion.easeOut, value: current)
@@ -532,7 +532,7 @@ private struct LyricLineView: View {
     var body: some View {
         Text(verbatim: text.isEmpty ? " " : text)
             .font(Theme.Typography.lyricPlainLine)
-            .foregroundStyle(isFocused ? Color.white : Theme.Colors.lyricInactive)
+            .foregroundStyle(isFocused ? Theme.Colors.label : Theme.Colors.lyricInactive)
             .frame(maxWidth: .infinity, alignment: .leading)
             .focusable()
             .focusEffectDisabled()

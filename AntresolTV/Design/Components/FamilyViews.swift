@@ -132,7 +132,7 @@ struct FamilyAvatar: View {
                     .foregroundStyle(Theme.Colors.labelInverse)
                     .frame(width: size * 0.4, height: size * 0.4)
                     .background(Theme.Colors.green, in: Circle())
-                    .overlay(Circle().strokeBorder(isFocused ? Color.white : Theme.Colors.background, lineWidth: 2.5))
+                    .overlay(Circle().strokeBorder(isFocused ? Theme.Colors.focusPlate : Theme.Colors.background, lineWidth: 2.5))
             }
         }
         .accessibilityHidden(true)

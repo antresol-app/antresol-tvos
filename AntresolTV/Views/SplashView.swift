@@ -20,17 +20,17 @@ struct SplashView: View {
                         .frame(width: 140, height: 140)
                     Text(verbatim: "Antresol")
                         .font(.system(size: 76, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.Colors.label)
                 }
                 Group {
                     if isWorking {
                         ProgressView()
-                            .tint(.white)
+                            .tint(Theme.Colors.label)
                     } else if let status {
                         VStack(spacing: 40) {
                             Text(status)
                                 .font(.headline)
-                                .foregroundStyle(.white.opacity(0.8))
+                                .foregroundStyle(Theme.Colors.label2)
                             HStack(spacing: 28) {
                                 if let retry {
                                     Button(action: retry) {

@@ -161,12 +161,12 @@ private struct BrowseTileView: View {
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: tile.systemImage)
                 .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(Theme.Colors.label)
                 .frame(height: 36, alignment: .leading)
             Spacer(minLength: 8)
             Text(tile.title)
                 .font(Theme.Typography.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.Colors.label)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
