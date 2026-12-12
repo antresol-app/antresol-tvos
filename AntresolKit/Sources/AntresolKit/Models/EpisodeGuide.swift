@@ -6,18 +6,63 @@ import Foundation
 public struct TrackingEpisodes: Decodable, Hashable, Sendable {
     public var title: TrackingTitle
     public var episodes: [TrackingEpisode]
+    /// An anime's own seasons over the same episodes (core 0.8.55+, omitted when the series has none):
+    /// TMDB lists such a series as one long season while its releases count several.
+    public var animeSeasons: [AnimeSeason]
 
-    public init(title: TrackingTitle, episodes: [TrackingEpisode]) {
+    public init(title: TrackingTitle, episodes: [TrackingEpisode], animeSeasons: [AnimeSeason] = []) {
         self.title = title
         self.episodes = episodes
+        self.animeSeasons = animeSeasons
     }
 
-    enum CodingKeys: String, CodingKey { case title, episodes }
+    enum CodingKeys: String, CodingKey { case title, episodes, animeSeasons }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = c.value(.title, default: TrackingTitle())
         episodes = c.value(.episodes, default: [])
+        animeSeasons = c.value(.animeSeasons, default: [])
+    }
+}
+
+/// One season of an anime as its releases count them: the TMDB `(season, number)` keys of its
+/// episodes 1, 2, … in order (`{"season": 3, "name": "…", "episodes": [[1, 49], [1, 50]]}`).
+public struct AnimeSeason: Decodable, Hashable, Sendable {
+    public var season: Int
+    public var name: String
+    public var episodes: [EpisodeKey]
+
+    public init(season: Int, name: String = "", episodes: [EpisodeKey] = []) {
+        self.season = season
+        self.name = name
+        self.episodes = episodes
+    }
+
+    enum CodingKeys: String, CodingKey { case season, name, episodes }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        season = c.value(.season, default: 0)
+        name = c.value(.name, default: "")
+        episodes = c.value(.episodes, default: [])
+    }
+}
+
+/// An episode's TMDB place, sent as a pair: `[season, number]`.
+public struct EpisodeKey: Decodable, Hashable, Sendable {
+    public var season: Int
+    public var number: Int
+
+    public init(_ season: Int, _ number: Int) {
+        self.season = season
+        self.number = number
+    }
+
+    public init(from decoder: Decoder) throws {
+        var c = try decoder.unkeyedContainer()
+        season = try c.decode(Int.self)
+        number = try c.decode(Int.self)
     }
 }
 
@@ -160,9 +205,13 @@ public struct TrackingSourceMeta: Decodable, Hashable, Sendable {
 /// The seasons and episodes of a series page: the library's episodes merged into the
 /// tracking answer's full list, or the library's alone when there is no answer.
 public struct EpisodeGuide: Hashable, Sendable {
+    /// TMDB's seasons.
     public var seasons: [GuideSeason]
     /// Built from the tracking answer: episodes are marked downloaded or not.
     public var isFull: Bool
+    /// The same episodes by an anime's own seasons (`EpisodeGrouping.released`); nil when the
+    /// answer has no map, or it holds none of the episodes. Built with the guide.
+    public let released: [GuideGroup]?
 
     /// - Parameters:
     ///   - library: the series' seasons from `GET /api/items/{id}`.
@@ -177,6 +226,7 @@ public struct EpisodeGuide: Hashable, Sendable {
                 )
             }
             isFull = false
+            released = nil
             return
         }
         isFull = true
@@ -212,10 +262,12 @@ public struct EpisodeGuide: Hashable, Sendable {
             if bySeason[entry.season] == nil { order.append(entry.season) }
             bySeason[entry.season, default: []].append(entry)
         }
-        seasons = order.map { number in
+        let built = order.map { number in
             let info = library.first { $0.number == number }
             return GuideSeason(number: number, title: info?.title ?? "", libraryId: info?.id, episodes: bySeason[number] ?? [])
         }
+        seasons = built
+        released = GuideGroup.released(seasons: built, anime: tracking.animeSeasons)
     }
 
     /// The season to open: the one holding `preferredItemId` (a season or episode item),
