@@ -27,8 +27,8 @@ final class VideoDetailModel {
     /// The seasons and episodes of a series page: every episode when the server has the
     /// full list, the library's otherwise.
     private(set) var guide: EpisodeGuide?
-    /// The season number shown on a series page.
-    var selectedSeasonNumber: Int?
+    /// The grouping and the open season of a series page.
+    let place = GuidePlace()
     /// The season item the page was opened with, chosen once the seasons are known.
     private var openedSeasonId: Int?
     /// The movie's or series' trailers (`/api/items/{id}/trailers`), empty until loaded or
@@ -64,11 +64,6 @@ final class VideoDetailModel {
     var detail: ItemDetail? {
         if case .loaded(let detail) = state { return detail }
         return nil
-    }
-
-    var selectedSeason: GuideSeason? {
-        guard let guide else { return nil }
-        return guide.seasons.first { $0.number == selectedSeasonNumber } ?? guide.seasons.first
     }
 
     /// Whether a movie or episode has a saved position to resume from.
@@ -200,9 +195,7 @@ final class VideoDetailModel {
     private func updateGuide(_ detail: ItemDetail) {
         let guide = EpisodeGuide(library: detail.seasons, tracking: tracking, today: EpisodeGuide.day(Date()))
         self.guide = guide
-        if !guide.seasons.contains(where: { $0.number == selectedSeasonNumber }) {
-            selectedSeasonNumber = guide.initialSeason(preferredItemId: openedSeasonId ?? detail.next?.id)
-        }
+        place.update(guide, tmdbId: detail.tmdbId, preferredItemId: openedSeasonId ?? detail.next?.id)
         openedSeasonId = nil
     }
 

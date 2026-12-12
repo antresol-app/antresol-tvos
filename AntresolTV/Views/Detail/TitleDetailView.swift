@@ -24,7 +24,8 @@ final class TitleDetailModel {
     /// The other profiles' places in the title (`GET /api/title/{kind}/{tmdbId}/family`): empty for a kid, an older
     /// core, a title the library has (its own page shows them) and when nobody else has started it.
     private(set) var family: [FamilyMember] = []
-    var selectedSeasonNumber: Int?
+    /// The grouping and the open season of a show's page.
+    let place = GuidePlace()
 
     init(ref: TitleRef) {
         self.ref = ref
@@ -38,11 +39,6 @@ final class TitleDetailModel {
     /// What the ways are called for: the title, off the library unless the server says it has it.
     var target: WayTarget {
         info?.target ?? WayTarget(kind: ref.kind, tmdbId: ref.tmdbId, inLibrary: false)
-    }
-
-    var selectedSeason: GuideSeason? {
-        guard let guide else { return nil }
-        return guide.seasons.first { $0.number == selectedSeasonNumber } ?? guide.seasons.first
     }
 
     /// «Family»: asked for beside the page, never holding it up. A kid is not asked; a failed refresh keeps what was shown.
@@ -96,9 +92,7 @@ final class TitleDetailModel {
             guard let tracking = try? await client.trackingEpisodes(kind: .series, tmdbId: ref.tmdbId), !Task.isCancelled else { return }
             let guide = EpisodeGuide(library: [], tracking: tracking, today: EpisodeGuide.day(Date()))
             self.guide = guide
-            if !guide.seasons.contains(where: { $0.number == selectedSeasonNumber }) {
-                selectedSeasonNumber = guide.initialSeason(preferredItemId: nil)
-            }
+            place.update(guide, tmdbId: ref.tmdbId, preferredItemId: nil)
         } catch {
             guard !Task.isCancelled else { return }
             let message = appState.message(for: error)
@@ -359,9 +353,9 @@ struct TitleDetailView: View {
     }
 }
 
-/// A show's seasons: the season pill and a row of episode cards. Select plays an episode with the
-/// way chosen for the show (else the first that watches), as Play would; a long press opens the
-/// menu of the ways offered for it. An episode still to air has none.
+/// A show's seasons: the season pill (for an anime, over it the «View» pill: its own seasons or TMDB's) and a row
+/// of episode cards. Select plays an episode with the way chosen for the show (else the first that watches), as
+/// Play would; a long press opens the menu of the ways offered for it. An episode still to air has none.
 private struct TitleSeasonSection: View {
     let model: TitleDetailModel
     let card: Card
@@ -371,36 +365,14 @@ private struct TitleSeasonSection: View {
     @Environment(AddonWays.self) private var addons
 
     var body: some View {
-        if let guide = model.guide, let season = model.selectedSeason {
+        if let guide = model.guide, let group = model.place.current(in: guide) {
             VStack(alignment: .leading, spacing: 28) {
-                HStack(spacing: 28) {
-                    if guide.seasons.count > 1 {
-                        let pill = SegmentedPill(
-                            options: guide.seasons.map { SegmentedPill<Int>.Option(value: $0.number, title: SeasonSection.title(of: $0)) },
-                            selection: seasonBinding
-                        )
-                        .padding(.vertical, 12)
-                        ViewThatFits(in: .horizontal) {
-                            pill
-                            ScrollView(.horizontal, showsIndicators: false) { pill }
-                                .scrollClipDisabled()
-                        }
-                    } else {
-                        Text(verbatim: SeasonSection.title(of: season))
-                            .font(Theme.Typography.sectionTitle)
-                            .foregroundStyle(Theme.Colors.label)
-                    }
-                    Text(verbatim: String(localized: "\(season.episodes.count) episodes", bundle: .localized))
-                        .font(Theme.Typography.meta)
-                        .foregroundStyle(Theme.Colors.label3)
-                        .fixedSize()
-                }
-                .padding(.horizontal, Theme.Layout.margin)
+                GuideSelector(guide: guide, place: model.place, current: group, tmdbId: model.ref.tmdbId)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Layout.cardSpacing) {
-                        ForEach(season.episodes) { episode in
-                            cell(for: episode)
+                        ForEach(group.rows) { row in
+                            cell(for: row)
                         }
                     }
                     .padding(.horizontal, Theme.Layout.margin)
@@ -412,14 +384,15 @@ private struct TitleSeasonSection: View {
         }
     }
 
-    private func cell(for episode: GuideEpisode) -> some View {
+    private func cell(for row: GuideRow) -> some View {
+        let episode = row.episode
         let target = wayTarget(for: episode)
         return Button {
             if let target, let way = addons.menu(for: target)?.defaultWay {
                 addons.start(WayLaunch(way: way, target: target, card: wayCard(for: episode)), choose: false, appState: appState, playback: playback)
             }
         } label: {
-            EpisodeCardView(guide: episode, playable: target.map { addons.menu(for: $0) != nil } ?? false)
+            EpisodeCardView(guide: episode, playable: target.map { addons.menu(for: $0) != nil } ?? false, numbered: row)
                 .wayBusy(target.map { addons.isRunning(for: $0) } ?? false)
         }
         .buttonStyle(CardButtonStyle())
@@ -440,13 +413,6 @@ private struct TitleSeasonSection: View {
         var card = card
         card.subtitle = String(localized: "S\(episode.season), E\(episode.number)", bundle: .localized)
         return card
-    }
-
-    private var seasonBinding: Binding<Int> {
-        Binding(
-            get: { model.selectedSeason?.number ?? 0 },
-            set: { model.selectedSeasonNumber = $0 }
-        )
     }
 }
 

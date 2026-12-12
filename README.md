@@ -43,7 +43,10 @@ your own server only. SwiftUI, tvOS 17+, English and Russian.
   and episodes; all of them list cast with portraits, versions,
   tracks and file info. With server 0.5.0 or newer a show lists every aired episode, marked
   downloaded or not (only downloaded ones play), and the known upcoming ones greyed with their
-  date.
+  date. An anime that TMDB lists as one long season (server 0.8.55 or newer sends its own
+  seasons) gets a «View» pill above the season pill: "As Released" (the default, remembered per
+  show) groups the episodes by the anime's seasons, numbered inside the season with TMDB's number
+  small beside it ("E5 · 53"); "As on TMDB" is the list as before.
 - **Video player**: AVKit with the native transport bar and Info panel.
   - Direct play when Apple TV can decode the file; otherwise the server remuxes or transcodes
     to HLS, and the whole timeline stays seekable.
@@ -299,6 +302,9 @@ xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'pla
 - `FamilyUITests` need the mock with `--family` (the other profiles' places in the film 19, the short clip 22, the
   series 2 and the film 23 with names that must wrap, the films 30, 31, 33 for the resume prompt; `POST /api/progress/{id}/adopt` copies one into the caller's own) and `TEST_RUNNER_ANTRESOL_MOCK_FAMILY=1`;
   `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG. They skip themselves otherwise.
+- `AnimeSeasonUITests` need the mock with `--anime` (the test show's episode list comes with two seasons of an anime's own over
+  TMDB's season 1: the «View» pill, reached and picked with the remote, the numbers, the choice kept) and `TEST_RUNNER_ANTRESOL_MOCK_ANIME=1`;
+  they skip themselves otherwise. `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG.
 - `testAddonWays` needs the mock with `--addons` (two neutral addons: ways that watch and keep,
   a chooser, the chevron's menu of the ways, an input player that answers `202` first) and `TEST_RUNNER_ANTRESOL_MOCK_ADDONS=1`;
   it skips itself otherwise. `testSearchOpensATitleTheLibraryLacks` needs the same: it searches, opens a title the

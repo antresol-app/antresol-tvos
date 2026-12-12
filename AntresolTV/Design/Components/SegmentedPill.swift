@@ -13,6 +13,8 @@ struct SegmentedPill<Value: Hashable>: View {
 
     let options: [Option]
     @Binding var selection: Value
+    /// What the whole control is for («View»), read before its options by VoiceOver; none by default.
+    var label: String?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -29,6 +31,20 @@ struct SegmentedPill<Value: Hashable>: View {
         .padding(6)
         .glassSurface(in: Capsule(), highlighted: false)
         .focusSection()
+        .modifier(ControlLabel(label: label))
+    }
+}
+
+/// Names a group of controls for VoiceOver; nothing without a label (the group stays as it was).
+private struct ControlLabel: ViewModifier {
+    let label: String?
+
+    func body(content: Content) -> some View {
+        if let label {
+            content.accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: label))
+        } else {
+            content
+        }
     }
 }
 

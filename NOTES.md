@@ -1885,3 +1885,22 @@ Left as they were, on purpose or for another round:
   `UIColor(0x1C1C1E)` mirrors `Colors.elevated` (the extension cannot import `Theme`).
 - Kit members used only by tests (`ChannelService.tuneIn`, `startLiveChannel`, `hasJump`, `isTerminal`,
   `DeviceSession.displayOrder`) and the long comments of `LiveRenditions`, `ChannelEPG` and `EventStreamLoop`: not touched.
+
+## An anime's own seasons («Вид»), 2026-12-12
+
+Core 0.8.55 adds `animeSeasons` to the tracking answer; the series pages (the library's and a title off the library) offer both
+groupings, as the web does (`web/src/components/episodes/animeSeasons.ts`).
+
+- **Kit.** `TrackingEpisodes.animeSeasons` (`AnimeSeason`, `EpisodeKey`: absent or mistyped means none). The grouping is in
+  `Models/EpisodeGrouping.swift`: `EpisodeGuide.released` (built with the guide; nil without a map or when it holds none of the
+  episodes, and then there is no «Вид»), `groups(_:)`, `openingGroup`, `GuideSelection` (the grouping and the open season: the
+  place stays on the season of the episode the page was at when the view is switched; a map that arrives after the library's
+  list starts over in the released seasons) and `EpisodeGroupingMemory` (UserDefaults `antresol.episodeView.<kind>.<tmdbId>`,
+  the web's key). Group ids are `.anime(n)` / `.tmdb(n)`: the anime's season 1 and TMDB's season 1 are different groups.
+- **App.** `GuideSelector` (the «View» `SegmentedPill`, over the season pill; the same control, so the same focus) and
+  `GuidePlace` (its state, shared by `VideoDetailModel` and `TitleDetailModel`, which lost `selectedSeasonNumber`). The cards take
+  the row's number: `EpisodeCardView(numbered:)`. Strings: View, As Released, As on TMDB, Season %lld on TMDB.
+- **Order.** TMDB's leftover seasons in the released view keep this app's own order (the specials first, as in the TMDB view), not
+  the web's (specials last).
+- **Mock.** `scripts/mock-server.py --anime`; `AnimeSeasonUITests` (needs `TEST_RUNNER_ANTRESOL_MOCK_ANIME=1`) drives the pill with
+  the remote and checks the numbers and the memory across a relaunch.

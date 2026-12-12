@@ -95,6 +95,10 @@ For the resume prompt: the film 30 (the viewer has no progress of their own; one
 viewer is at 34:10; three profiles with a place, one of them 20 s from the viewer's, one finished) and the film 33 (as 31,
 but adopt answers 404); the series 2's episodes carry `seriesId` 2 and the series fixture places a profile in its episode 5.
 
+With `--anime` the episode lists of the test show (1399, the library's series 2) and of the show 5555 (`--addons`)
+come with `animeSeasons` (core 0.8.55): two seasons of the anime's own over TMDB's season 1, so a show's page offers
+«View» (As Released | As on TMDB) above the season pill; TMDB's season 2 is in none of them (Season 2 on TMDB).
+
 Its play answers carry skip segments: the film (file 12) an intro at 0:18–0:30 and credits
 running to its end from 0:44, the episode (file 2, a 60 s file there) credits from 0:18;
 `PUT /api/me/playback-prefs/auto-skip` is kept (the event has its `body`) and the playback
@@ -678,7 +682,7 @@ def addon_request(server, method, path, query, body):
         info = ADDON_TITLE_INFO.get((match.group(1), int(match.group(2))))
         return (200, info) if info else (404, {"error": "Unknown movie or show"})
     if method == "GET" and path == "/api/tracking/series/5555/episodes":
-        data = tracking_episodes()
+        data = tracking_episodes(getattr(server, "anime", False))
         data["title"].update({"tmdbId": 5555, "name": "Far Show", "itemId": None})
         for episode in data["episodes"]:
             episode["sources"] = []
@@ -940,13 +944,23 @@ def enrich(value):
     return value
 
 
-def tracking_episodes():
+# With `--anime`: the show counts two seasons of its own over TMDB's one long season 1 (core 0.8.55's
+# `animeSeasons`, the TMDB `[season, number]` of its episodes 1, 2, ...); TMDB's season 2 holds no season of it.
+ANIME_SEASONS = [
+    {"season": 1, "name": "Season 1", "episodes": [[1, 1], [1, 2]]},
+    {"season": 2, "name": "Season 2", "episodes": [[1, 3], [1, 4], [1, 5]]},
+]
+
+
+def tracking_episodes(anime=False):
     """The full episode list of the test show, its upcoming episode a month from today."""
     data = json.loads((SAMPLES / "tracking-episodes.json").read_text())
     soon = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
     for episode in data["episodes"]:
         if episode["airDate"] > "2026-11-01":
             episode["airDate"] = soon
+    if anime:
+        data["animeSeasons"] = ANIME_SEASONS
     return data
 
 
@@ -1377,7 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/items/2":
             return self.send(200, json.dumps(item_with_extras(2, "item-series.json")).encode(), "application/json")
         if method == "GET" and path == "/api/tracking/series/1399/episodes":
-            return self.send(200, json.dumps(tracking_episodes()).encode(), "application/json")
+            return self.send(200, json.dumps(tracking_episodes(getattr(self.server, "anime", False))).encode(), "application/json")
         if method == "GET" and path == "/api/items" and "kind=movie" in query:
             return self.send(200, json.dumps(movie_grid(query)).encode(), "application/json")
         if method == "GET" and path == "/api/items" and "kind=series" in query:
@@ -1662,6 +1676,7 @@ def main():
     parser.add_argument("--addons", action="store_true", help="serve the addons' x/app protocol and the input player")
     parser.add_argument("--requests", action="store_true", help="the kid profile may ask a parent for titles the library lacks")
     parser.add_argument("--family", action="store_true", help="the other profiles of the family have places in some titles (and adopting one works)")
+    parser.add_argument("--anime", action="store_true", help="the test shows' episode lists come with an anime's own seasons (animeSeasons)")
     parser.add_argument("--channels", type=int, default=0, help="the main port's channel list has this many channels (for screenshots)")
     args = parser.parse_args()
     pairing = ThreadingHTTPServer(("127.0.0.1", args.port + 1), Handler)
@@ -1676,6 +1691,7 @@ def main():
     pairing.addons, pairing.addon_state = args.addons, new_addon_state()
     pairing.requests, pairing.request_state = args.requests, new_request_state()
     pairing.family, pairing.family_state = args.family, new_family_state()
+    pairing.anime = args.anime
     # «Вход на ТВ»: `MOCK_TV_REMEMBER` unset is an older core (404), "0" «Спрашивать», "1" «Помнить всех».
     remember = os.environ.get("MOCK_TV_REMEMBER")
     pairing.tv_initial = None if remember is None else ("remember" if remember == "1" else "ask")
@@ -1688,6 +1704,7 @@ def main():
     main_server.addons, main_server.addon_state = args.addons, new_addon_state()
     main_server.requests, main_server.request_state = args.requests, new_request_state()
     main_server.family, main_server.family_state = args.family, new_family_state()
+    main_server.anime = args.anime
     main_server.history = new_history_state()
     main_server.serve_forever()
 

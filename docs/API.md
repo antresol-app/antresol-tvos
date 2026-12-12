@@ -1212,7 +1212,8 @@ use. `tmdbId` is the series' `tmdbId` from `GET /api/items/{id}` (§4.3).
                 "watched": bool, "positionSec"?: int, "new": bool,
                 "sources": [{"kind": string, "ref": string,
                              "provider"?: string, "quality"?: string, "labels": string[],
-                             "firstSeen": string, "meta": {"itemId"?: int, "fileId"?: int, ...}}]}] }
+                             "firstSeen": string, "meta": {"itemId"?: int, "fileId"?: int, ...}}]}],
+  "animeSeasons"?: [{"season": int, "name": string, "episodes": [[int, int]]}] }
 ```
 
 - A source's `kind` is an opaque string; `library` is the core's, a downloaded file; its `meta.itemId` is the episode item, played
@@ -1222,6 +1223,13 @@ use. `tmdbId` is the series' `tmdbId` from `GET /api/items/{id}` (§4.3).
 - `watched` and `positionSec` are the profile's marks. Kids get `library` sources only.
 - `404` when the age filter hides the title; servers before 0.5.0 answer `404` or `405`. Either
   way the client keeps the library's seasons from `GET /api/items/{id}`.
+- `animeSeasons` (core 0.8.55+, omitted when the series has none): TMDB lists an anime as one long season while its releases
+  count several. Each entry is a season of the anime; `episodes` are the TMDB `[season, number]` keys of its episodes 1, 2, …
+  in order. `episodes` above is unchanged. The TV app then offers «Вид» (As Released | As on TMDB) above the season pill:
+  As Released (the default, remembered per title) groups the same episodes by these seasons, each numbered by its place in
+  the season with TMDB's own number small beside it when it differs (`E5 · 53`), and what no season holds follows under its
+  TMDB season («Season N on TMDB»); As on TMDB is the list as before. The numbers elsewhere (the next episode, the way
+  menus' `S1, E53`) stay TMDB's.
 
 The TV app's series page shows this list when the server answers (and it has episodes): every
 episode marked downloaded, not downloaded (dimmed; selecting it says it is not in the library)

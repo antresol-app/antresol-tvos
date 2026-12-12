@@ -1,7 +1,8 @@
 import AntresolKit
 import SwiftUI
 
-/// Seasons of a series: the season pill and a row of episode cards. Clicking a downloaded
+/// Seasons of a series: the season pill (for an anime, over it the «View» pill: its own seasons or
+/// TMDB's) and a row of episode cards. Clicking a downloaded
 /// episode opens its page; the long-press menu plays it or toggles its watched state.
 /// When the server has the series' full episode list, episodes not in the library show
 /// marked and dimmed (clicking one says so) unless an addon's way plays them (then clicking
@@ -14,38 +15,14 @@ struct SeasonSection: View {
     @Environment(AddonWays.self) private var addons
 
     var body: some View {
-        if let guide = model.guide, let season = model.selectedSeason {
+        if let guide = model.guide, let group = model.place.current(in: guide) {
             VStack(alignment: .leading, spacing: 28) {
-                HStack(spacing: 28) {
-                    if guide.seasons.count > 1 {
-                        let pill = SegmentedPill(
-                            options: guide.seasons.map { SegmentedPill<Int>.Option(value: $0.number, title: Self.title(of: $0)) },
-                            selection: seasonBinding
-                        )
-                        .padding(.vertical, 12)
-                        // Many seasons scroll within the row (to the focused pill) instead
-                        // of running off the screen.
-                        ViewThatFits(in: .horizontal) {
-                            pill
-                            ScrollView(.horizontal, showsIndicators: false) { pill }
-                                .scrollClipDisabled()
-                        }
-                    } else {
-                        Text(verbatim: Self.title(of: season))
-                            .font(Theme.Typography.sectionTitle)
-                            .foregroundStyle(Theme.Colors.label)
-                    }
-                    Text(verbatim: String(localized: "\(season.episodes.count) episodes", bundle: .localized))
-                        .font(Theme.Typography.meta)
-                        .foregroundStyle(Theme.Colors.label3)
-                        .fixedSize()
-                }
-                .padding(.horizontal, Theme.Layout.margin)
+                GuideSelector(guide: guide, place: model.place, current: group, tmdbId: model.detail?.tmdbId)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Layout.cardSpacing) {
-                        ForEach(season.episodes) { episode in
-                            cell(for: episode, marked: guide.isFull)
+                        ForEach(group.rows) { row in
+                            cell(for: row, marked: guide.isFull)
                         }
                     }
                     .padding(.horizontal, Theme.Layout.margin)
@@ -58,10 +35,11 @@ struct SeasonSection: View {
     }
 
     @ViewBuilder
-    private func cell(for episode: GuideEpisode, marked: Bool) -> some View {
+    private func cell(for row: GuideRow, marked: Bool) -> some View {
+        let episode = row.episode
         if let card = episode.card {
             NavigationLink(value: Route.item(card.card)) {
-                EpisodeCardView(episode: card, state: marked ? .downloaded : nil, isNew: episode.isNew)
+                EpisodeCardView(episode: card, state: marked ? .downloaded : nil, isNew: episode.isNew, numbered: row)
                     .withFamily(model.family.filter { $0.itemId == card.id && !$0.finished })
                     .wayBusy(wayTarget(for: episode, inLibrary: true).map { addons.isRunning(for: $0) } ?? false)
             }
@@ -82,7 +60,7 @@ struct SeasonSection: View {
                     appState.showNotice(String(localized: "Not in the library", bundle: .localized))
                 }
             } label: {
-                EpisodeCardView(guide: episode, playable: wayTarget(for: episode, inLibrary: false).map { addons.menu(for: $0) != nil } ?? false)
+                EpisodeCardView(guide: episode, playable: wayTarget(for: episode, inLibrary: false).map { addons.menu(for: $0) != nil } ?? false, numbered: row)
                     .wayBusy(wayTarget(for: episode, inLibrary: false).map { addons.isRunning(for: $0) } ?? false)
             }
             .buttonStyle(CardButtonStyle())
@@ -110,13 +88,6 @@ struct SeasonSection: View {
         }
     }
 
-    private var seasonBinding: Binding<Int> {
-        Binding(
-            get: { model.selectedSeason?.number ?? 0 },
-            set: { model.selectedSeasonNumber = $0 }
-        )
-    }
-
     @ViewBuilder
     private func menu(for episode: EpisodeCard) -> some View {
         Button {
@@ -140,12 +111,6 @@ struct SeasonSection: View {
             )
         }
     }
-
-    static func title(of season: GuideSeason) -> String {
-        if !season.title.isEmpty { return season.title }
-        if season.number == 0 { return String(localized: "Specials", bundle: .localized) }
-        return String(localized: "Season \(season.number)", bundle: .localized)
-    }
 }
 
 /// A 16:9 episode card: its own still with progress, or dimmed with the watched eye, then "E2 · 20 min",
@@ -156,6 +121,8 @@ struct EpisodeCardView: View {
     let title: String
     let artwork: [String]
     let episodeNo: Int
+    /// TMDB's own number, small beside `episodeNo` (an anime shown by its own seasons, where they differ).
+    let tmdbNo: Int?
     let durationMs: Int?
     let overview: String?
     let progress: Double
@@ -175,12 +142,13 @@ struct EpisodeCardView: View {
     @Environment(\.isCardFocused) private var isFocused
     @Environment(\.locale) private var locale
 
-    /// A library episode.
-    init(episode: EpisodeCard, state: GuideEpisode.State? = nil, isNew: Bool = false, width: CGFloat = Theme.Layout.episodeWidth) {
+    /// A library episode; `numbered` is the number the page shows it by, when it is not the episode's own.
+    init(episode: EpisodeCard, state: GuideEpisode.State? = nil, isNew: Bool = false, numbered: GuideRow? = nil, width: CGFloat = Theme.Layout.episodeWidth) {
         title = episode.title
         // The episode's own still: the backdrop and poster are the series' for every episode.
         artwork = episode.card.wideArtwork
-        episodeNo = episode.episodeNo
+        episodeNo = numbered?.number ?? episode.episodeNo
+        tmdbNo = numbered?.tmdbNumber
         durationMs = episode.durationMs
         overview = episode.overview
         progress = episode.progress
@@ -192,11 +160,13 @@ struct EpisodeCardView: View {
         self.width = width
     }
 
-    /// An episode not in the library; `playable`: an addon's way plays it.
-    init(guide episode: GuideEpisode, playable: Bool = false, width: CGFloat = Theme.Layout.episodeWidth) {
-        title = episode.name.isEmpty ? String(localized: "E\(episode.number)", bundle: .localized) : episode.name
+    /// An episode not in the library; `playable`: an addon's way plays it. `numbered`: see above.
+    init(guide episode: GuideEpisode, playable: Bool = false, numbered: GuideRow? = nil, width: CGFloat = Theme.Layout.episodeWidth) {
+        let number = numbered?.number ?? episode.number
+        title = episode.name.isEmpty ? String(localized: "E\(number)", bundle: .localized) : episode.name
         artwork = []
-        episodeNo = episode.number
+        episodeNo = number
+        tmdbNo = numbered?.tmdbNumber
         durationMs = nil
         overview = nil
         progress = 0
@@ -234,10 +204,7 @@ struct EpisodeCardView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
-                    Text(verbatim: codeLine)
-                        .font(Theme.Typography.cardMeta)
-                        .foregroundStyle(Theme.Colors.label2)
-                        .lineLimit(1)
+                    codeText
                     if isNew {
                         AccentBadge(text: String(localized: "New", bundle: .localized))
                     }
@@ -295,9 +262,32 @@ struct EpisodeCardView: View {
         }
     }
 
-    /// "E2 · 20 min".
+    /// "E2 · 20 min", with TMDB's number small and secondary after the first ("E5 · 53 · 20 min").
+    private var codeText: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: String(localized: "E\(episodeNo)", bundle: .localized))
+                .font(Theme.Typography.cardMeta)
+                .foregroundStyle(Theme.Colors.label2)
+            if let tmdbNo {
+                Text(verbatim: "· \(tmdbNo)")
+                    .font(Theme.Typography.badge)
+                    .foregroundStyle(Theme.Colors.label3)
+            }
+            if let ms = durationMs, ms > 0 {
+                Text(verbatim: "· \(VideoDetailView.duration(minutes: max(1, Int((Double(ms) / 60_000).rounded()))))")
+                    .font(Theme.Typography.cardMeta)
+                    .foregroundStyle(Theme.Colors.label2)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: codeLine))
+    }
+
+    /// The same line as one text, for VoiceOver.
     private var codeLine: String {
         var parts = [String(localized: "E\(episodeNo)", bundle: .localized)]
+        if let tmdbNo { parts.append(String(tmdbNo)) }
         if let ms = durationMs, ms > 0 {
             parts.append(VideoDetailView.duration(minutes: max(1, Int((Double(ms) / 60_000).rounded()))))
         }

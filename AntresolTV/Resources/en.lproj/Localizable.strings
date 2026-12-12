@@ -87,6 +87,10 @@
 "Season %lld" = "Season %lld";
 "E%lld" = "E%lld";
 "Specials" = "Specials";
+"View" = "View";
+"As Released" = "As Released";
+"As on TMDB" = "As on TMDB";
+"Season %lld on TMDB" = "Season %lld on TMDB";
 "Downloaded" = "Downloaded";
 "Not downloaded" = "Not downloaded";
 "New" = "New";

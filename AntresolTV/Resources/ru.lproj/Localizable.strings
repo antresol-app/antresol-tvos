@@ -87,6 +87,10 @@
 "Season %lld" = "Сезон %lld";
 "E%lld" = "Эп. %lld";
 "Specials" = "Спецвыпуски";
+"View" = "Вид";
+"As Released" = "Как в релизах";
+"As on TMDB" = "Как в TMDB";
+"Season %lld on TMDB" = "Сезон %lld в TMDB";
 "Downloaded" = "Скачано";
 "Not downloaded" = "Не скачано";
 "New" = "Новое";
