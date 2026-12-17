@@ -130,7 +130,7 @@ private struct SettingsPage: View {
             NavigationLink {
                 MyRequestsView()
             } label: {
-                SettingsRowLabel("My Requests", value: requests.loaded ? requests.book.list.count.formatted() : nil)
+                SettingsRowLabel("My Requests", value: requests.loaded ? requests.book.list.count.formatted(.number.locale(locale)) : nil)
             }
             .accessibilityIdentifier("settings.myRequests")
         }

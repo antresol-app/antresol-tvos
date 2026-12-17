@@ -1904,3 +1904,24 @@ groupings, as the web does (`web/src/components/episodes/animeSeasons.ts`).
   the web's (specials last).
 - **Mock.** `scripts/mock-server.py --anime`; `AnimeSeasonUITests` (needs `TEST_RUNNER_ANTRESOL_MOCK_ANIME=1`) drives the pill with
   the remote and checks the numbers and the memory across a relaunch.
+
+## Language audit, 2026-12-17 (an English interface must show nothing Russian)
+
+Checked every shown text of the app, the Top Shelf and the kit against the interface language (`AppState.language`, set from
+`GET /api/me/ui-language` `effective`, kept in `app.language` and `AppleLanguages`).
+
+- **Hard-coded Russian in sources.** None reaches the screen in the wrong language: `Setup/TVSetup.swift` and `TVSetupHandler.swift`
+  hold the phone setup page's Russian and English texts (the page is the phone browser's, so it follows that browser's
+  `Accept-Language`, not the TV's); `LiveTracks.isOriginal` and `BadgeLabel` only match the server's words; «Русский» in the
+  language picker is the language's own name, as in any language list.
+- **Catalogs.** `Localizable.strings` and `.stringsdict` (app) and the Top Shelf's: the same keys in en and ru, checked by
+  `LocalizationTests`. The literal scan now also reads `RoundGlyph`, `Tab`, `SectionTitle`, `control(.x, "…")`, `cancelTitle:`,
+  `emptyTitle:` and both branches of `cond ? "A" : "B"`, which it missed before (checked by changing one branch of a ternary:
+  the test named the line).
+- **Formats that followed the device, not the interface language** (an English interface on a Russian Apple TV showed «ГБ» and
+  «Английский» until the next launch): the file size of the details page (`ByteCountFormatter` has no locale; now
+  `.formatted(.byteCount(style: .file).locale(…))`), the live player's audio and subtitle names when the stream carries no title
+  (`AVMediaSelectionOption.displayName(with:)`), and the count on «My Requests».
+- **Logos.** The app draws no title logo anywhere: `Card.logo` is decoded and never used, so the hero, Continue Watching and the
+  details show the card's `title` as text for library and addon cards alike (the server's translated `title` for an addon card).
+  Nothing to add; drawing logos would be a feature of its own.

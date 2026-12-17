@@ -157,7 +157,8 @@ struct AboutPanel: View {
                 facts.append(Fact(label: String(localized: "Subtitles", bundle: .localized), value: subtitles.joined(separator: ", ")))
             }
             if detail.files.count == 1 {
-                let size = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
+                // The interface language's units ("GB" / "ГБ"), not the device's: ByteCountFormatter has no locale.
+                let size = Int64(file.size).formatted(.byteCount(style: .file).locale(AppLanguage.stored.locale))
                 facts.append(Fact(label: String(localized: "File", bundle: .localized), value: file.size > 0 ? "\(file.name) · \(size)" : file.name))
             }
         }

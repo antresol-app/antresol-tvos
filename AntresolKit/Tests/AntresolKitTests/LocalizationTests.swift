@@ -87,15 +87,25 @@ final class LocalizationTests: XCTestCase {
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         XCTAssertGreaterThan(sources.count, 50, "the sources were not found")
         // a call that takes user-visible text as its first literal, or a labelled argument of one
-        let opening = #/\b(?:Text|Button|Label|Toggle|TextField|SecureField|Section|SettingsRowLabel|SettingsSection|SettingsInfoRow|navigationTitle|accessibilityLabel|accessibilityHint|confirmationDialog)\(\s*"|String\(localized:\s*"|\b(?:title|footnote|message|subtitle|placeholder|actionTitle|prompt):\s*"/#
+        let opening = #/\b(?:Text|Button|Label|Toggle|TextField|SecureField|Section|Tab|RoundGlyph|SectionTitle|SettingsRowLabel|SettingsSection|SettingsInfoRow|navigationTitle|accessibilityLabel|accessibilityHint|confirmationDialog)\(\s*"|String\(localized:\s*"|\bcontrol\(\.\w+,\s*"|\b(?:title|footnote|message|subtitle|placeholder|actionTitle|cancelTitle|emptyTitle|prompt):\s*"/#
+        // `cond ? "A" : "B"`, either branch of which is a text a view shows (`RoundGlyph(playing ? "Pause" : "Play", …)`)
+        let ternary = #/\?\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/#
         var missing: [String] = []
         for file in sources {
             for (number, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
                 if line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
+                var texts: [String] = []
                 for match in line.matches(of: opening) {
                     guard let text = Self.literal(in: line, openingQuoteAt: line.index(before: match.range.upperBound)) else { continue }
-                    // an identifier, a symbol name, a bare number is not for the catalog
-                    guard text.contains(where: \.isLetter), text.contains(" ") || text.contains(where: \.isUppercase) || text.contains("%"),
+                    texts.append(text)
+                }
+                for match in line.matches(of: ternary) {
+                    // a branch with an interpolation is left to the calls above (this pattern cannot read its nested quotes)
+                    texts.append(contentsOf: [String(match.1), String(match.2)].filter { !$0.contains("\\(") })
+                }
+                for text in texts {
+                    // an identifier, a symbol name, a bare number, a date template ("d MMMM y") is not for the catalog
+                    guard text.contains(where: \.isLetter), text.firstMatch(of: #/^[dMy ]+$/#) == nil, text.contains(" ") || text.contains(where: \.isUppercase) || text.contains("%"),
                           text.contains(" ") || !text.contains(where: \.isNumber) else { continue }
                     if !known.contains(Self.normalized(text)) {
                         missing.append("\(file.lastPathComponent):\(number + 1) «\(text)»")

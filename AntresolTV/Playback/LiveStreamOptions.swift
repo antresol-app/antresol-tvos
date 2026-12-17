@@ -3,7 +3,7 @@ import AVFoundation
 /// A rendition of the stream on screen.
 struct StreamOption: Equatable {
     /// The HLS `NAME` when the asset keeps it (the option's title metadata), else
-    /// AVFoundation's display name (made from the language: «Английский» for "English").
+    /// AVFoundation's display name in the interface language (made from the language: "Russian" / «Русский»).
     let name: String
     /// The extended language tag ("ru", "en", "mul").
     let language: String
@@ -16,7 +16,7 @@ struct StreamOption: Equatable {
 
     init(_ option: AVMediaSelectionOption, title: String? = nil) {
         isClosedCaptions = option.mediaType == .closedCaption
-        name = title ?? option.displayName
+        name = title ?? option.displayName(with: AppLanguage.stored.locale)
         language = option.extendedLanguageTag ?? option.locale?.language.languageCode?.identifier ?? ""
         isForcedOnly = option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
     }
