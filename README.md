@@ -25,7 +25,7 @@ your own server only. SwiftUI, tvOS 17+, English and Russian.
   page), renewed when it expires; or "Sign In with the Remote": the "Who's watching?" profile picker with avatar gradients, password entry for protected profiles,
   and kid profiles. Tokens are kept per server and profile in the Keychain (this device only), and the session is
   restored at launch.
-- **Home**: a full-screen hero carousel like the TV app's (title, kind and genres with the age
+- **Home**: a full-screen hero carousel like the TV app's (the title's logo or its name, kind and genres with the age
   rating, a one-line description, Play and round watchlist, info and next buttons, page dots),
   Continue Watching rising into it (a click resumes, a long press offers the movie's or
   episode's page or a fresh start), and the server's shelves: recently added,
@@ -37,6 +37,9 @@ your own server only. SwiftUI, tvOS 17+, English and Russian.
   episode tiles show the episode's own still (a frame of its video when it has none).
 - **Tabs**: a tab left for five seconds goes back to its first page, scrolled to the top;
   coming back sooner keeps it as it was.
+- **Title logos**: where the server sends a title's logo (`logo`: only one whose text is in the interface language, or
+  with none), the hero and the movie, show and episode pages draw it, fitted into a box and not stretched, in place of
+  the name; the name stands in the box while the logo loads and stays when it does not. A title without one shows its name.
 - **Details**: movie, show and episode pages offer Play, Resume and Restart, plus watchlist and
   watched toggles, and Trailer when the server knows one (the YouTube app plays it; without
   it, a QR code opens it on a phone; several trailers offer a choice). Show pages have seasons
@@ -299,6 +302,9 @@ xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'pla
 - `testAKidAsksAParent` and `testAKidAsksForAnAlbum` need the mock with `--requests` (the kid profile may ask a parent
   for titles; `POST /mock/decide/<id>/<status>` answers a request on the second port) and `TEST_RUNNER_ANTRESOL_MOCK_REQUESTS=1`;
   they skip themselves otherwise.
+- `TitleLogoUITests` need the mock with `--logos` (the film 19 and the series 2 have a title logo, the clip 22 has none, the
+  film 1's does not load and the film 26's takes 6 s) and `TEST_RUNNER_ANTRESOL_MOCK_LOGOS=1`; they skip themselves otherwise.
+  `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG.
 - `FamilyUITests` need the mock with `--family` (the other profiles' places in the film 19, the short clip 22, the
   series 2 and the film 23 with names that must wrap, the films 30, 31, 33 for the resume prompt; `POST /api/progress/{id}/adopt` copies one into the caller's own) and `TEST_RUNNER_ANTRESOL_MOCK_FAMILY=1`;
   `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG. They skip themselves otherwise.

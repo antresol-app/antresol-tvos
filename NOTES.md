@@ -1924,4 +1924,32 @@ Checked every shown text of the app, the Top Shelf and the kit against the inter
   (`AVMediaSelectionOption.displayName(with:)`), and the count on «My Requests».
 - **Logos.** The app draws no title logo anywhere: `Card.logo` is decoded and never used, so the hero, Continue Watching and the
   details show the card's `title` as text for library and addon cards alike (the server's translated `title` for an addon card).
-  Nothing to add; drawing logos would be a feature of its own.
+  Nothing to add; drawing logos would be a feature of its own. *(Done the next day, see «Title logos, 2026-12-18».)*
+
+## Title logos, 2026-12-18
+
+Branch `feat/title-logos`. The owner asked (18.12) for a title's logo in place of its name, as the iOS app has it.
+
+- **Server.** `logo` on every card, on an item's page (it is the card's field: `ItemDetail.card`) and on a title off the library
+  (`GET /api/title/...`, `TitleInfo.logo`, added: it was not decoded). The server sends it only when its text is in the viewer's interface
+  language, or it has none; else `""`, and the app draws the name as words, as before. Nothing is decided in the app. A logo is
+  asked for whole (`ServerURLs.image` gives it no `?w=`: the smaller copies are JPEGs, a black box behind a transparent logo).
+- **Where.** The Home hero (`HeroView`), the header of a film's, show's or episode's page (`VideoDetailView`) and of a title off the
+  library (`TitleDetailView`), all through one `TitleArt` (`Design/Components`). Not drawn: **Continue Watching** (the tvOS card puts
+  the name under the art, never over it, as the iOS card does, so there is no title over the art to replace), the **Top Shelf** (its
+  tiles' names are drawn by the system from `TVTopShelfSectionedItem.title`), `ItemSummaryView` (kinds with no page here), the TV
+  tab's programme pages (a programme is not a title of the library).
+- **Sizes** (`Theme.TitleLogo`, points on the 1920 x 1080 canvas): hero box 580 x 160, page box 580 x 180. They are the iOS app's
+  (360 x 96 on the hero, 110 on a page, on a 1194-pt iPad that follows the TV app) times 1920 / 1194, rounded. The logo fits the box
+  (aspect fit, bottom left), so a wide logo is as wide as the box (580 x 87 for 6.6:1) and a stacked one as tall (218 x 160 for 1.4:1).
+  The words keep their 84 pt (two lines at most), so a logo is a little larger than one line of the name, as in the TV app.
+- **Loading and failure.** `RemoteImage` gained `alignment`, `fitLimit`, `placeholder` and `onFail` (all optional: nothing else changed).
+  While the logo loads, the box is held (its height) and the name stands in it as `placeholder`, then crossfades to the logo, so nothing
+  moves when it arrives (a cached logo is in the first frame). When none loads (404, offline) the name stays and the box is let go (no
+  empty space), a single shift of what is above the name (the eyebrow) on a page and nothing on the hero.
+- **Accessibility.** The logo is one element labelled with the title, a header. The words are as before. Identifier `title.logo`
+  (`title.logo.loading` until it is on screen) for the UI tests.
+- **Mock and tests.** `scripts/mock-server.py --logos` (fixtures `scripts/fixtures/logos/*.png`, made by
+  `scripts/render-logo-fixtures.swift`): the hero has five pages (a wide logo, a stacked one, none, one that 404s, one that takes 6 s) and
+  the item and title pages carry them. `TitleLogoUITests` (needs `TEST_RUNNER_ANTRESOL_MOCK_LOGOS=1`) checks each, and that the meta line
+  and the buttons of the hero stay put when the slow logo arrives. `TitleLogoTests` (kit): `logo` decodes on cards, items and titles.

@@ -99,6 +99,13 @@ With `--anime` the episode lists of the test show (1399, the library's series 2)
 come with `animeSeasons` (core 0.8.55): two seasons of the anime's own over TMDB's season 1, so a show's page offers
 «View» (As Released | As on TMDB) above the season pill; TMDB's season 2 is in none of them (Season 2 on TMDB).
 
+With `--logos` the film 19 (a wide logo), the series 2 (a stacked one) and the addons' sample film 603 carry a title logo
+(`logo`, on Home's cards, the item pages and the title page), a transparent PNG from `scripts/fixtures/logos`; the clip 22
+and every other title keep `logo: ""` and are drawn as words, as a title whose logo is in another language is. The hero
+then has five pages: those three, then the film 1 whose logo does not load (404) and the film 26 whose logo takes 6 s to
+arrive. Logo paths carry the start time (`?v=`), so a run never finds the last one's pictures in the app's cache. Without
+the flag no card has a logo.
+
 Its play answers carry skip segments: the film (file 12) an intro at 0:18–0:30 and credits
 running to its end from 0:44, the episode (file 2, a 60 s file there) credits from 0:18;
 `PUT /api/me/playback-prefs/auto-skip` is kept (the event has its `body`) and the playback
@@ -474,6 +481,43 @@ HERO_EXTRAS = {
 }
 
 
+# With `--logos`: the titles that have a logo, and the files the server sends them (transparent PNGs). Everything
+# else keeps `logo: ""`, as a title whose logo is in another language does. 603 is the addons' sample film.
+LOGO_FILES = {19: "big-buck.png", 2: "test-show.png", 26: "hevc-demo.png", 603: "big-buck.png"}
+LOGO_DIR = FIXTURES / "logos"
+# The film 1 has a logo that does not load (a 404: the file went with the disk), the film 26's takes this long to arrive.
+LOGO_BROKEN = 1
+LOGO_SLOW = 26
+LOGO_SLOW_SECONDS = 6
+# Logos are versioned by the start, as the server's are by their file: a run never meets the picture of the last in the app's cache.
+LOGO_VERSION = int(time.time())
+
+
+def logo_path(item_id):
+    return f"/api/images/local/{item_id}/logo?v={LOGO_VERSION}"
+
+
+def add_logos(value):
+    """Sets `logo` on every film or show of the library that has one (or a broken one), in `value` (a card, a list, a page)."""
+    if isinstance(value, list):
+        for entry in value:
+            add_logos(entry)
+    elif isinstance(value, dict):
+        if value.get("kind") in ("movie", "series") and (value.get("id") in LOGO_FILES or value.get("id") == LOGO_BROKEN):
+            value["logo"] = logo_path(value["id"])
+        for child in value.values():
+            if isinstance(child, (list, dict)):
+                add_logos(child)
+    return value
+
+
+def hero_with_logo_cases(home):
+    """The hero of `--logos`: the film (a wide logo), the show (a stacked one), the clip (none), a film whose logo does
+    not load and one whose logo is slow."""
+    cards = {c["id"]: c for shelf in home["shelves"] for c in shelf["cards"]}
+    home["hero"] += [cards[i] for i in (LOGO_BROKEN, LOGO_SLOW) if i in cards]
+
+
 def tracked_new():
     """«New Releases» as the server sends it: a followed title that is not in the library is its own TMDB
     card with id 0 (two of them share kind and id). The app leaves them out."""
@@ -680,6 +724,8 @@ def addon_request(server, method, path, query, body):
     match = re.fullmatch(r"/api/title/(movie|series)/(\d+)", path)
     if match and method == "GET":
         info = ADDON_TITLE_INFO.get((match.group(1), int(match.group(2))))
+        if info and getattr(server, "logos", False) and info["tmdbId"] in LOGO_FILES:
+            info = dict(info, logo=logo_path(info["tmdbId"]))
         return (200, info) if info else (404, {"error": "Unknown movie or show"})
     if method == "GET" and path == "/api/tracking/series/5555/episodes":
         data = tracking_episodes(getattr(server, "anime", False))
@@ -1276,6 +1322,15 @@ class Handler(BaseHTTPRequestHandler):
         # Kiddo's photo (`photo` of the profile samples); Admin has none and keeps the letter.
         if method == "GET" and path == "/api/profiles/2/photo":
             return self.send(200, profile_photo(), "image/png")
+        # A title's logo: a transparent PNG (only the titles of LOGO_FILES have one; any other is a 404, as on the server).
+        logo = re.fullmatch(r"/api/images/local/(\d+)/logo", path) if method == "GET" else None
+        if logo:
+            file = LOGO_FILES.get(int(logo.group(1)))
+            if file is None:
+                return self.send(404, json.dumps({"error": "No logo"}).encode(), "application/json")
+            if int(logo.group(1)) == LOGO_SLOW:
+                time.sleep(LOGO_SLOW_SECONDS)
+            return self.send(200, (LOGO_DIR / file).read_bytes(), "image/png")
         if method == "GET" and path.startswith("/api/images/"):
             return self.send(200, image_for(path), "image/png")
         if method == "POST" and path == "/api/logout":
@@ -1317,6 +1372,9 @@ class Handler(BaseHTTPRequestHandler):
                 for shelf in home["shelves"]:
                     if shelf["id"] == "continue":
                         shelf["cards"] = [c for c in shelf["cards"] if c.get("title") == "Plain Clip"]
+            if getattr(self.server, "logos", False):
+                hero_with_logo_cases(home)
+                add_logos(home)
             return self.send(200, json.dumps(home).encode(), "application/json")
         # Live channels: the list and guides, on air now; every channel plays the same stream.
         if method == "GET" and path == "/api/channels":
@@ -1387,9 +1445,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(prefs).encode(), "application/json")
         if method == "GET" and re.fullmatch(r"/api/items/(19|22)", path):
             item_id = int(path.rsplit("/", 1)[1])
-            return self.send(200, json.dumps(item_with_extras(item_id, "item-movie.json")).encode(), "application/json")
+            item = item_with_extras(item_id, "item-movie.json")
+            if getattr(self.server, "logos", False):
+                # the sample is the film 19's page: the clip 22 gets its own name here, and no logo
+                item.update({22: {"id": 22, "title": "Plain Clip"}}.get(item_id, {}))
+                add_logos(item)
+            return self.send(200, json.dumps(item).encode(), "application/json")
         if method == "GET" and path == "/api/items/2":
-            return self.send(200, json.dumps(item_with_extras(2, "item-series.json")).encode(), "application/json")
+            item = item_with_extras(2, "item-series.json")
+            if getattr(self.server, "logos", False):
+                add_logos(item)
+            return self.send(200, json.dumps(item).encode(), "application/json")
         if method == "GET" and path == "/api/tracking/series/1399/episodes":
             return self.send(200, json.dumps(tracking_episodes(getattr(self.server, "anime", False))).encode(), "application/json")
         if method == "GET" and path == "/api/items" and "kind=movie" in query:
@@ -1677,6 +1743,7 @@ def main():
     parser.add_argument("--requests", action="store_true", help="the kid profile may ask a parent for titles the library lacks")
     parser.add_argument("--family", action="store_true", help="the other profiles of the family have places in some titles (and adopting one works)")
     parser.add_argument("--anime", action="store_true", help="the test shows' episode lists come with an anime's own seasons (animeSeasons)")
+    parser.add_argument("--logos", action="store_true", help="the film 19, the series 2 and the addons' sample film carry a title logo; every other title none")
     parser.add_argument("--channels", type=int, default=0, help="the main port's channel list has this many channels (for screenshots)")
     args = parser.parse_args()
     pairing = ThreadingHTTPServer(("127.0.0.1", args.port + 1), Handler)
@@ -1692,6 +1759,7 @@ def main():
     pairing.requests, pairing.request_state = args.requests, new_request_state()
     pairing.family, pairing.family_state = args.family, new_family_state()
     pairing.anime = args.anime
+    pairing.logos = args.logos
     # «Вход на ТВ»: `MOCK_TV_REMEMBER` unset is an older core (404), "0" «Спрашивать», "1" «Помнить всех».
     remember = os.environ.get("MOCK_TV_REMEMBER")
     pairing.tv_initial = None if remember is None else ("remember" if remember == "1" else "ask")
@@ -1705,6 +1773,7 @@ def main():
     main_server.requests, main_server.request_state = args.requests, new_request_state()
     main_server.family, main_server.family_state = args.family, new_family_state()
     main_server.anime = args.anime
+    main_server.logos = args.logos
     main_server.history = new_history_state()
     main_server.serve_forever()
 
