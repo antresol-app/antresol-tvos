@@ -322,7 +322,7 @@ Almost every list in the API returns **Cards**.
 | year | int *(opt)* | Left out when unknown. |
 | poster | string | Image path or `""`. See [§3.2](#32-images). |
 | backdrop | string | Image path or `""`. |
-| logo | string | Image path or `""`, for a title logo. |
+| logo | string | Image path or `""`, for a title logo, which the apps fit into a box (on a transparent background) in place of the title's words. The server sends it only when its text is in the viewer's interface language or it has none; otherwise `""`, and the title is drawn as words. Item pages (`GET /api/items/{id}`) and title pages (`GET /api/title/...`) carry it too. Logos are never asked for with `?w=` (the smaller copies are JPEGs). |
 | progress | float | 0..1, the watched or read fraction for the current user. `0` when there is none. Series cards report `0`. |
 | badges | string[] *(opt)* | Localized short labels such as `"1080p"`, `"Audio EN RU"`, `"Subtitles EN"`, `"MP3 64"`, `"1 MB"`. Display only. |
 | onServer | bool | Always `true` in library-only builds. |
@@ -1280,6 +1280,6 @@ offers a Quality menu: choosing a name sends `run` with `ref` (the answer's), `q
 `startSec` at the position the player is at. An answer without a `ref` offers no choice.
 
 **Title off the library.** `GET /api/title/{movie|series}/{tmdbId}` → the title's page data (`title`, `year`,
-`poster`, `backdrop`, `overview`, `genres`, `runtime?`, `rating?`, `cast`, `seasons: [{number, episodes}]`,
+`poster`, `backdrop`, `logo`, `overview`, `genres`, `runtime?`, `rating?`, `cast`, `seasons: [{number, episodes}]`,
 `inLibrary`, `libraryItemId?`); sample `title-info.json`.
 

@@ -334,6 +334,9 @@ public struct TitleInfo: Decodable, Hashable, Sendable {
     public var year: Int?
     public var poster: String
     public var backdrop: String
+    /// The title's own logo image, in the viewer's interface language or with no text; `""` when the server
+    /// sends none, and then the page draws the title as words.
+    public var logo: String
     public var overview: String
     public var inLibrary: Bool
     public var libraryItemId: Int?
@@ -361,7 +364,7 @@ public struct TitleInfo: Decodable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case tmdbId, kind, title, year, poster, backdrop, overview, inLibrary, libraryItemId
+        case tmdbId, kind, title, year, poster, backdrop, logo, overview, inLibrary, libraryItemId
         case originalTitle, genres, runtime, rating, cast, seasons, kidRequest
     }
 
@@ -374,6 +377,7 @@ public struct TitleInfo: Decodable, Hashable, Sendable {
         year = listedYear.flatMap { $0 > 0 ? $0 : nil }
         poster = c.value(.poster, default: "")
         backdrop = c.value(.backdrop, default: "")
+        logo = c.value(.logo, default: "")
         overview = c.value(.overview, default: "")
         inLibrary = c.value(.inLibrary, default: false)
         libraryItemId = c.optional(.libraryItemId)

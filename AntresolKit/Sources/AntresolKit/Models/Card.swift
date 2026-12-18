@@ -14,6 +14,8 @@ public struct Card: Codable, Hashable, Identifiable, Sendable {
     /// Server-relative image path, or `""` when there is none.
     public var poster: String
     public var backdrop: String
+    /// The title's own logo image, in the viewer's interface language or with no text; `""` when the server sends
+    /// none (a logo in another language is never sent), and then the title is drawn as words.
     public var logo: String
     /// Watched or read fraction, 0...1.
     public var progress: Double
