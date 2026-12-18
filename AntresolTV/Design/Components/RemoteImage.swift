@@ -20,8 +20,16 @@ struct RemoteImage: View {
     var minPixelSize: CGFloat = 0
     /// Fit inside the frame (a logo) instead of filling it (artwork).
     var fit = false
+    /// Where a fitted picture (and `placeholder`) sits in the frame; the middle unless given.
+    var alignment: Alignment = .center
+    /// The most a fitted picture takes of the frame (the frame may be wider than a logo gets).
+    var fitLimit: CGSize?
+    /// Drawn while no picture shows (until one arrives, and when none loads), then crossfaded away.
+    var placeholder: AnyView?
     /// Called with the decoded image, e.g. to derive a tint colour.
     var onLoad: ((UIImage) -> Void)?
+    /// Called when none of the paths loaded (not when the view went away first).
+    var onFail: (() -> Void)?
 
     @Environment(AppState.self) private var appState
     @Environment(\.displayScale) private var displayScale
@@ -34,16 +42,30 @@ struct RemoteImage: View {
 
     var body: some View {
         Color.clear
-            .overlay {
+            .overlay(alignment: alignment) {
                 if let image = image ?? cachedImage {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: fit ? .fit : .fill)
+                    picture(image)
+                        .transition(.opacity)
+                } else if let placeholder {
+                    placeholder
                         .transition(.opacity)
                 }
             }
             .clipped()
             .task(id: candidates) { await load() }
+    }
+
+    @ViewBuilder
+    private func picture(_ image: UIImage) -> some View {
+        let view = Image(uiImage: image)
+            .resizable()
+            .aspectRatio(contentMode: fit ? .fit : .fill)
+        if let fitLimit {
+            // a flexible frame is as large as it is offered, up to the limit: the picture sits in it where `alignment` says
+            view.frame(maxWidth: fitLimit.width, maxHeight: fitLimit.height, alignment: alignment)
+        } else {
+            view
+        }
     }
 
     /// `path`, then the fallbacks, without empty or repeated ones.
@@ -74,7 +96,10 @@ struct RemoteImage: View {
         let urls = urls
         // Any failure (404, 503, offline, undecodable) moves on to the next path. Nothing
         // remembers a failure: the next time the view loads, the best path is asked again.
-        guard let shown = await firstImage(in: urls, client: client) else { return }
+        guard let shown = await firstImage(in: urls, client: client) else {
+            if !Task.isCancelled { onFail?() }
+            return
+        }
         guard shown > 0 else { return }
         // A fallback is showing: try the better paths once more after the server's pause.
         try? await Task.sleep(for: Self.retryDelay)

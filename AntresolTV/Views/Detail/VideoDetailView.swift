@@ -98,13 +98,7 @@ struct VideoDetailView: View {
                         .foregroundStyle(Theme.Colors.label2)
                         .lineLimit(1)
                 }
-                Text(verbatim: shownCard.title)
-                    .font(Theme.Typography.heroTitle)
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .softShadow(Theme.Shadow.title)
-                    .frame(maxWidth: 1400, alignment: .leading)
+                TitleArt(title: shownCard.title, logo: shownCard.logo, box: Theme.TitleLogo.page)
                 if !metaLine.isEmpty {
                     Text(verbatim: metaLine)
                         .font(Theme.Typography.meta)

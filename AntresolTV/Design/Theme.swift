@@ -224,6 +224,10 @@ enum Theme {
         static let squareWidth: CGFloat = 300
         static let wideWidth: CGFloat = 500
         static let heroHeight: CGFloat = 1080
+        /// The text column of the Home hero (title, meta, description, buttons).
+        static let heroColumnWidth: CGFloat = 1100
+        /// The widest a page header's title is set (a name longer than this wraps).
+        static let detailTitleWidth: CGFloat = 1400
         /// How far the row under the Home hero rises into it.
         static let heroOverlap: CGFloat = 260
         /// Distance from the hero's bottom edge to its buttons, and to its page dots.
@@ -317,6 +321,25 @@ enum Theme {
         static let cardRest = Lift(opacity: 0.25, radius: 8, y: 4)
         /// A soft shadow under a title or a label laid over artwork (always on).
         static let title = Lift(opacity: 0.35, radius: 12, y: 0)
+    }
+
+    /// A title's logo in place of its name (the TV app's title treatment). The logo fits (aspect fit, bottom left,
+    /// on a transparent background) a box that is held for it while it loads, so the page does not move when it
+    /// arrives. The sizes are the iOS app's 360 x 96 pt on the hero and 110 pt on a page (its 1194-pt iPad, which
+    /// follows the TV app) scaled to this 1920-pt canvas, a little over 1.6 times.
+    enum TitleLogo {
+        struct Box {
+            /// The widest and the tallest the logo gets.
+            let width: CGFloat
+            let height: CGFloat
+            /// The width the title is set across when it is words (while the logo loads, or when it does not).
+            let textWidth: CGFloat
+        }
+
+        /// On the Home hero.
+        static let hero = Box(width: 580, height: 160, textWidth: Layout.heroColumnWidth)
+        /// On the header of a film's, show's or episode's page.
+        static let page = Box(width: 580, height: 180, textWidth: Layout.detailTitleWidth)
     }
 
     /// A saturated mid-dark colour derived from `key`, used for placeholders and hero tints.

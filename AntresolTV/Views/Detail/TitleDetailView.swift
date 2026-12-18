@@ -193,7 +193,7 @@ struct TitleDetailView: View {
         return Card(
             id: 0, kind: ItemKind(rawValue: info.kind), title: info.title.isEmpty ? ref.title : info.title,
             year: info.year ?? ref.year, poster: info.poster.isEmpty ? ref.poster : info.poster,
-            backdrop: info.backdrop, onServer: info.inLibrary
+            backdrop: info.backdrop, logo: info.logo, onServer: info.inLibrary
         )
     }
 
@@ -212,13 +212,7 @@ struct TitleDetailView: View {
                     .textCase(.uppercase)
                     .foregroundStyle(Theme.Colors.label2)
                     .lineLimit(1)
-                Text(verbatim: card.title)
-                    .font(Theme.Typography.heroTitle)
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .softShadow(Theme.Shadow.title)
-                    .frame(maxWidth: 1400, alignment: .leading)
+                TitleArt(title: card.title, logo: card.logo, box: Theme.TitleLogo.page)
                 if !metaLine.isEmpty {
                     Text(verbatim: metaLine)
                         .font(Theme.Typography.meta)

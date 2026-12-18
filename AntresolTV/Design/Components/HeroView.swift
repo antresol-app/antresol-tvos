@@ -53,12 +53,7 @@ struct HeroView: View {
                 .id(card.uniqueKey)
                 .transition(.opacity)
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: card.title)
-                    .font(Theme.Typography.heroTitle)
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .softShadow(Theme.Shadow.title)
+                TitleArt(title: card.title, logo: card.logo, box: Theme.TitleLogo.hero)
                 metaRow
                     .padding(.top, 18)
                 if let summary {
@@ -76,7 +71,7 @@ struct HeroView: View {
                 buttons
                     .padding(.top, 30)
             }
-            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: Theme.Layout.heroColumnWidth, alignment: .leading)
             .padding(.horizontal, Theme.Layout.margin)
             .padding(.bottom, Theme.Layout.heroContentInset)
             .animation(Theme.Motion.easeOut, value: index)
