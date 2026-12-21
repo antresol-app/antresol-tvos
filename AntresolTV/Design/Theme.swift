@@ -158,6 +158,7 @@ enum Theme {
         }
     }
 
+    /// No text is smaller than 23 pt, the least a tvOS screen shows legibly from the sofa.
     enum Typography {
         static let heroTitle = Font.system(size: 84, weight: .bold)
         static let pageTitle = Font.system(size: 64, weight: .bold)
@@ -165,15 +166,15 @@ enum Theme {
         static let headline = Font.system(size: 32, weight: .semibold)
         static let body = Font.system(size: 28, weight: .regular)
         static let meta = Font.system(size: 26, weight: .medium)
-        static let eyebrow = Font.system(size: 22, weight: .semibold)
-        static let cardTitle = Font.system(size: 24, weight: .semibold)
-        static let cardMeta = Font.system(size: 20, weight: .regular)
+        static let eyebrow = Font.system(size: 23, weight: .semibold)
+        static let cardTitle = Font.system(size: 26, weight: .semibold)
+        static let cardMeta = Font.system(size: 25, weight: .regular)
         static let overlayTitle = Font.system(size: 28, weight: .bold)
-        static let badge = Font.system(size: 17, weight: .semibold)
+        static let badge = Font.system(size: 23, weight: .semibold)
         static let button = Font.system(size: 28, weight: .semibold)
         static let segment = Font.system(size: 26, weight: .semibold)
         /// The outlined age rating on the Home hero.
-        static let ratingBadge = Font.system(size: 18, weight: .bold)
+        static let ratingBadge = Font.system(size: 23, weight: .bold)
         /// Synced lyric lines; plain (unsynced) lyrics are a step smaller.
         static let lyricLine = Font.system(size: 64, weight: .bold)
         static let lyricPlainLine = Font.system(size: 52, weight: .bold)

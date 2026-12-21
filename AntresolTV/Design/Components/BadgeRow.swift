@@ -50,7 +50,7 @@ extension EnvironmentValues {
 enum BadgeMetrics {
     /// One height for every chip: a symbol is taller than the text beside it, so the content's own
     /// height would make a chip with an icon larger than one without.
-    static let height: CGFloat = 30
+    static let height: CGFloat = 36
 }
 
 /// One badge in the accent colour: «New» on an episode (the web's accent badge).
