@@ -290,9 +290,14 @@ enum Theme {
             static let row: CGFloat = 0.99
         }
 
-        /// A panel coming up from the bottom edge; only a fade with Reduce Motion on.
+        /// A panel or a notice sliding in from `edge`; only a fade with Reduce Motion on.
+        static func slide(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
+            reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+        }
+
+        /// A panel coming up from the bottom edge.
         static func rise(reduceMotion: Bool) -> AnyTransition {
-            reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+            slide(from: .bottom, reduceMotion: reduceMotion)
         }
     }
 

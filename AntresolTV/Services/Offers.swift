@@ -24,6 +24,7 @@ struct OfferOverlay: ViewModifier {
     @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(AddonWays.self) private var addons
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The shell's strip: from the screen's top to just above the page's top row (the Movies and Shows sort pills
     /// start at 124 pt), the card 24 pt down in it.
@@ -53,7 +54,7 @@ struct OfferOverlay: ViewModifier {
         )
         .padding(.horizontal, Theme.Layout.margin)
         .padding(.top, 50)
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(Theme.Motion.slide(from: .top, reduceMotion: reduceMotion))
     }
 
     /// The card at the page's right margin, in a strip as wide as the screen: a focus section, so a focus moving
@@ -66,7 +67,7 @@ struct OfferOverlay: ViewModifier {
             .frame(height: Self.stripHeight, alignment: .top)
             .focusSection()
             .ignoresSafeArea()
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .transition(Theme.Motion.slide(from: .top, reduceMotion: reduceMotion))
     }
 
     private func watch() {

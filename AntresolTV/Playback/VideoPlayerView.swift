@@ -6,6 +6,7 @@ import SwiftUI
 struct VideoPlayerView: View {
     let request: PlaybackCoordinator.Request
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var coordinator
     @Environment(AddonWays.self) private var addons
@@ -50,12 +51,12 @@ struct VideoPlayerView: View {
                         VStack(spacing: 16) {
                             if let notice = model.notice {
                                 NoticeBanner(message: notice, systemImage: "exclamationmark.circle")
-                                    .transition(.move(edge: .top).combined(with: .opacity))
+                                    .transition(Theme.Motion.slide(from: .top, reduceMotion: reduceMotion))
                             }
                             if let kind = model.skipOverlay.note {
                                 NoticeBanner(message: SkipLabels.skipped(kind), systemImage: "forward.end")
                                     .accessibilityIdentifier("player.skip.note")
-                                    .transition(.move(edge: .top).combined(with: .opacity))
+                                    .transition(Theme.Motion.slide(from: .top, reduceMotion: reduceMotion))
                             }
                         }
                         .padding(.top, 60)

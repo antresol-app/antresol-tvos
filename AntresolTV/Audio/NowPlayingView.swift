@@ -464,6 +464,8 @@ private struct SyncedLyrics: View {
     let lines: [LyricLine]
     let current: Int?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
@@ -476,7 +478,7 @@ private struct SyncedLyrics: View {
                             .foregroundStyle(index == current ? Theme.Colors.label : Theme.Colors.lyricInactive)
                             .blur(radius: index == current ? 0 : 0.6)
                             .scaleEffect(index == current ? 1 : 0.97, anchor: .leading)
-                            .animation(Theme.Motion.easeOut, value: current)
+                            .animation(reduceMotion ? nil : Theme.Motion.easeOut, value: current)
                             .id(index)
                     }
                 }
@@ -485,7 +487,7 @@ private struct SyncedLyrics: View {
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.15), .init(color: .black, location: 0.85), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             .onChange(of: current) { _, index in
                 guard let index else { return }
-                withAnimation(Theme.Motion.slowEaseOut) { proxy.scrollTo(index, anchor: .center) }
+                withAnimation(reduceMotion ? nil : Theme.Motion.slowEaseOut) { proxy.scrollTo(index, anchor: .center) }
             }
             .onAppear {
                 if let current { proxy.scrollTo(current, anchor: .center) }

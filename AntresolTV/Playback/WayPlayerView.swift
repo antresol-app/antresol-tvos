@@ -9,6 +9,7 @@ import SwiftUI
 struct WayPlayerView: View {
     let request: PlaybackCoordinator.WayRequest
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     @Environment(AddonWays.self) private var addons
     @Environment(PlaybackCoordinator.self) private var coordinator
@@ -47,7 +48,7 @@ struct WayPlayerView: View {
                         if let notice = model.notice {
                             NoticeBanner(message: notice, systemImage: "exclamationmark.circle")
                                 .padding(.top, 60)
-                                .transition(.move(edge: .top).combined(with: .opacity))
+                                .transition(Theme.Motion.slide(from: .top, reduceMotion: reduceMotion))
                         }
                     }
                     .animation(Theme.Motion.easeOut, value: model.notice)

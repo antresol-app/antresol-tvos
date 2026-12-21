@@ -68,7 +68,7 @@ struct LivePlayerView: View {
                 }
                 if model.showsGuide {
                     LiveChannelPanel(model: model)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        .transition(Theme.Motion.slide(from: .leading, reduceMotion: reduceMotion))
                 }
             }
             if model.showsNumberPad {
@@ -583,6 +583,7 @@ private struct BottomScrim: View {
 private struct LiveChannelPanel: View {
     let model: LivePlayerModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedChannel: Int?
     @FocusState private var focusedCategory: ChannelFilter?
     /// Fixed when the list opens, so a refresh or a zap does not move it under the focus.
@@ -595,7 +596,7 @@ private struct LiveChannelPanel: View {
         HStack(alignment: .top, spacing: 12) {
             if model.showsCategories {
                 categoryColumn
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .transition(Theme.Motion.slide(from: .leading, reduceMotion: reduceMotion))
             }
             channelColumn
             Spacer(minLength: 0)
