@@ -24,7 +24,7 @@ struct GuideView: View {
     @State private var firstRow = 0
     @State private var placed = false
 
-    static let channelColumn: CGFloat = 330
+    static let channelColumn: CGFloat = 420
     static let rulerHeight: CGFloat = 60
     static let rowHeight: CGFloat = 104
     static let rowSpacing: CGFloat = 8
@@ -207,21 +207,26 @@ struct GuideView: View {
                 // external channels start at 100: room for three digits, a fourth fits by shrinking
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(width: 76, alignment: .trailing)
+                .frame(width: 68, alignment: .trailing)
             ChannelLogo(row.channel, height: 36)
+                // The star sits on the logo's corner: the name keeps the whole row's width.
+                .overlay(alignment: .topTrailing) {
+                    if row.favorite {
+                        Image(systemName: "star.fill")
+                            .font(Theme.Typography.glyphSmall)
+                            .foregroundStyle(Theme.Colors.label)
+                            .softShadow(Theme.Shadow.title)
+                            .offset(x: 8, y: -10)
+                            .accessibilityLabel(Text("Favorite Channel"))
+                    }
+                }
             Text(verbatim: row.name)
                 .font(Theme.Typography.rowTitleCompact)
                 .foregroundStyle(isCurrent ? Theme.Colors.label : Theme.Colors.label2)
-                // One clean line: a long name ends in an ellipsis, never hyphenated.
-                .lineLimit(1)
+                // Two lines for a long name, then an ellipsis.
+                .lineLimit(2)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
-            if row.favorite {
-                Image(systemName: "star.fill")
-                    .font(Theme.Typography.glyphSmall)
-                    .foregroundStyle(Theme.Colors.label3)
-                    .accessibilityLabel(Text("Favorite Channel"))
-            }
         }
         .padding(.trailing, 18)
         .frame(width: Self.channelColumn, height: Self.rowHeight, alignment: .leading)
