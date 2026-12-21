@@ -26,11 +26,12 @@ final class TVModel {
     }
     private(set) var grid = ChannelGuideGrid() {
         didSet {
+            gridRevision += 1
             deriveGuide()
-            // the programmes alone set it: not a list or filter change
-            guideScale = GuideScale.fitting(typicalLength: ChannelGuideGrid.typicalLength(of: grid.rows))
         }
     }
+    /// Counts the grid's changes: a merge made aside is used only when the grid it started from still stands.
+    @ObservationIgnored private var gridRevision = 0
     private(set) var guidePhase: Phase = .loading
     /// The guide's requests: one at a time, and none outlives `reloadGuide` (a page on
     /// its way when the guide is started over would be merged into the empty grid, and
@@ -61,7 +62,7 @@ final class TVModel {
     /// profile wants them so).
     private(set) var channels: [Channel] = []
     /// The guide's rows for the filter.
-    private(set) var guideRows: [ChannelEPG] = []
+    private(set) var guideRows = GuideRowList()
     /// The guide's time scale, fitted to the typical length of the loaded programmes.
     private(set) var guideScale = GuideScale.fitting(typicalLength: nil)
 
@@ -103,7 +104,7 @@ final class TVModel {
         // the list's uploaded logos, for rows the guide sent without one
         grid.applyLogos(from: list.channels)
         // the list's order: a star changed here moves the row as it moves the list's
-        guideRows = grid.rows(activeFilter, order: list.channels.map(\.id))
+        guideRows = GuideRowList(grid.rows(activeFilter, order: list.channels.map(\.id)))
     }
 
     // MARK: - Loading
@@ -130,8 +131,10 @@ final class TVModel {
         do {
             let from = now.addingTimeInterval(-3600)
             let window = try await service.epg(from: from, hours: Self.windowHours)
+            let loaded = await Self.merged(window, into: ChannelGuideGrid())
             guard guideRequests.finish(ticket) else { return }
-            grid = ChannelGuideGrid(window)
+            grid = loaded.grid
+            guideScale = loaded.scale
             guidePhase = .loaded
         } catch {
             guard guideRequests.finish(ticket), !Task.isCancelled else { return }
@@ -143,6 +146,7 @@ final class TVModel {
     func reloadGuide() async {
         guideRequests.reset()
         grid = ChannelGuideGrid()
+        guideScale = GuideScale.fitting(typicalLength: nil)
         guidePhase = .loading
         await loadGuide()
     }
@@ -164,9 +168,30 @@ final class TVModel {
         }
         guard let ticket = guideRequests.begin() else { return }
         let window = try? await service.epg(from: from, hours: hours)
-        // Started over meanwhile: the page belongs to the guide that was thrown away.
-        guard guideRequests.finish(ticket), let window else { return }
+        guard let window else {
+            _ = guideRequests.finish(ticket)
+            return
+        }
+        // Merged off the main actor: thousands of rows would hold up the remote. Merged again when
+        // something (a star) changed the grid meanwhile; the gate stays taken, so no second page does.
+        while true {
+            let revision = gridRevision
+            let loaded = await Self.merged(window, into: grid)
+            if revision != gridRevision { continue }
+            // Started over meanwhile: the page belongs to the guide that was thrown away.
+            guard guideRequests.finish(ticket) else { return }
+            grid = loaded.grid
+            guideScale = loaded.scale
+            return
+        }
+    }
+
+    /// `grid` with `window` in it, and the time scale its programmes ask for (they alone set it: not a
+    /// list or filter change).
+    private nonisolated static func merged(_ window: ChannelEPGWindow, into grid: ChannelGuideGrid) async -> (grid: ChannelGuideGrid, scale: GuideScale) {
+        var grid = grid
         grid.merge(window)
+        return (grid, GuideScale.fitting(typicalLength: ChannelGuideGrid.typicalLength(of: grid.rows)))
     }
 
     /// Whether the guide may still page back (it shows from three hours ago).

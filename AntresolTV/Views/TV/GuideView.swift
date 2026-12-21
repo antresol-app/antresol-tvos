@@ -17,7 +17,7 @@ struct GuideView: View {
     let watch: (Channel) -> Void
 
     @Environment(\.locale) private var locale
-    @FocusState private var focused: String?
+    @FocusState private var focused: GuideFocus?
     /// The time vertical moves keep.
     @State private var anchor = Date()
     @State private var viewStart = Date()
@@ -51,7 +51,7 @@ struct GuideView: View {
         }
     }
 
-    private var rows: [ChannelEPG] {
+    private var rowList: GuideRowList {
         model.guideRows
     }
 
@@ -63,21 +63,18 @@ struct GuideView: View {
         viewStart.addingTimeInterval(scale.interval(Self.timeAreaWidth))
     }
 
-    private static func emptyKey(_ channelId: Int) -> String {
-        "empty-\(channelId)"
+    private static func emptyKey(_ channelId: Int) -> GuideFocus {
+        GuideFocus(channelId: channelId, programKey: nil)
     }
 
-    /// A block's focus identity: its row and its programme. A programme's key is unique
-    /// in its row only: two external channels of one guide source have the same key for
-    /// programmes that start at the same instant, and focus moving between two such
-    /// blocks must be a change of the focused value.
-    private static func focusKey(_ channelId: Int, _ program: ChannelProgram) -> String {
-        "\(channelId)|\(program.key)"
+    /// A block's focus identity: its row and its programme.
+    private static func focusKey(_ channelId: Int, _ program: ChannelProgram) -> GuideFocus {
+        GuideFocus(channelId: channelId, programKey: program.key)
     }
 
     @ViewBuilder
     private var grid: some View {
-        let rows = rows
+        let rows = rowList.rows
         if rows.isEmpty {
             EmptyStateView(
                 systemImage: model.activeFilter == .favorites ? "star" : "tv",
@@ -112,8 +109,8 @@ struct GuideView: View {
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 }
-                .onAppear { place(rows, visibleRows: visibleRows) }
-                .onChange(of: rows.map(\.id)) { place(rows, visibleRows: visibleRows, keep: true) }
+                .onAppear { place(visibleRows: visibleRows) }
+                .onChange(of: rowList.ids) { place(visibleRows: visibleRows, keep: true) }
                 .onChange(of: focused) { old, new in focusMoved(from: old, to: new, visibleRows: visibleRows) }
             }
             .ignoresSafeArea(edges: .bottom)
@@ -199,8 +196,8 @@ struct GuideView: View {
     }
 
     private func channelCell(_ row: ChannelEPG) -> some View {
-        let isCurrent = row.programs.contains { Self.focusKey(row.id, $0) == focused } || focused == Self.emptyKey(row.id)
-        return HStack(spacing: 18) {
+        let isCurrent = focused?.channelId == row.id
+        return HStack(spacing: 16) {
             Text(verbatim: String(row.number))
                 .font(Theme.Typography.headline)
                 .monospacedDigit()
@@ -310,41 +307,33 @@ struct GuideView: View {
     // MARK: - Focus
 
     /// The programme of `row` on at the anchor (the row's focus target).
-    private func target(in row: ChannelEPG) -> String {
+    private func target(in row: ChannelEPG) -> GuideFocus {
         row.program(near: anchor).map { Self.focusKey(row.id, $0) } ?? Self.emptyKey(row.id)
-    }
-
-    /// Where a focus key is: its row and programme.
-    private func locate(_ key: String?, in rows: [ChannelEPG]) -> (row: Int, program: ChannelProgram?)? {
-        guard let key else { return nil }
-        for (index, row) in rows.enumerated() {
-            if key == Self.emptyKey(row.id) { return (index, nil) }
-            if let program = row.programs.first(where: { Self.focusKey(row.id, $0) == key }) { return (index, program) }
-        }
-        return nil
     }
 
     /// First look (and a new filter): the view from a little before now, the last channel
     /// at the top, the anchor at now.
-    private func place(_ rows: [ChannelEPG], visibleRows: Int, keep: Bool = false) {
+    private func place(visibleRows: Int, keep: Bool = false) {
+        let list = rowList
         let now = Date()
         if !placed || !keep {
             let tick = TimeInterval(scale.tickMinutes * 60)
             viewStart = max(earliest(now), scale.tick(atOrBefore: now).addingTimeInterval(-tick))
             anchor = now
         }
-        let wanted = locate(focused, in: rows)?.row ?? rows.firstIndex { $0.id == model.list.lastChannel } ?? 0
-        firstRow = max(0, min(wanted, max(0, rows.count - visibleRows)))
+        let wanted = list.locate(focused)?.row ?? model.list.lastChannel.flatMap(list.index(ofChannel:)) ?? 0
+        firstRow = max(0, min(wanted, max(0, list.rows.count - visibleRows)))
         placed = true
     }
 
     /// Focus moved (by the remote, or into the grid): keep the time on vertical moves (and
     /// put focus right if the engine chose another block), follow it horizontally, scroll
     /// rows and time to keep it on screen, and load more of the guide near the ends.
-    private func focusMoved(from old: String?, to new: String?, visibleRows: Int) {
-        let rows = rows
-        guard let now = locate(new, in: rows) else { return }
-        let before = locate(old, in: rows)
+    private func focusMoved(from old: GuideFocus?, to new: GuideFocus?, visibleRows: Int) {
+        let list = rowList
+        let rows = list.rows
+        guard let now = list.locate(new) else { return }
+        let before = list.locate(old)
         if let before, before.row != now.row {
             // A vertical move: the programme at the anchor, whatever the engine picked.
             let wanted = target(in: rows[now.row])
