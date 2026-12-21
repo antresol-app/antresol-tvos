@@ -33,27 +33,21 @@ struct TopShelfArtwork {
     private static let concurrency = 4
 
     /// Local files for server image paths, each asked for at its width (pixels, as
-    /// `width(for:)` has it); paths that fail to download are left out.
-    func files(for widths: [String: Int]) async -> [String: URL] {
+    /// `width(for:)` has it), as they stand at `deadline`: a picture that has not come by then is the
+    /// copy there already is, or is left out, as is one that fails to download.
+    func files(for widths: [String: Int], until deadline: ContinuousClock.Instant) async -> [String: URL] {
         let directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        return await withTaskGroup(of: (String, URL?).self) { group in
-            var pending = widths.makeIterator()
-            func start(_ next: (key: String, value: Int), in group: inout TaskGroup<(String, URL?)>) {
-                group.addTask { (next.key, await file(for: next.key, width: next.value, in: directory)) }
-            }
-            for _ in 0..<Self.concurrency {
-                guard let next = pending.next() else { break }
-                start(next, in: &group)
-            }
-            var result: [String: URL] = [:]
-            for await (path, file) in group {
-                if let file { result[path] = file }
-                if let next = pending.next() { start(next, in: &group) }
-            }
-            return result
+        var result = await collect(Array(widths.keys), atMost: Self.concurrency, until: deadline) { path in
+            await file(for: path, width: widths[path] ?? 0, in: directory)
         }
+        for (path, width) in widths where result[path] == nil {
+            guard let url = client.urls.image(path, width: width) else { continue }
+            let file = directory.appendingPathComponent(Self.fileName(for: url.absoluteString))
+            if FileManager.default.fileExists(atPath: file.path) { result[path] = file }
+        }
+        return result
     }
 
     private func file(for path: String, width: Int, in directory: URL) async -> URL? {

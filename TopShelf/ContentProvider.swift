@@ -8,6 +8,8 @@ import TVServices
 /// `antresol://channel/{id}`, its live player. With no shared session (signed out) the
 /// static brand image shows.
 final class ContentProvider: TVTopShelfContentProvider {
+    private static let artworkBudget: Duration = .seconds(5)
+
     override func loadTopShelfContent(completionHandler: @escaping (TVTopShelfContent?) -> Void) {
         Task {
             completionHandler(await Self.makeContent())
@@ -36,7 +38,9 @@ final class ContentProvider: TVTopShelfContentProvider {
             for path in section.entries.compactMap(\.imagePath) { want(path, section.shape) }
         }
         for path in live.entries.map(\.imagePath) where !path.isEmpty { want(path, .wide) }
-        var files = await artwork.files(for: widths)
+        // One budget for all the pictures: the shelf is better soon with some than late with all.
+        let deadline = ContinuousClock.now + artworkBudget
+        var files = await artwork.files(for: widths, until: deadline)
         // A tile whose best picture failed (an episode frame while the server is busy) gets
         // its next one.
         widths = [:]
@@ -46,7 +50,7 @@ final class ContentProvider: TVTopShelfContentProvider {
             }
         }
         if !widths.isEmpty {
-            files.merge(await artwork.files(for: widths)) { current, _ in current }
+            files.merge(await artwork.files(for: widths, until: deadline)) { current, _ in current }
         }
         let placeholder = live.entries.contains { files[$0.imagePath] == nil } ? artwork.placeholderFile() : nil
 
