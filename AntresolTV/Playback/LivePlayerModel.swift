@@ -107,6 +107,7 @@ final class LivePlayerModel {
     /// Per player: the legible output of its item and its delegate.
     @ObservationIgnored private var legibleReceivers: [LiveLegibleReceiver?] = [nil, nil]
     @ObservationIgnored private var isStopped = false
+    @ObservationIgnored private var zapPacing = ZapPacing()
     @ObservationIgnored private var service: ChannelService?
     /// The programme the tracks were last chosen for.
     @ObservationIgnored private var tracksProgram: String?
@@ -243,11 +244,12 @@ final class LivePlayerModel {
             showInfo()
             return
         }
-        tune(to: next)
+        tune(to: next, after: zapPacing.delay(at: .now))
     }
 
     /// Switches to `target` (a channel list pick); the current channel just closes the list.
-    func tune(to target: Channel) {
+    /// The banner changes at once; the server is asked for the stream after `delay`.
+    func tune(to target: Channel, after delay: Duration = .zero) {
         showsGuide = false
         showsCategories = false
         showsControls = false
@@ -265,7 +267,7 @@ final class LivePlayerModel {
         audioOptions = []
         subtitleOptions = []
         guide = nil
-        open()
+        open(after: delay)
         Task { await refreshGuide() }
     }
 
@@ -704,20 +706,20 @@ final class LivePlayerModel {
     private var back: Int { 1 - front }
 
     /// Starts the current channel in the player underneath. A picture on screen is held:
-    /// paused on its last frame until the new one is ready.
-    private func open() {
+    /// paused on its last frame until the new one is ready, however many channels are passed
+    /// over meanwhile. The stream is asked for after `delay`.
+    private func open(after delay: Duration = .zero) {
         startTask?.cancel()
         swapTask?.cancel()
         teardown(back)
         tracksProgram = nil
         // The old channel's cue does not belong to the new one.
         subtitleText = nil
-        if state == .playing, player.currentItem != nil, layers[front].isReadyForDisplay {
-            player.pause()
-            isHoldingFrame = true
+        isPaused = false
+        if isHoldingFrame || (state == .playing && player.currentItem != nil && layers[front].isReadyForDisplay) {
+            holdFrame()
         } else {
             teardown(front)
-            isHoldingFrame = false
         }
         state = .connecting(isStarting: false)
         showInfo()
@@ -727,14 +729,35 @@ final class LivePlayerModel {
         cancelStallWatch()
         audioNote = nil
         playbackPath = channel.external ? nil : LivePlaybackPath(route: .antresol, format: "HLS")
-        let id = channel.id
+        externalSources = []
+        guard delay > .zero else {
+            tuneIn()
+            return
+        }
+        startTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: delay)) != nil else { return }
+            self?.tuneIn()
+        }
+    }
+
+    /// Asks for the current channel's stream.
+    private func tuneIn() {
         if channel.external {
             openExternal()
             return
         }
+        let id = channel.id
         startTask = Task { [weak self] in
             await self?.connect(channelId: id)
         }
+    }
+
+    /// The picture on screen stays on its last frame. Nothing its item still reports may
+    /// pass for news of the channel being loaded, so it is no longer listened to.
+    private func holdFrame() {
+        player.pause()
+        stopObserving(front)
+        isHoldingFrame = true
     }
 
     // MARK: - External channel
@@ -884,10 +907,10 @@ final class LivePlayerModel {
     /// new one is ready, or dropped.
     private func restartExternal(keepingPicture: Bool) {
         swapTask?.cancel()
-        if keepingPicture, state == .playing, player.currentItem != nil, layers[front].isReadyForDisplay {
+        // A frame held since a zap stays, whatever the source that failed to start.
+        if isHoldingFrame || (keepingPicture && state == .playing && player.currentItem != nil && layers[front].isReadyForDisplay) {
             teardown(back)
-            player.pause()
-            isHoldingFrame = true
+            holdFrame()
         } else {
             teardown(0)
             teardown(1)
@@ -1180,14 +1203,18 @@ final class LivePlayerModel {
     }
 
     private func teardown(_ slot: Int) {
-        legibleReceivers[slot] = nil
         if slot == front { subtitleText = nil }
+        stopObserving(slot)
+        players[slot].pause()
+        players[slot].replaceCurrentItem(with: nil)
+    }
+
+    private func stopObserving(_ slot: Int) {
+        legibleReceivers[slot] = nil
         keyValueObservers[slot].forEach { $0.invalidate() }
         keyValueObservers[slot] = []
         notificationObservers[slot].forEach(NotificationCenter.default.removeObserver)
         notificationObservers[slot] = []
-        players[slot].pause()
-        players[slot].replaceCurrentItem(with: nil)
     }
 
     /// Shows the server's message (busy, screen time, a gone channel), else "can't be shown".
