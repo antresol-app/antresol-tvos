@@ -46,10 +46,11 @@ struct MainShellView: View {
         .environment(audio)
         .environment(playlists)
         .modifier(AddonsAndRequests(addons: addons, requests: requests, userId: user.id))
-        .overlay(alignment: .bottom) {
+        // At the top, where the player puts them: at the bottom a notice lay over the title of what was pressed.
+        .overlay(alignment: .top) {
             if let message = bannerMessage {
                 NoticeBanner(message: message)
-                    .padding(.bottom, 50)
+                    .padding(.top, 50)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
