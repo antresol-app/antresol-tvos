@@ -620,6 +620,7 @@ final class LivePlayerModel {
     func hideGuide() {
         showsGuide = false
         showsCategories = false
+        if isPaused { showsInfo = true }
         scheduleHide()
     }
 
@@ -643,7 +644,8 @@ final class LivePlayerModel {
             pausedAt = Date()
             player.pause()
             hideTask?.cancel()
-            showsInfo = true
+            // With the channel list up the banner waits for it to close (`hideGuide`).
+            showsInfo = !showsGuide
         }
         updateLiveLag()
     }

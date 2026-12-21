@@ -73,6 +73,7 @@ struct LivePlayerView: View {
             }
             if model.showsNumberPad {
                 NumberPad(input: numberInput, channels: model.channels) { model.closeNumberPad() }
+                    .onPlayPauseCommand { model.togglePause() }
                     .transition(.opacity)
             } else {
                 ChannelNumberOverlay(input: numberInput)
@@ -267,6 +268,8 @@ private struct LiveBanner: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(model.showsControls)
+        // The options row and its lists; with the picture focused it takes the button itself.
+        .onPlayPauseCommand { model.togglePause() }
     }
 }
 
@@ -599,6 +602,7 @@ private struct LiveChannelPanel: View {
         }
         .ignoresSafeArea()
         .onExitCommand { model.hideGuide() }
+        .onPlayPauseCommand { model.togglePause() }
         .onChange(of: model.showsCategories) { _, shows in
             if shows {
                 focusedCategory = model.filter

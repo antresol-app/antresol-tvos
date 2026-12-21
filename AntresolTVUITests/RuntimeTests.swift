@@ -148,6 +148,32 @@ final class RuntimeTests: XCTestCase {
         snapshot("rt-16-back-on-tv-tab")
     }
 
+    /// Play/Pause stops the picture and the banner says so, also with the channel list up, where
+    /// the button works as it does on the picture.
+    func testLivePlayerPlayPause() {
+        signInAsKid()
+        XCTAssertTrue(openTV(), "no TV tab: \(focusedLabel)")
+        XCTAssertTrue(waitForFocus(channelRow("Комедии")), "the list did not open on the last channel: \(focusedLabel)")
+        remote.press(.select)
+        let hints = app.staticTexts["Switch Channel"]
+        XCTAssertTrue(hints.waitForExistence(timeout: 10), "no banner")
+        XCTAssertTrue(hints.waitForNonExistence(timeout: 30), "the channel did not start playing")
+
+        let paused = app.descendants(matching: .any)["live.paused"]
+        remote.press(.playPause)
+        XCTAssertTrue(paused.waitForExistence(timeout: 5), "a paused channel does not look paused")
+        snapshot("rt-17-live-paused")
+        remote.press(.playPause)
+        XCTAssertTrue(paused.waitForNonExistence(timeout: 5), "Play/Pause did not go on")
+
+        remote.press(.select)
+        sleep(2)
+        remote.press(.playPause)
+        sleep(1)
+        remote.press(.menu)
+        XCTAssertTrue(paused.waitForExistence(timeout: 5), "Play/Pause did nothing with the channel list up")
+    }
+
     /// A channel whose audio the Apple TV cannot decode (the mock's second port after
     /// `POST /mock/external-audio`: the list says `remuxAudio` and offers the server's relay)
     /// plays through the relay, with the media key on the playlist and on every link in it, and
