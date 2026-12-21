@@ -94,6 +94,14 @@ struct LivePlayerView: View {
         .animation(Theme.Motion.easeOut, value: model.openMenu)
         .animation(Theme.Motion.easeOut, value: model.isHoldingFrame)
         .animation(Theme.Motion.easeOut, value: model.state)
+        // What changes by itself is said to VoiceOver: the channel switched to, and why it cannot be shown.
+        .onChange(of: model.channel.id) {
+            let now = model.onAir(at: Date()).now?.fullTitle
+            AccessibilityNotification.Announcement([model.channel.label, now].compactMap { $0 }.joined(separator: ", ")).post()
+        }
+        .onChange(of: model.state) { _, state in
+            if case .failed(let message) = state { AccessibilityNotification.Announcement(message).post() }
+        }
         .task {
             numberInput.tune = { [model] number in model.tune(number: number) }
             model.start(appState: appState, coordinator: coordinator)

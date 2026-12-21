@@ -19,5 +19,9 @@ struct NoticeBanner: View {
         .padding(.horizontal, 32)
         .padding(.vertical, 16)
         .glassSurface(in: Capsule(), highlighted: false, interactive: false)
+        // A notice comes by itself and takes no focus: VoiceOver is told its text.
+        .onChange(of: message, initial: true) {
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 }
