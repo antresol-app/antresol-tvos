@@ -387,7 +387,6 @@ private struct UpNextPanel: View {
                     }
                 }
                 .padding(.vertical, 12)
-                .listRowOutdent()
             }
             .scrollClipDisabled()
         }

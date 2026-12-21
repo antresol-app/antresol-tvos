@@ -311,7 +311,6 @@ private struct SongsSection: View {
                             .task { await list.loadMoreIfNeeded(after: track, threshold: 30, using: appState) }
                         }
                     }
-                    .listRowOutdent()
                     .focusSection()
                 }
             }

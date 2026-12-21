@@ -43,7 +43,8 @@ extension View {
 
 extension View {
     /// Widens a stack of `ListRowButtonStyle` rows by the rows' inner padding, so their text
-    /// starts at the stack's edge and only the focus plate reaches beyond it.
+    /// starts at the stack's edge and only the focus plate reaches beyond it. For a panel or a
+    /// sheet only: on a full page the plate would reach into the overscan margin.
     func listRowOutdent() -> some View {
         padding(.horizontal, -Theme.Layout.listRowInset)
     }

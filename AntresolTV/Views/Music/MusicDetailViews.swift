@@ -147,7 +147,6 @@ struct TrackList: View {
                 }
             }
         }
-        .listRowOutdent()
         .padding(.horizontal, Theme.Layout.margin)
         .focusSection()
     }
@@ -469,7 +468,6 @@ struct PlaylistDetailView: View {
                 }
             }
         }
-        .listRowOutdent()
         .padding(.horizontal, Theme.Layout.margin)
         .focusSection()
     }
