@@ -391,17 +391,21 @@ final class RuntimeTests: XCTestCase {
         mock("POST", "/mock/reset")
     }
 
-    /// With focus off its buttons the hero moves on by itself every 8 s, unless Reduce
-    /// Motion is on (Settings > Accessibility > Motion), when it stays.
+    /// With focus in the sidebar the hero moves on by itself every 8 s, unless Reduce Motion is
+    /// on (Settings > Accessibility > Motion), when it stays. With focus on a row below it stays.
     func testHeroAutoAdvance() {
         signInAsKid()
-        // Onto the first shelf: the hero does not move under its own buttons' focus.
-        remote.press(.right)
-        sleep(2)
-        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Big Buck Demo")).firstMatch
-        XCTAssertTrue(moveFocus(.down, to: card, limit: 2), "focus: \(focusedLabel)")
         let dots = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Featured ")).firstMatch
         XCTAssertTrue(dots.waitForExistence(timeout: 10), "no hero page dots")
+        /// The pages the hero showed over 12 s.
+        func pagesSeen() -> Set<String> {
+            var seen = Set([dots.label])
+            for _ in 0..<12 {
+                sleep(1)
+                seen.insert(dots.label)
+            }
+            return seen
+        }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // A run that is meant to see the setting on, or off, says so (CI's two steps): a
         // setting left on in the simulator would turn the main run into the other one.
@@ -410,19 +414,23 @@ final class RuntimeTests: XCTestCase {
         case "0": XCTAssertFalse(reduceMotion, "Reduce Motion is on in this simulator")
         default: break
         }
-        let first = dots.label
         snapshot(reduceMotion ? "rt-22-hero-reduce-motion" : "rt-20-hero")
-        var seen = Set([first])
-        for _ in 0..<12 {
-            sleep(1)
-            seen.insert(dots.label)
-        }
+        let inSidebar = pagesSeen()
         snapshot(reduceMotion ? "rt-23-hero-reduce-motion-12s-later" : "rt-21-hero-12s-later")
         if reduceMotion {
-            XCTAssertEqual(seen, [first], "the hero moved with Reduce Motion on")
+            XCTAssertEqual(inSidebar.count, 1, "the hero moved with Reduce Motion on")
         } else {
-            XCTAssertGreaterThan(seen.count, 1, "the hero did not move in 12 s: \(focusedLabel)")
+            XCTAssertGreaterThan(inSidebar.count, 1, "the hero did not move in 12 s: \(focusedLabel)")
         }
+
+        // Down to a card of the first shelf: the viewer is browsing it, the hero waits.
+        remote.press(.right)
+        sleep(2)
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Big Buck Demo")).firstMatch
+        XCTAssertTrue(moveFocus(.down, to: card, limit: 2), "focus: \(focusedLabel)")
+        sleep(2)
+        XCTAssertEqual(pagesSeen().count, 1, "the hero moved while a row below had the focus")
+        snapshot("rt-24-hero-row-focused")
     }
 
     /// A song the server transcodes (the mock's second port, the album's third song)

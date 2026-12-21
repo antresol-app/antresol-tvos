@@ -7,16 +7,22 @@ import SwiftUI
 /// watchlist, the details page and the next featured item. Page dots show the position.
 /// The first shelf below overlaps the hero's bottom edge (`Theme.Layout.heroOverlap`).
 ///
-/// With several featured items it advances every 8 seconds while its buttons are not
-/// focused (not with Reduce Motion on); Left on Play goes back by hand. The backgrounds
-/// cross-fade.
+/// With several featured items it advances every 8 seconds while the focus is off the page
+/// (not on its buttons, not on a row below) and it is whole on screen (not with Reduce
+/// Motion on); Left on Play goes back by hand. The backgrounds cross-fade.
 struct HeroView: View {
     let features: [HomeContent.Feature]
+    /// A row under the hero has the focus: the viewer is browsing it.
+    var rowsHaveFocus = false
 
     @Environment(AppState.self) private var appState
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
+    /// Part of the hero is above the screen's top.
+    @State private var scrolledOff = false
+    /// How far up the page may move before the hero counts as scrolled off.
+    private static let scrollSlack: CGFloat = 40
     /// Each featured item's page (genres, rating, description, watchlist state), loaded
     /// once per item: the carousel comes back to the same few items every 8 seconds.
     @State private var details: [String: ItemDetail] = [:]
@@ -83,11 +89,19 @@ struct HeroView: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.Layout.heroHeight, maxHeight: Theme.Layout.heroHeight, alignment: .bottomLeading)
-        .task(id: focusedButton == nil && !playback.isPresenting && !reduceMotion) {
-            // Auto-advance only while the user is not on the hero's buttons, and not
-            // under a full-screen player (the page stays alive below it). With Reduce
-            // Motion on, it changes by hand only (the next button, Left on Play).
-            guard focusedButton == nil, !playback.isPresenting, !reduceMotion, features.count > 1 else { return }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.onChange(of: proxy.frame(in: .global).minY < -Self.scrollSlack, initial: true) { _, off in
+                    scrolledOff = off
+                }
+            }
+        }
+        .task(id: advances) {
+            // Auto-advance only while the hero is whole on screen and neither its buttons nor
+            // a row below has the focus, and not under a full-screen player (the page stays
+            // alive below it). With Reduce Motion on, it changes by hand only (the next
+            // button, Left on Play).
+            guard advances, features.count > 1 else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.interval)
                 guard !Task.isCancelled else { return }
@@ -98,6 +112,10 @@ struct HeroView: View {
         .onChange(of: features) {
             if index >= features.count { index = 0 }
         }
+    }
+
+    private var advances: Bool {
+        focusedButton == nil && !rowsHaveFocus && !scrolledOff && !playback.isPresenting && !reduceMotion
     }
 
     private var buttons: some View {

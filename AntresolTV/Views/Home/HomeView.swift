@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(AddonWays.self) private var addons
     @Environment(\.openRoute) private var openRoute
+    /// Some card or header under the hero has the focus.
+    @FocusState private var rowsHaveFocus: Bool
     @State private var model = HomeModel()
 
     var body: some View {
@@ -50,61 +52,65 @@ struct HomeView: View {
             // created during a scroll out at zero height until they took focus.
             VStack(alignment: .leading, spacing: Theme.Layout.shelfSpacing) {
                 if !content.features.isEmpty {
-                    HeroView(features: content.features)
+                    HeroView(features: content.features, rowsHaveFocus: rowsHaveFocus)
                         // The next row rises into the hero's bottom edge, as in the TV app.
                         .padding(.bottom, -Theme.Layout.heroOverlap)
                 } else {
                     Color.clear.frame(height: 140)
                 }
 
-                if let shelf = content.continueWatching {
-                    // Like the TV app's Up Next row: select resumes (asking first), long
-                    // press offers the details page or a fresh start.
-                    ShelfRow(title: shelf.title, items: shelf.cards, id: \.uniqueKey) { card in
-                        Button {
-                            // A title watched outside the library: its addon plays it on from its own record.
-                            if card.isOnline {
-                                addons.playOnline(card, appState: appState, playback: playback) { openRoute(card.route) }
-                            } else {
-                                playback.play(card, from: .ask, familyOffer: .series)
-                            }
-                        } label: {
-                            WideCard(card: card)
-                        }
-                        .buttonStyle(CardButtonStyle())
-                        .playsOnPlayPause(card, familyOffer: .series)
-                        .contextMenu {
+                // The rows as one, so the hero knows when the focus is in them.
+                VStack(alignment: .leading, spacing: Theme.Layout.shelfSpacing) {
+                    if let shelf = content.continueWatching {
+                        // Like the TV app's Up Next row: select resumes (asking first), long
+                        // press offers the details page or a fresh start.
+                        ShelfRow(title: shelf.title, items: shelf.cards, id: \.uniqueKey) { card in
                             Button {
-                                openRoute(card.route)
+                                // A title watched outside the library: its addon plays it on from its own record.
+                                if card.isOnline {
+                                    addons.playOnline(card, appState: appState, playback: playback) { openRoute(card.route) }
+                                } else {
+                                    playback.play(card, from: .ask, familyOffer: .series)
+                                }
                             } label: {
-                                Label("Details", systemImage: "info.circle")
+                                WideCard(card: card)
                             }
-                            if !card.isOnline {
+                            .buttonStyle(CardButtonStyle())
+                            .playsOnPlayPause(card, familyOffer: .series)
+                            .contextMenu {
                                 Button {
-                                    playback.play(card, from: .beginning)
+                                    openRoute(card.route)
                                 } label: {
-                                    Label("Play from Beginning", systemImage: "arrow.counterclockwise")
+                                    Label("Details", systemImage: "info.circle")
+                                }
+                                if !card.isOnline {
+                                    Button {
+                                        playback.play(card, from: .beginning)
+                                    } label: {
+                                        Label("Play from Beginning", systemImage: "arrow.counterclockwise")
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                ForEach(content.shelves) { shelf in
-                    let artworkHeight = shelf.cards.mixedShapeArtworkHeight
-                    ShelfRow(
-                        title: shelf.title,
-                        items: shelf.cards,
-                        id: \.uniqueKey,
-                        destination: .shelf(id: shelf.id, title: shelf.title)
-                    ) { card in
-                        NavigationLink(value: card.route) {
-                            PosterCard(card: card, artworkHeight: artworkHeight)
+                    ForEach(content.shelves) { shelf in
+                        let artworkHeight = shelf.cards.mixedShapeArtworkHeight
+                        ShelfRow(
+                            title: shelf.title,
+                            items: shelf.cards,
+                            id: \.uniqueKey,
+                            destination: .shelf(id: shelf.id, title: shelf.title)
+                        ) { card in
+                            NavigationLink(value: card.route) {
+                                PosterCard(card: card, artworkHeight: artworkHeight)
+                            }
+                            .buttonStyle(CardButtonStyle())
+                            .playsOnPlayPause(card)
                         }
-                        .buttonStyle(CardButtonStyle())
-                        .playsOnPlayPause(card)
                     }
                 }
+                .focused($rowsHaveFocus)
             }
             .padding(.bottom, 100)
         }
