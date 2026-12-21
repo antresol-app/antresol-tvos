@@ -69,6 +69,8 @@ struct SearchView: View {
                         PosterCard(card: entry.card)
                     }
                     .buttonStyle(CardButtonStyle())
+                    // A song's card leads to its album, and Play starts that album at the song.
+                    .playsOnPlayPause(entry.destination, song: entry.card.id == entry.destination.id ? nil : entry.card.id)
                 }
             }
             // The addons' own results, under their own headings, after the library's.
@@ -78,6 +80,7 @@ struct SearchView: View {
                         PosterCard(card: Self.card(for: title))
                     }
                     .buttonStyle(CardButtonStyle())
+                    .modifier(PlaysLibraryTitle(card: title.libraryId == nil ? nil : Self.card(for: title)))
                 }
             }
             // A kid's titles the library lacks, to ask a parent for, last.
@@ -105,6 +108,19 @@ struct SearchView: View {
 
     private static func card(for title: AddonTitle) -> Card {
         Card(id: title.libraryId ?? 0, kind: ItemKind(rawValue: title.kind), title: title.title, year: title.year, poster: title.poster)
+    }
+
+    /// Play/Pause on an addon's result the library has; one it lacks has nothing to play here.
+    private struct PlaysLibraryTitle: ViewModifier {
+        let card: Card?
+
+        func body(content: Content) -> some View {
+            if let card {
+                content.playsOnPlayPause(card)
+            } else {
+                content
+            }
+        }
     }
 
     // MARK: Browse

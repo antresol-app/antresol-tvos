@@ -124,6 +124,7 @@ private struct MusicHomeSection: View {
                                 PosterCard(card: card, artworkHeight: artworkHeight)
                             }
                             .buttonStyle(CardButtonStyle())
+                            .playsOnPlayPause(card)
                         }
                     }
                 }
@@ -245,6 +246,7 @@ struct CardGrid: View {
                             PosterCard(card: card, shape: shape, width: cellWidth)
                         }
                         .buttonStyle(CardButtonStyle())
+                        .playsOnPlayPause(card)
                         .task { await list.loadMoreIfNeeded(after: card, using: appState) }
                     }
                 }

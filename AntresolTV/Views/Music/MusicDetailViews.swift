@@ -275,12 +275,14 @@ struct ArtistDetailView: View {
                     ShelfRow(title: String(localized: "Albums", bundle: .localized), items: artist.albums, id: \.uniqueKey) { album in
                         NavigationLink(value: Route.item(album)) { PosterCard(card: album) }
                             .buttonStyle(CardButtonStyle())
+                            .playsOnPlayPause(album)
                     }
                 }
                 if !artist.appearsOn.isEmpty {
                     ShelfRow(title: String(localized: "Appears On", bundle: .localized), items: artist.appearsOn, id: \.uniqueKey) { album in
                         NavigationLink(value: Route.item(album)) { PosterCard(card: album) }
                             .buttonStyle(CardButtonStyle())
+                            .playsOnPlayPause(album)
                     }
                 }
             }
