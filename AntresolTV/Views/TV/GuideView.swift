@@ -99,8 +99,9 @@ struct GuideView: View {
                             .frame(height: proxy.size.height - Self.rulerHeight, alignment: .topLeading)
                             .clipped()
                     }
-                    // The now line in the same column layout as the ruler and the rows.
-                    .overlay(alignment: .topLeading) {
+                    // The now line in the same column layout as the ruler and the rows, under them: the
+                    // blocks' text stays whole, and the focused block's plate covers the line.
+                    .background(alignment: .topLeading) {
                         timeColumn {
                             nowLine(now: now)
                         } label: {
