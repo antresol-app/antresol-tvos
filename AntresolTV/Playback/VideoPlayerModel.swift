@@ -110,6 +110,8 @@ final class VideoPlayerModel {
     private var isApplyingOptions = false
     /// A recovery (new server session after an error or expiry) is in flight.
     private var isRecovering = false
+    /// Where the viewer scrubbed to while a new stream was on its way: asked for once that one is in.
+    private var seekAfterRestart: Double?
     /// The app is in the background and the HLS session was released.
     private var isSuspended = false
 
@@ -602,6 +604,7 @@ final class VideoPlayerModel {
     /// recovery is in flight.
     private func restart(reason: Error?, at position: Double? = nil, autoplay: Bool? = nil) async {
         guard !isStopped, !isSuspended, !isRecovering, state == .playing, let session else { return }
+        seekAfterRestart = nil
         if let reason {
             if let lastRecovery, Date().timeIntervalSince(lastRecovery) < 30 {
                 fail(reason)
@@ -617,6 +620,10 @@ final class VideoPlayerModel {
         defer {
             isRecovering = false
             isSwitching = isApplyingOptions
+            if let next = seekAfterRestart {
+                seekAfterRestart = nil
+                Task { await restart(reason: nil, at: next, autoplay: true) }
+            }
         }
         do {
             let fresh = try await session.start(at: position, options: options)
@@ -637,12 +644,18 @@ final class VideoPlayerModel {
     func resolveUserSeek(from oldTime: CMTime, to targetTime: CMTime) -> CMTime {
         guard let source, source.mode.isHLS, targetTime.isNumeric else { return targetTime }
         let target = source.filePosition(playerTime: targetTime.seconds)
+        let wanted = min(max(0, target), max(0, durationSec - 1))
+        // The stream on screen is on its way out: the latest target is the one to start the next at.
+        if isRecovering {
+            seekAfterRestart = wanted
+            return oldTime
+        }
         if source.canSeekInPlayer(toFilePosition: target) { return targetTime }
         let seekable = player.currentItem?.seekableTimeRanges.map(\.timeRangeValue) ?? []
         if target >= source.timelineOffset, seekable.contains(where: { $0.containsTime(targetTime) }) {
             return targetTime
         }
-        Task { await restart(reason: nil, at: min(max(0, target), max(0, durationSec - 1)), autoplay: true) }
+        Task { await restart(reason: nil, at: wanted, autoplay: true) }
         return oldTime
     }
 
