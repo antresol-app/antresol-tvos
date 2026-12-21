@@ -356,6 +356,7 @@ final class VideoPlayerModel {
             return
         }
         card = target
+        familyAsk = nil
         lastStart = start
         startResolved = false
         if state == .playing {
@@ -381,8 +382,9 @@ final class VideoPlayerModel {
                 requested: familyOffer, fromBeginning: start == .beginning || fixed != nil, cardIsSeries: target.kind == .series || target.kind == .season,
                 kid: appState?.currentUser?.isKid == true
             )
-            async let others: [FamilyMember] = otherPlaces(of: detail, scope: scope, client: client)
             try setItem(detail, client: client)
+            // Asked now, beside the saved position; a film or a chosen episode shares the transport bar's request.
+            if let asked = Self.familyItem(of: detail, scope: scope) { _ = askFamily(asked, client: client) }
             var position: Double = 0
             var saved: PlaybackProgress?
             if let fixed {
@@ -403,7 +405,9 @@ final class VideoPlayerModel {
                 requested: familyOffer, fromBeginning: start == .beginning || fixed != nil, cardIsSeries: target.kind == .series || target.kind == .season
             )
             let own = asksOwnMark && ownScope != .none ? await ownMark(of: detail, saved: saved, scope: ownScope, client: client) : nil
-            let offers = FamilyResume.offers(await others, playing: detail.id, ownMs: Int(position * 1000), scope: scope)
+            // With a place of its own to resume, the prompt is worth a longer wait for the others'.
+            let others = await otherPlaces(of: detail, scope: scope, wait: position > 0 ? .seconds(Self.familyPatience) : .seconds(1), client: client)
+            let offers = FamilyResume.offers(others, playing: detail.id, ownMs: Int(position * 1000), scope: scope)
             if FamilyResume.showsPrompt(asksForOwn: start == .ask, ownSec: position, offers: offers) || own != nil {
                 isSwitching = false
                 familyOffer = .none
@@ -437,19 +441,32 @@ final class VideoPlayerModel {
     /// series), for the resume prompt. Nothing for `.none` (a start from the beginning, a family jump, the
     /// episode that follows by itself, a kid: the server lists nobody for a kid), on an older server, offline,
     /// or when the server is slow: the answer is not worth a wait.
-    private func otherPlaces(of detail: ItemDetail, scope: FamilyOffer, client: APIClient) async -> [FamilyMember] {
-        guard scope != .none, detail.kind == .movie || detail.kind == .episode else { return [] }
-        let asked = FamilyResume.askedItem(itemId: detail.id, kind: detail.kind, seriesId: detail.seriesId, scope: scope)
-        return await withTaskGroup(of: [FamilyMember]?.self) { group in
-            group.addTask { try? await client.family(itemId: asked) }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(Self.familyPatience))
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first ?? []
+    private func otherPlaces(of detail: ItemDetail, scope: FamilyOffer, wait: Duration, client: APIClient) async -> [FamilyMember] {
+        guard let asked = Self.familyItem(of: detail, scope: scope) else { return [] }
+        let request = askFamily(asked, client: client)
+        // The request is left running past the wait: the transport bar may be waiting for it too.
+        var answer: [FamilyMember]?
+        var answered = false
+        Task {
+            answer = await request.value
+            answered = true
         }
+        _ = await waitUntil(timeout: wait, step: .milliseconds(20)) { answered }
+        return answer ?? []
+    }
+
+    /// The item the prompt asks the family about, nil when it offers nobody.
+    private static func familyItem(of detail: ItemDetail, scope: FamilyOffer) -> Int? {
+        guard scope != .none, detail.kind == .movie || detail.kind == .episode else { return nil }
+        return FamilyResume.askedItem(itemId: detail.id, kind: detail.kind, seriesId: detail.seriesId, scope: scope)
+    }
+
+    /// One request for an item's family per start, shared by the prompt and the transport bar.
+    private func askFamily(_ itemId: Int, client: APIClient) -> Task<[FamilyMember]?, Never> {
+        if let familyAsk, familyAsk.itemId == itemId { return familyAsk.task }
+        let task = Task { try? await client.family(itemId: itemId) }
+        familyAsk = (itemId, task)
+        return task
     }
 
     /// A Family member's own mark in what is about to play: the movie's or episode's own (from its saved progress),
@@ -832,6 +849,8 @@ final class VideoPlayerModel {
 
     // MARK: - Family
 
+    @ObservationIgnored private var familyAsk: (itemId: Int, task: Task<[FamilyMember]?, Never>)?
+
     /// The other profiles who are somewhere in this movie or episode, for the transport bar's
     /// «Family» (a kid is not asked: the server lists nobody for a kid).
     private func loadFamily(for item: ItemDetail, client: APIClient) {
@@ -839,8 +858,9 @@ final class VideoPlayerModel {
         menus.family = []
         menus.familyReturn = nil
         guard item.kind == .movie || item.kind == .episode, appState?.currentUser?.isKid != true else { return }
+        let request = askFamily(item.id, client: client)
         let task = Task { [weak self] in
-            guard let members = try? await client.family(itemId: item.id), !Task.isCancelled,
+            guard let members = await request.value, !Task.isCancelled,
                   let self, self.item?.id == item.id
             else { return }
             self.menus.family = members.filter { $0.hasPlace(in: item.id) }
