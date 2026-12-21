@@ -20,6 +20,9 @@ struct RemoteImage: View {
     var minPixelSize: CGFloat = 0
     /// Fit inside the frame (a logo) instead of filling it (artwork).
     var fit = false
+    /// The picture on screen stays until the one for a new `path` is ready, instead of the
+    /// placeholder showing between them.
+    var keepsPrevious = false
     /// Where a fitted picture (and `placeholder`) sits in the frame; the middle unless given.
     var alignment: Alignment = .center
     /// The most a fitted picture takes of the frame (the frame may be wider than a logo gets).
@@ -91,13 +94,16 @@ struct RemoteImage: View {
     private static let retryDelay: Duration = .seconds(6)
 
     private func load() async {
-        image = nil
-        guard let client = appState.client else { return }
         let urls = urls
+        image = keepsPrevious ? cachedImage ?? image : nil
+        guard let client = appState.client else { return }
         // Any failure (404, 503, offline, undecodable) moves on to the next path. Nothing
         // remembers a failure: the next time the view loads, the best path is asked again.
         guard let shown = await firstImage(in: urls, client: client) else {
-            if !Task.isCancelled { onFail?() }
+            if !Task.isCancelled {
+                image = nil
+                onFail?()
+            }
             return
         }
         guard shown > 0 else { return }

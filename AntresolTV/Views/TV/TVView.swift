@@ -483,8 +483,6 @@ private struct ChannelListView: View {
     let focusRequest: Int?
     let watch: (Channel) -> Void
 
-    /// The channel last focused: the card keeps showing it while focus is elsewhere (the header, a long press's menu).
-    @State private var shownId: Int?
 
     /// The panel's share of the width left after the gap; the card has the rest.
     static let listShare: CGFloat = 0.46
@@ -526,16 +524,11 @@ private struct ChannelListView: View {
                         .background(Theme.Colors.fill3, in: RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
                     // What the focused row is showing, at full size (the list keeps to a few lines).
-                    if let shown = channels.first(where: { $0.id == (focused.wrappedValue ?? shownId) }) ?? channels.first(where: { $0.id == initial }) {
-                        ProgrammeCard(channel: shown)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: proxy.size.height)
-                            .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
-                    }
+                    FocusedProgrammeCard(channels: channels, focused: focused, initial: initial)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: proxy.size.height)
+                        .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
                 }
-            }
-            .onChange(of: focused.wrappedValue) { _, id in
-                if let id { shownId = id }
             }
         }
     }
@@ -666,6 +659,36 @@ struct ChannelRow: View {
     }
 }
 
+/// The card of the channel in focus. Only this view reads the focus, so a move does not run the
+/// list's body again, and it follows the focus after a short rest: rows passed over while a
+/// direction is held load no pictures.
+private struct FocusedProgrammeCard: View {
+    let channels: [Channel]
+    var focused: FocusState<Int?>.Binding
+    let initial: Int?
+
+    /// The channel last shown: the card keeps it while focus is elsewhere (the header, a long press's menu).
+    @State private var shownId: Int?
+
+    private static let rest: Duration = .milliseconds(200)
+
+    var body: some View {
+        ZStack {
+            if let shown = channels.first(where: { $0.id == shownId }) ?? channels.first(where: { $0.id == initial }) {
+                ProgrammeCard(channel: shown)
+            }
+        }
+        .task(id: focused.wrappedValue) {
+            guard let id = focused.wrappedValue, id != shownId else { return }
+            // The first focus is shown at once.
+            if shownId != nil {
+                guard (try? await Task.sleep(for: Self.rest)) != nil else { return }
+            }
+            shownId = id
+        }
+    }
+}
+
 /// The focused channel's programme as a card: its still across the whole card, «N · name» and
 /// LIVE on top, and over a scrim on the lower part the facts, title, episode, time and
 /// progress, overview, what is next and the keys.
@@ -679,7 +702,7 @@ private struct ProgrammeCard: View {
             let program = channel.program(at: context.date)
             ZStack(alignment: .bottomLeading) {
                 Theme.Colors.elevated
-                ProgrammeStill(program: program, maxPixelSize: 1500, cornerRadius: 0)
+                ProgrammeStill(program: program, maxPixelSize: 1500, cornerRadius: 0, keepsPrevious: true)
                 // Clear over the picture's upper part, dark under the text.
                 Theme.Gradients.captionScrim
                 VStack(alignment: .leading, spacing: 12) {

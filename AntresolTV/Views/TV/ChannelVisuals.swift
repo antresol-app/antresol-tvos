@@ -8,13 +8,15 @@ struct ProgrammeStill: View {
     let program: ChannelProgram?
     var maxPixelSize: CGFloat = 600
     var cornerRadius: CGFloat = Theme.Radius.card
+    /// The last still stays until the next one is ready.
+    var keepsPrevious = false
 
     var body: some View {
         let still = program?.still ?? ""
         ZStack {
             StillPlaceholder()
             if !still.isEmpty {
-                RemoteImage(path: still, maxPixelSize: maxPixelSize)
+                RemoteImage(path: still, maxPixelSize: maxPixelSize, keepsPrevious: keepsPrevious)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
