@@ -469,14 +469,13 @@ private struct SyncedLyrics: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: Theme.Layout.lyricLineSpacing) {
+                LazyVStack(alignment: .leading, spacing: Theme.Layout.lyricLineSpacing) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                         // Large like the Music app's lyrics: the current line bright, the
                         // others translucent over the artwork colour.
                         Text(verbatim: line.text.isEmpty ? "♪" : line.text)
                             .font(Theme.Typography.lyricLine)
                             .foregroundStyle(index == current ? Theme.Colors.label : Theme.Colors.lyricInactive)
-                            .blur(radius: index == current ? 0 : 0.6)
                             .scaleEffect(index == current ? 1 : 0.97, anchor: .leading)
                             .animation(reduceMotion ? nil : Theme.Motion.easeOut, value: current)
                             .id(index)
