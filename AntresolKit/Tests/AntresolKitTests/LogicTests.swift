@@ -138,6 +138,47 @@ final class PlaybackLogicTests: XCTestCase {
         XCTAssertEqual(Timestamp.parse(Timestamp.format(whole)), whole)
     }
 
+    func testTimestampZonesAndFractions() throws {
+        // 2026-11-05T07:58:37Z
+        let whole: TimeInterval = 1_793_865_517
+        let forms: [(String, TimeInterval)] = [
+            ("2026-11-05T07:58:37Z", whole),
+            ("2026-11-05T07:58:37z", whole),
+            ("  2026-11-05T07:58:37Z ", whole),
+            ("2026-11-05T10:58:37+03:00", whole),
+            ("2026-11-05T02:28:37-05:30", whole),
+            ("2026-11-05T10:58:37+0300", whole),
+            ("2026-11-05T10:58:37+03", whole),
+            ("2026-11-05T07:58:37.Z", whole),
+            ("2026-11-05T07:58:37.5Z", whole + 0.5),
+            ("2026-11-05T07:58:37.25Z", whole + 0.25),
+            ("2026-11-05T07:58:37.123Z", whole + 0.123),
+            ("2026-11-05T10:58:37.123456+03:00", whole + 0.123456),
+            ("2026-11-05T07:58:37.123456789Z", whole + 0.123456789),
+            ("2026-11-05T07:58:37.1234567891234567891234567Z", whole + 0.123456789123),
+            ("1969-12-31T23:59:59Z", -1),
+            ("1970-01-01T00:00:00Z", 0),
+            ("2000-02-29T12:00:00Z", 951_825_600),
+            ("2100-03-01T00:00:00Z", 4_107_542_400),
+        ]
+        for (text, seconds) in forms {
+            let date = try XCTUnwrap(Timestamp.parse(text), text)
+            XCTAssertEqual(date.timeIntervalSince1970, seconds, accuracy: 0.000001, text)
+        }
+    }
+
+    func testTimestampsThatAreNotOne() {
+        for text in [
+            "", "   ", "yesterday", "2026-11-05", "2026-11-05T07:58:37", "2026-11-05T07:58Z", "2026-11-05 07:58:37Z",
+            "20261105T075837Z", "2026-13-05T07:58:37Z", "2026-00-05T07:58:37Z", "2026-02-29T07:58:37Z",
+            "2026-11-00T07:58:37Z", "2026-11-05T24:00:00Z", "2026-11-05T07:60:37Z", "2026-11-05T07:58:61Z",
+            "2026-11-05T07:58:37+3:00", "2026-11-05T07:58:37+03:0", "2026-11-05T07:58:37Zabc",
+            "2026-11-05T07:58:37.12", "2026-11-05T07:58:37.1.2Z", "2O26-11-05T07:58:37Z", "２026-11-05T07:58:37Z",
+        ] {
+            XCTAssertNil(Timestamp.parse(text), text)
+        }
+    }
+
     func testDeviceIDValidation() {
         XCTAssertTrue(DeviceInfo.isValidID("3F2504E0-4F89-11D3-9A0C-0305E82C3301"))
         XCTAssertFalse(DeviceInfo.isValidID("short"))
