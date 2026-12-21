@@ -1953,3 +1953,19 @@ Branch `feat/title-logos`. The owner asked (18.12) for a title's logo in place o
   `scripts/render-logo-fixtures.swift`): the hero has five pages (a wide logo, a stacked one, none, one that 404s, one that takes 6 s) and
   the item and title pages carry them. `TitleLogoUITests` (needs `TEST_RUNNER_ANTRESOL_MOCK_LOGOS=1`) checks each, and that the meta line
   and the buttons of the hero stay put when the slow logo arrives. `TitleLogoTests` (kit): `logo` decodes on cards, items and titles.
+
+## Review fixes, 2026-12-21 (performance and design)
+
+Branch `fix/review-dec21`.
+
+- **Timestamps** are read by hand (`Timestamp.parse`): a formatter per string cost seconds on a long channel list, and Foundation's
+  parsers differ between Apple platforms and Linux. It is strict: a date without a time or a zone, text after the zone and dates
+  that do not exist (30 February) are nil.
+- **Type** is at least 23 pt (`Theme.Typography`); `label3` is 0.6, and a missing or upcoming episode dims its picture only.
+- **Live player.** A frame held by a zap stays through further zaps and source fallbacks (the held item is no longer observed);
+  a press right after another waits 300 ms before it asks for the stream (`ZapPacing`). Play/Pause also works with a list open,
+  and the banner says Paused.
+- **Guide.** Focus is `GuideFocus` (channel and programme), rows are found by `GuideRowList`, pages merge off the main actor.
+- **Elsewhere.** The hero advances only while it is whole on screen and neither its buttons nor a row has the focus; the Top Shelf
+  gives its pictures 5 s (`collect(_:atMost:until:)`); shell notices are at the top; VoiceOver is told of zaps and notices.
+- **Left alone:** the card focus effect (D12 of the review, a taste decision).
