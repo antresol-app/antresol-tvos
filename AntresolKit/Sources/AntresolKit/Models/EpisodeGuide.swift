@@ -368,10 +368,10 @@ public struct GuideEpisode: Hashable, Identifiable, Sendable {
 }
 
 extension GuideEpisode.State {
-    /// How strongly an episode's card draws. A missing episode is dimmer than a library one,
+    /// How strongly an episode's picture draws (never its text). A missing episode is dimmer than a library one,
     /// unless an addon's way plays it (`playable`: it has a Play like a library episode, so
     /// nothing marks it as unavailable); one still to air is greyed further whatever a way
-    /// offers. Focus lifts the dimming a little so the focused card stays readable.
+    /// offers. Focus lifts the dimming a little.
     public func opacity(isFocused: Bool, playable: Bool) -> Double {
         switch self {
         case .downloaded: return 1

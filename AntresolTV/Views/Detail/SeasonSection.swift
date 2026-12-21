@@ -200,6 +200,8 @@ struct EpisodeCardView: View {
             .frame(width: width, height: width * 9 / 16)
             .overlay(alignment: .topTrailing) { FamilyFaces(members: family) }
             .watchedDimming(watched, width: width, isFocused: isFocused)
+            // Only the picture: the lines under it (the air date among them) stay as readable as any.
+            .opacity(dimming)
             .cardLift(isFocused: isFocused)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -228,7 +230,6 @@ struct EpisodeCardView: View {
             .offset(y: isFocused ? 12 : 0)
         }
         .frame(width: width, alignment: .leading)
-        .opacity(dimming)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(verbatim: family.map(\.name).joined(separator: ", ")))
     }
@@ -240,8 +241,8 @@ struct EpisodeCardView: View {
         return copy
     }
 
-    /// Not downloaded is dimmer than downloaded (unless a way plays it); still to air is
-    /// greyed further. Focus lifts both a little so the focused card stays readable.
+    /// The picture of an episode that is not downloaded is dimmer than one that is (unless a way plays it);
+    /// one still to air is greyed further. Focus lifts both a little.
     private var dimming: Double {
         state?.opacity(isFocused: isFocused, playable: playable) ?? 1
     }

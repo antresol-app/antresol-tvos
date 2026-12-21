@@ -10,7 +10,7 @@ enum Theme {
         static let elevated = Color(hex: 0x1C1C1E)
         static let label = Color(hex: 0xF5F5F7)
         static let label2 = Color(hex: 0xEBEBF5).opacity(0.7)
-        static let label3 = Color(hex: 0xEBEBF5).opacity(0.45)
+        static let label3 = Color(hex: 0xEBEBF5).opacity(0.6)
         static let labelInverse = Color.black
         /// The unfilled part of a bar on a white plate.
         static let labelInverse3 = Color.black.opacity(0.25)
