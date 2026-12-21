@@ -117,6 +117,26 @@ struct LiveBadge: View {
     }
 }
 
+/// Play/Pause stopped the picture: said in place of Live, so it is not taken for a stalled stream.
+struct PausedBadge: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "pause.fill")
+                .font(Theme.Typography.glyphSmall)
+            Text("Paused")
+                .font(Theme.Typography.eyebrow)
+                .tracking(1.5)
+                .textCase(.uppercase)
+        }
+        .foregroundStyle(Theme.Colors.label)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(Theme.Colors.label.opacity(0.18), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("live.paused")
+    }
+}
+
 /// Behind the live edge (a pause): «В эфир», the way back (the options row's first
 /// button and Play/Pause take it).
 struct GoLiveBadge: View {

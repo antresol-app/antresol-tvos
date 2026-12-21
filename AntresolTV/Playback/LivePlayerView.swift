@@ -197,7 +197,13 @@ private struct LiveBanner: View {
                                     .font(Theme.Typography.glyphMedium)
                                     .foregroundStyle(Theme.Colors.label2)
                             }
-                            if model.isBehindLive { GoLiveBadge() } else { LiveBadge() }
+                            if model.isPaused {
+                                PausedBadge()
+                            } else if model.isBehindLive {
+                                GoLiveBadge()
+                            } else {
+                                LiveBadge()
+                            }
                         }
                         if let now = onAir.now {
                             Text(verbatim: now.fullTitle)

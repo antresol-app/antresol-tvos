@@ -713,7 +713,7 @@ final class LivePlayerModel {
         swapTask?.cancel()
         teardown(back)
         tracksProgram = nil
-        // The old channel's cue does not belong to the new one.
+        // The old channel's cue does not belong to the new one, nor does its pause.
         subtitleText = nil
         isPaused = false
         if isHoldingFrame || (state == .playing && player.currentItem != nil && layers[front].isReadyForDisplay) {
