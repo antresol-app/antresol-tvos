@@ -400,10 +400,12 @@ final class RuntimeTests: XCTestCase {
         /// The pages the hero showed over 12 s.
         func pagesSeen(keepingSidebarOpen: Bool = false) -> Set<String> {
             var seen = Set([dots.label])
-            for second in 1...12 {
+            let end = Date().addingTimeInterval(12)
+            while Date() < end {
                 // The sidebar closes itself after a few idle seconds and hands the focus back to
-                // the hero; a press that moves nothing keeps it open.
-                if keepingSidebarOpen, second % 3 == 0 { remote.press(.left) }
+                // the hero; a press that moves nothing keeps it open. On every round: on a slow
+                // machine a round takes several seconds.
+                if keepingSidebarOpen { remote.press(.left) }
                 sleep(1)
                 seen.insert(dots.label)
             }
