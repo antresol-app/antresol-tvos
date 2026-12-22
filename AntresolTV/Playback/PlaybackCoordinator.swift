@@ -201,17 +201,16 @@ extension View {
     }
 
     /// The remote's Play/Pause on a focused movie, show or episode card starts it (with
-    /// resume), as in the TV app; on an album card it plays the album, from `song` when the card
-    /// stands for one of its songs. Other cards keep the shell's handler (music).
-    func playsOnPlayPause(_ card: Card, familyOffer: FamilyOffer = .sameItem, song: Int? = nil) -> some View {
-        modifier(PlayOnPlayPause(card: card, familyOffer: familyOffer, song: song))
+    /// resume), as in the TV app; on an album card it plays the album. Other cards
+    /// keep the shell's handler (music).
+    func playsOnPlayPause(_ card: Card, familyOffer: FamilyOffer = .sameItem) -> some View {
+        modifier(PlayOnPlayPause(card: card, familyOffer: familyOffer))
     }
 }
 
 private struct PlayOnPlayPause: ViewModifier {
     let card: Card
     let familyOffer: FamilyOffer
-    let song: Int?
     @Environment(AppState.self) private var appState
     @Environment(AudioPlayer.self) private var audio
     @Environment(PlaybackCoordinator.self) private var playback
@@ -239,7 +238,7 @@ private struct PlayOnPlayPause: ViewModifier {
             do {
                 let tracks = try await client.album(id: card.id).tracks
                 guard !tracks.isEmpty else { return }
-                audio.play(tracks: tracks, startAt: tracks.firstIndex { $0.id == song } ?? 0)
+                audio.play(tracks: tracks, startAt: 0)
             } catch {
                 if let message = appState.message(for: error) { appState.showNotice(message) }
             }
