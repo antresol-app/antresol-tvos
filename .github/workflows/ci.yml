@@ -1,3 +1,4 @@
+# Every push: the kit's tests, the app's build and a short UI run. The release archive and all UI tests: full.yml.
 name: ci
 
 on:
@@ -26,6 +27,7 @@ jobs:
   app-tvos:
     name: AntresolTV (tvOS Simulator)
     runs-on: xcode-27
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -35,10 +37,11 @@ jobs:
       - name: Generate project
         run: xcodegen generate
       - name: Build
+        # Signed (ad hoc): the UI run below uses this build, and an unsigned app has no Keychain.
         run: |
           if ! xcodebuild -project Antresol.xcodeproj -scheme AntresolTV \
             -destination 'generic/platform=tvOS Simulator' -derivedDataPath build \
-            -configuration Debug build CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1; then
+            -configuration Debug build > xcodebuild.log 2>&1; then
             grep -E 'error:' xcodebuild.log | sort -u | head -n 150
             tail -n 40 xcodebuild.log
             exit 1
@@ -48,78 +51,6 @@ jobs:
           # The Top Shelf extension must be embedded in the app.
           test -d build/Build/Products/Debug-appletvsimulator/AntresolTV.app/PlugIns/TopShelf.appex
           plutil -p build/Build/Products/Debug-appletvsimulator/AntresolTV.app/PlugIns/TopShelf.appex/Info.plist | grep -E 'NSExtensionPointIdentifier|AntresolKeychainGroup'
-
-  archive-tvos:
-    name: Release archive (tvOS device)
-    runs-on: xcode-27
-    env:
-      # The build number the archive is stamped with (CURRENT_PROJECT_VERSION).
-      BUILD_NUMBER: ${{ github.run_number }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check App Store metadata
-        run: python3 scripts/check-metadata.py
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
-      - name: Archive
-        run: |
-          if ! xcodebuild archive -project Antresol.xcodeproj -scheme AntresolTV \
-            -destination 'generic/platform=tvOS' -archivePath build/Antresol.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD_NUMBER" > archive.log 2>&1; then
-            grep -E 'error:' archive.log | sort -u | head -n 150
-            tail -n 40 archive.log
-            exit 1
-          fi
-          grep -E '(AntresolTV|TopShelf|Shared)/.*warning:' archive.log | sort -u | head -n 100 || true
-          tail -n 3 archive.log
-      - name: Verify the archive
-        run: |
-          # The expected version is project.yml's MARKETING_VERSION; the build number is
-          # the one the archive step passed as CURRENT_PROJECT_VERSION.
-          VERSION=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' project.yml | head -n 1)
-          test -n "$VERSION" || { echo "::error::MARKETING_VERSION not found in project.yml"; exit 1; }
-          expect() {
-            local actual
-            actual=$(plutil -extract "$2" raw "$1/Info.plist")
-            if [ "$actual" != "$3" ]; then
-              echo "::error::$(basename "$1") $2 is '$actual', expected '$3'"
-              return 1
-            fi
-          }
-          APP=build/Antresol.xcarchive/Products/Applications/AntresolTV.app
-          EXT=$APP/PlugIns/TopShelf.appex
-          for BUNDLE in "$APP" "$EXT"; do
-            plutil -lint "$BUNDLE/PrivacyInfo.xcprivacy"
-            expect "$BUNDLE" CFBundleShortVersionString "$VERSION"
-            expect "$BUNDLE" CFBundleVersion "$BUILD_NUMBER"
-            lipo -info "$BUNDLE/$(plutil -extract CFBundleExecutable raw "$BUNDLE/Info.plist")"
-          done
-          expect "$APP" ITSAppUsesNonExemptEncryption false
-          echo "AntresolTV $VERSION ($BUILD_NUMBER) archived with the Top Shelf extension"
-
-  ui-screenshots:
-    name: UI screenshots (tvOS Simulator)
-    runs-on: xcode-27
-    # The 50 UI tests that are not skipped here took 56 minutes on the run of 916c628 (3347 s; the 39 of 30b6fe1 took
-    # 2302 s, before 11 more were added), and the setup, the build, the Reduce Motion run and the gallery take seven
-    # more: about 63 minutes, which 60 cut off. Runners differ by a tenth or more and the suite grows with the app,
-    # hence two hours. The «Slowest UI tests» step says where the time goes; when a run needs 90 minutes, split the
-    # suite into two jobs (NOTES.md, «CI: the screenshots job ran out of its hour») rather than give it more time.
-    timeout-minutes: 120
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
       - name: Start mock server
         run: |
           nohup python3 scripts/mock-server.py --port 8421 > mock-server.log 2>&1 &
@@ -153,83 +84,21 @@ jobs:
           if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
             xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
           fi
-      - name: Run UI tests
-        id: uitests
-        # The hero test fails if Reduce Motion is on here: with it on it would pass the
-        # other way, and every screenshot would be taken with the setting on.
+      - name: Short UI run
+        # A few whole paths through the app (sign-in and Home, browsing and search, the player's skip pills, the
+        # settings): about seven minutes. Every UI test runs each night and before a release (full.yml).
         run: |
           if ! TEST_RUNNER_ANTRESOL_EXPECT_REDUCE_MOTION=0 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV \
-            -destination "id=$SIM_UDID" -resultBundlePath ui.xcresult > uitest.log 2>&1; then
-            # The failed assertions first: the Test Case lines of 80 skipped tests would fill the list.
+            -destination "id=$SIM_UDID" -derivedDataPath build \
+            -only-testing:AntresolTVUITests/ScreenshotTests/test02OnboardingAndHome \
+            -only-testing:AntresolTVUITests/ScreenshotTests/test03BrowseDetailsAndSearch \
+            -only-testing:AntresolTVUITests/RuntimeTests/testSkipPills \
+            -only-testing:AntresolTVUITests/SettingsScreensTests/testSettingsOfAnAdult > uitest.log 2>&1; then
             grep -E ': error: ' uitest.log | head -n 60
             grep -E "Test Case .* failed" uitest.log | head -n 40
             tail -n 40 uitest.log
             exit 1
           fi
           grep -E 'Test Case|Executed' uitest.log | tail -n 10
-      - name: Run the hero test with Reduce Motion on
-        # The run above sees the setting off (the hero moves on by itself); with it on
-        # the hero must stay. One test, about two minutes, on the build made above.
-        id: reducemotion
-        run: |
-          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
-          if ! TEST_RUNNER_ANTRESOL_EXPECT_REDUCE_MOTION=1 xcodebuild test-without-building \
-            -project Antresol.xcodeproj -scheme AntresolTV -destination "id=$SIM_UDID" \
-            -only-testing:AntresolTVUITests/RuntimeTests/testHeroAutoAdvance \
-            -resultBundlePath reduce-motion.xcresult > reduce-motion.log 2>&1; then
-            grep -E ': error: ' reduce-motion.log | head -n 40
-            grep -E "Test Case .* failed" reduce-motion.log | head -n 10
-            tail -n 40 reduce-motion.log
-            exit 1
-          fi
-          grep -E 'Test Case|Executed' reduce-motion.log | tail -n 4
           # A test that was renamed is not run at all, and that is not a failure.
-          if ! grep -Eq 'Executed 1 test, with 0 failures' reduce-motion.log; then
-            echo "::error::The Reduce Motion run did not run exactly one test"
-            exit 1
-          fi
-      - name: Put Reduce Motion back
-        # Also after a failure or a cancelled job: the simulator may be used again.
-        if: ${{ always() }}
-        run: |
-          if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
-            xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
-          fi
-      - name: Slowest UI tests
-        # Where the time went. Also after a failure or a cancelled job (the logs are what the runs wrote up to then):
-        # a run that hits the timeout otherwise says nothing about which test it was in.
-        if: ${{ always() }}
-        run: python3 scripts/test-durations.py uitest.log reduce-motion.log | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Export screenshots
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p screenshots
-          xcrun xcresulttool export attachments --path ui.xcresult --output-path screenshots
-          if [ -d reduce-motion.xcresult ]; then
-            mkdir -p screenshots/reduce-motion
-            xcrun xcresulttool export attachments --path reduce-motion.xcresult --output-path screenshots/reduce-motion
-          fi
-          cp mock-server.log screenshots/
-          ls screenshots
-          echo "Top Shelf extension requests:"
-          grep 'TopShelf' mock-server.log | tail -n 20 || true
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: ui-screenshots
-          path: screenshots
-      - name: Publish to the screenshots branch
-        # One commit, force-pushed: the branch always holds the latest set from main.
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 scripts/build-gallery.py screenshots gallery "$GITHUB_SHA" \
-            "${{ steps.uitests.outcome == 'success' && steps.reducemotion.outcome == 'success' && 'success' || 'failure' }}"
-          cd gallery
-          git init -q -b screenshots
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "UI screenshots for ${GITHUB_SHA::7}"
-          git push --force -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+          grep -Eq 'Executed 4 tests, with 0 failures' uitest.log || { echo "::error::The short run did not run its four tests"; exit 1; }

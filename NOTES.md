@@ -1615,6 +1615,14 @@ CI), and gone with the fix. `RuntimeTests.setUp` now resets the mock, so a test 
 printed the first 80 lines matching `error:|failed|Test Case`, which the Test Case lines of the skipped tests filled: it
 now prints the `: error: ` lines and the failed Test Cases first.
 
+## CI: the slow checks moved to a nightly run (2026-12-22)
+
+A push used to start three macOS jobs, one of them an hour long, and GitHub often had no machine for one of the three (three
+attempts in a row on 3129fd7). A push now needs one, for about ten minutes: the simulator build and four UI tests. The release
+archive and all the UI tests are in `full.yml`: nightly when `main` changed, and by hand; run it before a release. It also
+runs the groups that no CI run had ever taken (`scripts/ui-modes.sh`: family, logos, anime, requests, addons, «Вход на ТВ»).
+`ChannelScreenshotTests` and `StoreScreenshotTests` need a real server and stay by hand.
+
 ## CI: the screenshots job ran out of its hour (2026-12-11)
 
 `UI screenshots (tvOS Simulator)` was cut off by its 60-minute timeout on 916c628 and 57c2882. Three pushes before them

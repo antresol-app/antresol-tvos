@@ -45,7 +45,7 @@ lines = [
     f"Taken by the `ui-screenshots` CI job (AntresolTVUITests against `scripts/mock-server.py`) "
     f"for commit {sha} on main. UI tests: **{outcome}**.",
     "",
-    "This branch is rewritten on every push to main; it always holds the latest set.",
+    "This branch is rewritten by every full run on main; it always holds the latest set.",
     "",
 ]
 for test_name in sorted(tests):

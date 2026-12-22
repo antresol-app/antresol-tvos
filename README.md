@@ -271,6 +271,10 @@ python3 scripts/mock-server.py --port 8421 &
 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation)'
 ```
 
+- CI: every push builds the app and runs four of these tests (`ci.yml`, about ten minutes). All of them, with the
+  release archive, run each night when `main` changed, and by hand before a release (`full.yml`: Actions → full → Run
+  workflow). The groups below that need the mock in a mode of its own run there through `scripts/ui-modes.sh <udid>`,
+  which does the same on your Mac.
 - The tests look for the mock server at `127.0.0.1:8421`. Another port goes through the
   test runner's environment, which `xcodebuild` fills from its own `TEST_RUNNER_…` variables
   (not from arguments after the command: those are build settings and never reach the tests,
@@ -388,13 +392,18 @@ and [NOTES.md](NOTES.md) for the per-milestone hand-off log, decisions and known
 
 ## CI
 
-`.github/workflows/ci.yml` runs four jobs:
+`.github/workflows/ci.yml` runs on every push:
 
 - `swift build` and `swift test` for the kit in a Swift 6.0.3 Linux container.
-- `xcodegen` and `xcodebuild` for the tvOS Simulator (app and Top Shelf extension).
+- `xcodegen` and `xcodebuild` for the tvOS Simulator (app and Top Shelf extension), then four UI tests on that build.
+
+`.github/workflows/full.yml` runs the slow checks, each night when `main` changed since the last green run and by hand
+before a release (Actions → full → Run workflow):
+
 - `xcodebuild archive` of the Release configuration for devices, unsigned, with the run number as
   build number; it checks the App Store metadata, the privacy manifests, versions and the embedded
   Top Shelf extension.
-- The UI screenshot tests on a tvOS simulator against the mock server. The screenshots are
-  uploaded as an artifact and, on pushes to main, published to the
+- All the UI tests on a tvOS simulator against the mock server. The screenshots are
+  uploaded as an artifact and, for main, published to the
   [`screenshots` branch](https://github.com/antresol-app/antresol-tvos/tree/screenshots) with a README that shows them all.
+- The UI tests that need the mock server in a mode of its own (`scripts/ui-modes.sh`).
