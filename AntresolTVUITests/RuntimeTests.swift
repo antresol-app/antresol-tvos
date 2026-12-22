@@ -414,6 +414,11 @@ final class RuntimeTests: XCTestCase {
         case "0": XCTAssertFalse(reduceMotion, "Reduce Motion is on in this simulator")
         default: break
         }
+        // Off the hero's buttons, into the sidebar (the hero stays whole on screen).
+        for _ in 0..<3 {
+            remote.press(.left)
+            sleep(1)
+        }
         snapshot(reduceMotion ? "rt-22-hero-reduce-motion" : "rt-20-hero")
         let inSidebar = pagesSeen()
         snapshot(reduceMotion ? "rt-23-hero-reduce-motion-12s-later" : "rt-21-hero-12s-later")
