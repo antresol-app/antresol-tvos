@@ -155,7 +155,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertTrue(openTV(), "no TV tab: \(focusedLabel)")
         XCTAssertTrue(waitForFocus(channelRow("Комедии")), "the list did not open on the last channel: \(focusedLabel)")
         remote.press(.select)
-        let hints = app.staticTexts["Switch Channel"]
+        let hints = app.staticTexts[tr("Switch Channel")]
         XCTAssertTrue(hints.waitForExistence(timeout: 10), "no banner")
         XCTAssertTrue(hints.waitForNonExistence(timeout: 30), "the channel did not start playing")
 
