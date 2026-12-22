@@ -20,7 +20,6 @@ private struct SettingsPage: View {
     let user: User
 
     @Environment(AppState.self) private var appState
-    @Environment(KidRequests.self) private var requests
     @Environment(\.locale) private var locale
     @AppStorage(PlayerPreferences.Key.quality) private var quality: VideoQuality = .auto
     @AppStorage(PlayerPreferences.Key.dataSaver) private var dataSaver = false
@@ -130,11 +129,10 @@ private struct SettingsPage: View {
             NavigationLink {
                 MyRequestsView()
             } label: {
-                SettingsRowLabel("My Requests", value: requests.loaded ? requests.book.list.count.formatted(.number.locale(locale)) : nil)
+                SettingsRowLabel("My Requests")
             }
             .accessibilityIdentifier("settings.myRequests")
         }
-        .task { await requests.load(using: appState) }
     }
 
     // MARK: Video
@@ -143,11 +141,10 @@ private struct SettingsPage: View {
     /// 480p on a slow link. The quality choice is kept while it is on (the row says it is overridden) and applies
     /// again when it is off.
     private var videoSection: some View {
-        SettingsSection("Video", footnote: "Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road") {
+        SettingsSection("Video") {
             NavigationLink {
                 SettingsChoiceView(
                     title: "Video Quality",
-                    footnote: dataSaver ? "Data Saver is on: video plays at 480p. Your choice applies again when it is off." : nil,
                     options: VideoQuality.allCases.map { SettingsOption(value: $0, title: $0.displayName) },
                     selection: $quality
                 )
@@ -276,7 +273,6 @@ private struct SettingsPage: View {
             NavigationLink {
                 SettingsChoiceView(
                     title: "Interface Language",
-                    footnote: "Also the language the server uses for titles, channels and descriptions.",
                     options: ["", "ru", "en"].map { SettingsOption(value: $0, title: interfaceTitle($0)) },
                     selection: Binding(
                         get: { appState.interfaceLanguage?.language ?? "" },
@@ -301,7 +297,6 @@ private struct SettingsPage: View {
 
     private var aboutSection: some View {
         SettingsSection("About This App") {
-            SettingsInfoRow(title: "Antresol for Apple TV", value: Self.appVersion)
             NavigationLink {
                 AcknowledgementsView()
             } label: {
@@ -310,29 +305,20 @@ private struct SettingsPage: View {
         }
     }
 
-    private static var appVersion: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "–"
-        let build = info?["CFBundleVersion"] as? String ?? "–"
-        return "\(version) (\(build))"
-    }
-
     private func languageName(_ code: String) -> String {
         let name = locale.localizedString(forLanguageCode: code) ?? code
         return name.prefix(1).uppercased(with: locale) + name.dropFirst()
     }
 }
 
-/// A titled group of rows, with an optional note underneath (Settings, and the servers
-/// found on the network on the server screen).
+/// A titled group of rows (Settings, and the servers found on the network on the server
+/// screen).
 struct SettingsSection<Content: View>: View {
     let title: LocalizedStringKey
-    let footnote: LocalizedStringKey?
     @ViewBuilder let content: () -> Content
 
-    init(_ title: LocalizedStringKey, footnote: LocalizedStringKey? = nil, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
-        self.footnote = footnote
         self.content = content
     }
 
@@ -349,12 +335,6 @@ struct SettingsSection<Content: View>: View {
                 content()
             }
             .buttonStyle(SettingsRowButtonStyle())
-            if let footnote {
-                Text(footnote)
-                    .font(Theme.Typography.cardMeta)
-                    .foregroundStyle(Theme.Colors.label3)
-                    .padding(.leading, 8)
-            }
         }
     }
 }

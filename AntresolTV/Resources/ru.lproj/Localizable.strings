@@ -202,9 +202,7 @@
 "Automatic" = "Автоматически";
 "Autoplay Next Episode" = "Автовоспроизведение следующей серии";
 "Data Saver" = "Экономия трафика";
-"Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road" = "Видео до 480p (около 2 Мбит/с) — для медленного Wi-Fi в поездках";
 "%@ · Data Saver" = "%@ · экономия";
-"Data Saver is on: video plays at 480p. Your choice applies again when it is off." = "Экономия трафика включена: видео идёт в 480p. Ваш выбор снова заработает, когда её выключат.";
 "Data Saver: up to 480p" = "Экономия трафика: до 480p";
 "Language" = "Язык";
 "System" = "Системный";
@@ -299,7 +297,6 @@
 
 /* Round 4: the profile's interface language */
 "Interface Language" = "Язык интерфейса";
-"Also the language the server uses for titles, channels and descriptions." = "На этом же языке сервер показывает названия, каналы и описания.";
 "This channel won’t open right now" = "Канал сейчас не открывается";
 "This channel doesn’t play on Apple TV" = "Этот канал не играет на Apple TV";
 "The channel’s source isn’t answering. Switch channels or try again later." = "Источник канала не отвечает. Переключите канал или попробуйте позже.";
@@ -363,11 +360,11 @@
 "Name" = "Название";
 "For example, Living Room" = "Например, Гостиная";
 "Return “%@” to your history?" = "Вернуть «%@» к вашей истории?";
-"What was watched on this device can move into your profile, or stay apart — it comes back if you turn this on again." = "Что смотрели на этом устройстве, можно перенести в ваш профиль или оставить отдельно — тогда история вернётся, если снова включить.";
+"Kept apart, it comes back when you turn this on again." = "Отдельная история вернётся, если включить снова.";
 "Move to My Profile" = "Перенести в мой профиль";
 "Keep Apart" = "Оставить";
 "Couldn’t switch the history" = "Не удалось переключить историю";
-"Its Continue Watching, watched marks and Family Is Watching stay apart from yours." = "«Продолжить», просмотренное и «Семья смотрит» не смешиваются с вашими.";
+"Progress and watched marks stay apart from yours." = "Прогресс и отметки о просмотре не смешиваются с вашими.";
 "Favorite Channels First" = "Избранные каналы первыми";
 "Channel Number" = "Номер канала";
 "Channel %@" = "Канал %@";

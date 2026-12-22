@@ -202,9 +202,7 @@
 "Automatic" = "Automatic";
 "Autoplay Next Episode" = "Autoplay Next Episode";
 "Data Saver" = "Data Saver";
-"Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road" = "Video up to 480p (about 2 Mbps) — for slow Wi-Fi on the road";
 "%@ · Data Saver" = "%@ · Data Saver";
-"Data Saver is on: video plays at 480p. Your choice applies again when it is off." = "Data Saver is on: video plays at 480p. Your choice applies again when it is off.";
 "Data Saver: up to 480p" = "Data Saver: up to 480p";
 "Language" = "Language";
 "System" = "System";
@@ -299,7 +297,6 @@
 
 /* Round 4: the profile's interface language */
 "Interface Language" = "Interface Language";
-"Also the language the server uses for titles, channels and descriptions." = "Also the language the server uses for titles, channels and descriptions.";
 "This channel won’t open right now" = "This channel won’t open right now";
 "This channel doesn’t play on Apple TV" = "This channel doesn’t play on Apple TV";
 "The channel’s source isn’t answering. Switch channels or try again later." = "The channel’s source isn’t answering. Switch channels or try again later.";
@@ -363,11 +360,11 @@
 "Name" = "Name";
 "For example, Living Room" = "For example, Living Room";
 "Return “%@” to your history?" = "Return “%@” to your history?";
-"What was watched on this device can move into your profile, or stay apart — it comes back if you turn this on again." = "What was watched on this device can move into your profile, or stay apart — it comes back if you turn this on again.";
+"Kept apart, it comes back when you turn this on again." = "Kept apart, it comes back when you turn this on again.";
 "Move to My Profile" = "Move to My Profile";
 "Keep Apart" = "Keep Apart";
 "Couldn’t switch the history" = "Couldn’t switch the history";
-"Its Continue Watching, watched marks and Family Is Watching stay apart from yours." = "Its Continue Watching, watched marks and Family Is Watching stay apart from yours.";
+"Progress and watched marks stay apart from yours." = "Progress and watched marks stay apart from yours.";
 "Favorite Channels First" = "Favorite Channels First";
 "Channel Number" = "Channel Number";
 "Channel %@" = "Channel %@";

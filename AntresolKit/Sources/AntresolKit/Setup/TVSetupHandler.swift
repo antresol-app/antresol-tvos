@@ -147,8 +147,8 @@ public enum TVSetupPage {
         let title = ru ? "Настройка телевизора" : "Set up the TV"
         let label = ru ? "Адрес сервера Antresol" : "Antresol server address"
         let hint = ru
-            ? "Адрес компьютера, на котором работает Antresol. Порт по умолчанию — 8420."
-            : "The address of the computer running Antresol. The port defaults to 8420."
+            ? "Введите адрес вашего сервера Antresol."
+            : "Enter your Antresol server's address."
         let button = ru ? "Продолжить" : "Continue"
         let errorLine = error.map { #"<p class="error" role="alert">\#(escape($0))</p>"# } ?? ""
         let body = """

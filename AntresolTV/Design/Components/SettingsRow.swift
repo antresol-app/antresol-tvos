@@ -65,27 +65,3 @@ struct SettingsRowLabel: View {
         }
     }
 }
-
-/// A read-only row (server address, version) on the same plate as the buttons.
-struct SettingsInfoRow: View {
-    let title: LocalizedStringKey
-    let value: String
-
-    var body: some View {
-        HStack(spacing: 24) {
-            Text(title)
-                .foregroundStyle(Theme.Colors.label)
-                .lineLimit(1)
-            Spacer(minLength: 40)
-            Text(verbatim: value)
-                .foregroundStyle(Theme.Colors.label2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .font(Theme.Typography.headline)
-        .padding(.horizontal, 36)
-        // Clear like the button rows at rest, so a read-only row looks like its neighbours.
-        .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}

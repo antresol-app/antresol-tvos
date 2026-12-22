@@ -81,7 +81,7 @@ struct DeviceHistoryView: View {
                 .padding(.leading, 8)
                 .frame(minHeight: 44)
 
-                Text("Its Continue Watching, watched marks and Family Is Watching stay apart from yours.")
+                Text("Progress and watched marks stay apart from yours.")
                     .font(Theme.Typography.cardMeta)
                     .foregroundStyle(Theme.Colors.label3)
                     .padding(.leading, 8)
@@ -105,7 +105,7 @@ struct DeviceHistoryView: View {
             Button("Keep Apart") { run { try await appState.setDeviceHistory(.off(merge: false)) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("What was watched on this device can move into your profile, or stay apart — it comes back if you turn this on again.")
+            Text("Kept apart, it comes back when you turn this on again.")
         }
     }
 
