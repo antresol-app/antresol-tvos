@@ -114,6 +114,7 @@ struct TitleDetailView: View {
     @State private var model: TitleDetailModel
     @State private var wayStates = WayStateModel()
     @State private var showsFamily = false
+    @State private var familySheet = SheetWatch()
     @Environment(KidRequests.self) private var requests
 
     init(ref: TitleRef) {
@@ -145,9 +146,10 @@ struct TitleDetailView: View {
             await model.loadOwnMark(addons: watchAddons, using: appState)
         }
         .task(id: playback.completedSessions) { await model.loadFamily(using: appState) }
-        .sheet(isPresented: $showsFamily) {
+        .sheet(isPresented: $showsFamily, onDismiss: familySheet.dismissed) {
             if let line = familyLine {
                 FamilySheetView(title: card.title, line: line, jump: continueFrom)
+                    .onAppear { familySheet.appeared() }
             }
         }
     }
@@ -183,7 +185,7 @@ struct TitleDetailView: View {
         }
         showsFamily = false
         // a player does not come up over a sheet that is still closing
-        try? await Task.sleep(for: .milliseconds(600))
+        await familySheet.gone()
         addons.start(WayLaunch(way: way, target: wayTarget, card: card), choose: false, appState: appState, playback: playback)
     }
 

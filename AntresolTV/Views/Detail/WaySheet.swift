@@ -129,7 +129,7 @@ final class WaySheetModel {
                 }
                 // The chooser goes first: a player cannot come up over a sheet still on screen.
                 addons.sheet = nil
-                try? await Task.sleep(for: .milliseconds(600))
+                await addons.sheetWatch.gone()
                 addons.finish(result, request: request, launch: launch, appState: appState, playback: playback)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -340,8 +340,9 @@ struct WayPresentations: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: Binding(get: { addons.sheet }, set: { addons.sheet = $0 })) { launch in
+            .sheet(item: Binding(get: { addons.sheet }, set: { addons.sheet = $0 }), onDismiss: addons.sheetWatch.dismissed) { launch in
                 WaySheetView(launch: launch)
+                    .onAppear { addons.sheetWatch.appeared() }
                     .environment(appState)
                     .environment(addons)
                     .environment(playback)

@@ -17,6 +17,7 @@ struct VideoDetailView: View {
     @State private var didClaimFocus = false
     @State private var choosingVersion = false
     @State private var showsFamily = false
+    @State private var familySheet = SheetWatch()
 
     enum HeaderButton: Hashable {
         case play
@@ -68,9 +69,10 @@ struct VideoDetailView: View {
             Task { await model.load(using: appState) }
             Task { await model.loadFamily(using: appState) }
         }
-        .sheet(isPresented: $showsFamily) {
+        .sheet(isPresented: $showsFamily, onDismiss: familySheet.dismissed) {
             if let line = familyLine {
                 FamilySheetView(title: shownCard.title, line: line, jump: continueFrom)
+                    .onAppear { familySheet.appeared() }
             }
         }
     }
@@ -226,7 +228,7 @@ struct VideoDetailView: View {
         if member.adopts { try await client.adoptProgress(itemId: member.itemId, userId: member.userId) }
         showsFamily = false
         // a player does not come up over a sheet that is still closing
-        try? await Task.sleep(for: .milliseconds(600))
+        await familySheet.gone()
         playback.play(familyCard(member), from: member.adopts ? .resume : .beginning, familyOffer: .none)
     }
 

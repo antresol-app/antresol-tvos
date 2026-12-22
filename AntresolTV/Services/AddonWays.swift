@@ -62,6 +62,8 @@ final class AddonWays {
     private(set) var snapshot = AddonCatalogSnapshot.empty
     /// The chooser on screen, if any.
     var sheet: WayLaunch?
+    /// Tells when the chooser has gone from the screen.
+    @ObservationIgnored let sheetWatch = SheetWatch()
     /// The run in flight: one at a time, and only the way's button on the title or episode it was
     /// started for shows it (`isRunning`); every other press waits.
     private(set) var runs = WayRunGate()

@@ -193,6 +193,21 @@ final class PlaybackCoordinator {
     }
 }
 
+/// Whether a sheet is on screen, for what must wait until it is gone: a player presented while a sheet is still closing
+/// goes down with it. Its content says `appeared()`, the sheet's `onDismiss` says `dismissed()`.
+@MainActor
+final class SheetWatch {
+    private var isUp = false
+
+    func appeared() { isUp = true }
+    func dismissed() { isUp = false }
+
+    /// Returns once the sheet is gone; one that never reports going is given up on after `timeout`.
+    func gone(timeout: Duration = .seconds(10)) async {
+        _ = await waitUntil(timeout: timeout) { !isUp }
+    }
+}
+
 extension View {
     /// Tells the coordinator while this full-screen player's cover is on screen, so `closePlayers` can wait for it to go.
     func tracksCover(_ id: UUID, in playback: PlaybackCoordinator) -> some View {

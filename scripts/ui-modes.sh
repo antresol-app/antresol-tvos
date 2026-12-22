@@ -35,8 +35,8 @@ run() {
   # shellcheck disable=SC2086 # the flags are words
   python3 scripts/mock-server.py --port "$port" $flags > "$logs/mock-$group.log" 2>&1 &
   mock=$!
-  sleep 2
-  if ! curl -fsS "http://127.0.0.1:$port/api/health" > /dev/null; then
+  # Python looks up its own host name as it starts, which takes several seconds on some machines.
+  if ! curl -fsS --retry 60 --retry-delay 1 --retry-connrefused --max-time 90 "http://127.0.0.1:$port/api/health" > /dev/null 2>&1; then
     echo "$group: the mock server did not start"; tail -n 20 "$logs/mock-$group.log"; failed=1; stop; return
   fi
   env "TEST_RUNNER_ANTRESOL_MOCK_SERVER=127.0.0.1:$port" "TEST_RUNNER_$variable" \
