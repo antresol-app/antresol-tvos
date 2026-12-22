@@ -407,3 +407,5 @@ before a release (Actions → full → Run workflow):
   uploaded as an artifact and, for main, published to the
   [`screenshots` branch](https://github.com/antresol-app/antresol-tvos/tree/screenshots) with a README that shows them all.
 - The UI tests that need the mock server in a mode of its own (`scripts/ui-modes.sh`).
+
+`.github/workflows/rerun.yml` starts a job again when GitHub had no macOS machine for it.

@@ -1,0 +1,34 @@
+# GitHub sometimes finds no `xcode-27` machine for a job within 15 minutes and cancels it without starting it, and the run
+# goes red with nothing wrong in it. This starts such jobs again, a few times. A job that ran and failed is left alone.
+name: rerun
+
+on:
+  workflow_run:
+    workflows: [ci, full]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    name: Start the jobs that got no machine again
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 9
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs')
+          echo "$jobs" | jq -r '.[] | "\(.name): \(.conclusion), runner: \(.runner_name // "")"'
+          # started: failed on a machine; waited: cancelled after its 15 minutes in the queue without one
+          started=$(echo "$jobs" | jq '[.[] | select(.conclusion == "failure")] | length')
+          waited=$(echo "$jobs" | jq '[.[] | select(.conclusion == "cancelled" and (.runner_name // "") == ""
+            and ((.completed_at | fromdate) - (.started_at | fromdate)) > 800)] | length')
+          if [ "$started" -eq 0 ] && [ "$waited" -gt 0 ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+            echo "started $waited jobs again"
+          else
+            echo "nothing to start again"
+          fi
