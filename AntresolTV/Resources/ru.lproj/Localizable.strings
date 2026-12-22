@@ -203,6 +203,7 @@
 "Autoplay Next Episode" = "Автовоспроизведение следующей серии";
 "Data Saver" = "Экономия трафика";
 "%@ · Data Saver" = "%@ · экономия";
+"Data Saver is on: video plays at 480p." = "Экономия трафика включена: видео идёт в 480p.";
 "Data Saver: up to 480p" = "Экономия трафика: до 480p";
 "Language" = "Язык";
 "System" = "Системный";

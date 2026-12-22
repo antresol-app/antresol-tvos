@@ -145,6 +145,7 @@ private struct SettingsPage: View {
             NavigationLink {
                 SettingsChoiceView(
                     title: "Video Quality",
+                    footnote: dataSaver ? "Data Saver is on: video plays at 480p." : nil,
                     options: VideoQuality.allCases.map { SettingsOption(value: $0, title: $0.displayName) },
                     selection: $quality
                 )

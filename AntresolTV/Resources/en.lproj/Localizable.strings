@@ -203,6 +203,7 @@
 "Autoplay Next Episode" = "Autoplay Next Episode";
 "Data Saver" = "Data Saver";
 "%@ · Data Saver" = "%@ · Data Saver";
+"Data Saver is on: video plays at 480p." = "Data Saver is on: video plays at 480p.";
 "Data Saver: up to 480p" = "Data Saver: up to 480p";
 "Language" = "Language";
 "System" = "System";

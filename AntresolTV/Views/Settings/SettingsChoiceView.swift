@@ -12,6 +12,7 @@ struct SettingsOption<Value: Hashable>: Identifiable {
 /// and starts focused. Picking one saves it and goes back.
 struct SettingsChoiceView<Value: Hashable>: View {
     let title: LocalizedStringKey
+    var footnote: LocalizedStringKey?
     let options: [SettingsOption<Value>]
     @Binding var selection: Value
 
@@ -39,6 +40,13 @@ struct SettingsChoiceView<Value: Hashable>: View {
                     }
                     .focused($focused, equals: option.value)
                     .accessibilityAddTraits(option.value == selection ? .isSelected : [])
+                }
+                if let footnote {
+                    Text(footnote)
+                        .font(Theme.Typography.cardMeta)
+                        .foregroundStyle(Theme.Colors.label3)
+                        .padding(.leading, 8)
+                        .padding(.top, 12)
                 }
             }
             .buttonStyle(SettingsRowButtonStyle())
