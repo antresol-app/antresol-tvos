@@ -398,18 +398,47 @@ final class RuntimeTests: XCTestCase {
         let dots = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Featured ")).firstMatch
         XCTAssertTrue(dots.waitForExistence(timeout: 10), "no hero page dots")
         /// The pages the hero showed over 12 s.
-        func pagesSeen(keepingSidebarOpen: Bool = false) -> Set<String> {
+        func pagesSeen() -> Set<String> {
             var seen = Set([dots.label])
-            let end = Date().addingTimeInterval(12)
-            while Date() < end {
-                // The sidebar closes itself after a few idle seconds and hands the focus back to
-                // the hero; a press that moves nothing keeps it open. On every round: on a slow
-                // machine a round takes several seconds.
-                if keepingSidebarOpen { remote.press(.left) }
+            for _ in 1...12 {
                 sleep(1)
                 seen.insert(dots.label)
             }
             return seen
+        }
+        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        func inSidebar() -> Bool { focused.exists && focused.frame.minX < 1 && focused.frame.width < 600 }
+        /// Off the hero's buttons, into the sidebar (the hero stays whole on screen).
+        func enterSidebar() {
+            for _ in 0..<12 where !inSidebar() {
+                remote.press(.left)
+                sleep(1)
+            }
+            XCTAssertTrue(inSidebar(), "not in the sidebar: \(focusedLabel)")
+        }
+        /// The same with the focus in the sidebar all the while. The sidebar closes itself after
+        /// a few seconds without a move (Left, which moves nothing there, does not count) and
+        /// hands the focus to Play, where Left turns the hero by hand. So the focus goes up and
+        /// down in it, and once it was not there, on a slow machine, the 12 s start again.
+        func pagesSeenFromSidebar() -> Set<String> {
+            let limit = Date().addingTimeInterval(120)
+            while Date() < limit {
+                enterSidebar()
+                var seen = Set([dots.label])
+                let end = Date().addingTimeInterval(12)
+                var stayed = true
+                var down = true
+                while stayed, Date() < end {
+                    remote.press(down ? .down : .up)
+                    down.toggle()
+                    let page = dots.label
+                    stayed = inSidebar()
+                    if stayed { seen.insert(page) }
+                }
+                if stayed { return seen }
+            }
+            XCTFail("the sidebar did not stay open for 12 s")
+            return []
         }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // A run that is meant to see the setting on, or off, says so (CI's two steps): a
@@ -419,20 +448,14 @@ final class RuntimeTests: XCTestCase {
         case "0": XCTAssertFalse(reduceMotion, "Reduce Motion is on in this simulator")
         default: break
         }
-        // Off the hero's buttons, into the sidebar (the hero stays whole on screen).
-        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-        for _ in 0..<12 where !(focused.exists && focused.frame.minX < 1 && focused.frame.width < 600) {
-            remote.press(.left)
-            sleep(1)
-        }
-        XCTAssertTrue(focused.exists && focused.frame.minX < 1, "not in the sidebar: \(focusedLabel)")
+        enterSidebar()
         snapshot(reduceMotion ? "rt-22-hero-reduce-motion" : "rt-20-hero")
-        let inSidebar = pagesSeen(keepingSidebarOpen: true)
+        let fromSidebar = pagesSeenFromSidebar()
         snapshot(reduceMotion ? "rt-23-hero-reduce-motion-12s-later" : "rt-21-hero-12s-later")
         if reduceMotion {
-            XCTAssertEqual(inSidebar.count, 1, "the hero moved with Reduce Motion on")
+            XCTAssertEqual(fromSidebar.count, 1, "the hero moved with Reduce Motion on")
         } else {
-            XCTAssertGreaterThan(inSidebar.count, 1, "the hero did not move in 12 s: \(focusedLabel)")
+            XCTAssertGreaterThan(fromSidebar.count, 1, "the hero did not move in 12 s: \(focusedLabel)")
         }
 
         // Down to a card of the first shelf: the viewer is browsing it, the hero waits.
