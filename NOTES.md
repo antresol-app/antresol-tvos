@@ -1966,6 +1966,6 @@ Branch `fix/review-dec21`.
   a press right after another waits 300 ms before it asks for the stream (`ZapPacing`). Play/Pause also works with a list open,
   and the banner says Paused.
 - **Guide.** Focus is `GuideFocus` (channel and programme), rows are found by `GuideRowList`, pages merge off the main actor.
-- **Elsewhere.** The hero advances only while it is whole on screen and neither its buttons nor a row has the focus; the Top Shelf
+- **Elsewhere.** The hero advances only while it is whole on screen and neither its buttons nor a row has the focus — on Home that leaves only the open sidebar, which closes itself after about 7 s, under one 8 s step, so it rarely moves by itself; the Top Shelf
   gives its pictures 5 s (`collect(_:atMost:until:)`); shell notices are at the top; VoiceOver is told of zaps and notices.
 - **Left alone:** the card focus effect (D12 of the review, a taste decision).
