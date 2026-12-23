@@ -264,6 +264,15 @@ ANTRESOL_TEST_SERVER=1 swift test       # plus integration tests against http://
 and `ANTRESOL_TEST_PASSWORD` and default to `1` and `admin123`. The integration tests undo every
 change they make.
 
+The player models (`AntresolTVTests`) run on a tvOS simulator against a mock server of their own, on its second
+port; without `ANTRESOL_UNIT_MOCK` they skip:
+
+```sh
+python3 scripts/mock-server.py --port 8441 --addons &
+TEST_RUNNER_ANTRESOL_UNIT_MOCK=127.0.0.1:8442 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV \
+  -destination "id=$SIM_UDID" -only-testing:AntresolTVTests
+```
+
 UI screenshot tests (`AntresolTVUITests`) run on a tvOS simulator against a mock server:
 
 ```sh
@@ -362,6 +371,7 @@ AntresolTV/           The tvOS app
   Audio/              AudioPlayer (app-wide AVQueuePlayer), Now Playing screen and system controls
 TopShelf/             TVTopShelfContentProvider extension and artwork downloader
 Shared/               Code compiled into both the app and the extension (Keychain, shared session)
+AntresolTVTests/      Player model tests against scripts/mock-server.py
 AntresolTVUITests/    Screenshot tests against scripts/mock-server.py
 ```
 
@@ -395,7 +405,7 @@ and [NOTES.md](NOTES.md) for the per-milestone hand-off log, decisions and known
 `.github/workflows/ci.yml` runs on every push:
 
 - `swift build` and `swift test` for the kit in a Swift 6.0.3 Linux container.
-- `xcodegen` and `xcodebuild` for the tvOS Simulator (app and Top Shelf extension), then four UI tests on that build.
+- `xcodegen` and `xcodebuild` for the tvOS Simulator (app and Top Shelf extension), then the player model tests and four UI tests on that build.
 
 `.github/workflows/full.yml` runs the slow checks, each night when `main` changed since the last green run and by hand
 before a release (Actions → full → Run workflow):

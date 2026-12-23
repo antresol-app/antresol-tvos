@@ -68,6 +68,23 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         LOCALIZATION_PREFERS_STRING_CATALOGS: NO
         APPLICATION_EXTENSION_API_ONLY: YES
+  AntresolTVTests:
+    type: bundle.unit-test
+    configFiles:
+      Debug: Antresol.xcconfig
+      Release: Antresol.xcconfig
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: AntresolTVTests
+    dependencies:
+      - target: AntresolTV
+      - package: AntresolKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(ANTRESOL_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "3"
   AntresolTVUITests:
     type: bundle.ui-testing
     configFiles:
@@ -93,6 +110,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - AntresolTVTests
         - AntresolTVUITests
     run:
       config: Debug

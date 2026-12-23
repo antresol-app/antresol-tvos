@@ -36,6 +36,7 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
                                    for the media key and carries it into every link of its
                                    playlists, as the server does)
     POST /mock/fail-progress/<id>  the next `GET /api/progress/<id>` answers 503, once
+    POST /mock/stall-provider/<seconds>  an external channel's `/provider/…` playlists answer that much later
 
 «Отдельная история на этом устройстве»: `GET`/`POST /api/me/managed` and
 `PUT /api/me/devices/current/history` answer as the server does on both ports, kept per port for
@@ -1239,6 +1240,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if method == "GET" and path == "/api/events":
             return self.serve_events()
+        if method == "GET" and path.startswith("/provider/"):
+            time.sleep(getattr(self.server, "stall_provider", 0))
         if method == "PATCH" and path == "/api/me/device":
             return self.send(204, b"", "application/json")
         if path.startswith("/api/sendto/"):
@@ -1485,6 +1488,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.history = new_history_state()
                     server.channels = new_channel_state()
                     server.addon_state = new_addon_state()
+                    server.stall_provider = 0
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
                     server.sendto = None
@@ -1534,6 +1538,10 @@ class Handler(BaseHTTPRequestHandler):
                     payload = json.dumps({"streams": server.streams.publish(None)}).encode()
                 elif method == "POST" and path == "/mock/external-audio":
                     server.channels["externalAudio"] = True
+                    payload = b"{}"
+                elif method == "POST" and re.fullmatch(r"/mock/(stall-provider)/\d+", path):
+                    hook, seconds = path.split("/")[2:4]
+                    setattr(server, hook.replace("-", "_"), int(seconds))
                     payload = b"{}"
                 elif method == "POST" and match:
                     server.fail_progress.add(int(match.group(1)))

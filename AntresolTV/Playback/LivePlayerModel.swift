@@ -691,6 +691,7 @@ final class LivePlayerModel {
         guard !isStopped else { return }
         startTask?.cancel()
         swapTask?.cancel()
+        externalWatch?.cancel()
         audioCheck?.cancel()
         cancelStallWatch()
         teardown(0)

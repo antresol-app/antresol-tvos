@@ -84,6 +84,19 @@ jobs:
           if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
             xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
           fi
+      - name: Player model tests
+        # AntresolTVTests run the player models against a mock of their own, with the addons' protocol.
+        run: |
+          nohup python3 scripts/mock-server.py --port 8441 --addons > mock-addons.log 2>&1 &
+          sleep 2
+          if ! TEST_RUNNER_ANTRESOL_UNIT_MOCK=127.0.0.1:8442 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV \
+            -destination "id=$SIM_UDID" -derivedDataPath build -only-testing:AntresolTVTests > unittest.log 2>&1; then
+            grep -E ': error: ' unittest.log | head -n 60
+            tail -n 40 unittest.log
+            exit 1
+          fi
+          grep -E 'Test Case|Executed' unittest.log | tail -n 10
+          grep -Eq 'Executed 1 test, with 0 failures' unittest.log || { echo "::error::The player model tests did not all run"; exit 1; }
       - name: Short UI run
         # A few whole paths through the app (sign-in and Home, browsing and search, the player's skip pills, the
         # settings): about seven minutes. Every UI test runs each night and before a release (full.yml).
