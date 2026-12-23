@@ -311,6 +311,7 @@ final class VideoPlayerModel {
 
     func declineUpNext() {
         upNextDeclined = true
+        withdrawProposal()
         // «Смотреть титры»: no next episode by itself at these credits either.
         skip.creditsDismissed = true
         updateSkip()
@@ -830,13 +831,21 @@ final class VideoPlayerModel {
         }
     }
 
+    /// The current item offers nothing any more. The system player presents the proposal of an item
+    /// that plays to its end, also while the panel is being dismissed, and then aborts the app.
+    private func withdrawProposal() {
+        player.currentItem?.nextContentProposal = nil
+    }
+
     /// On to the offered episode, through the Up Next panel when it is on screen.
     private func goNext() {
+        withdrawProposal()
         proposalController?.dismissContentProposal(for: .accept, animated: true, completion: nil)
         acceptUpNext()
     }
 
     private func playbackEnded() {
+        withdrawProposal()
         if upNext != nil, !upNextDeclined, preferences.autoplayNext {
             goNext()
             return

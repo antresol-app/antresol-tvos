@@ -185,6 +185,66 @@ final class ScreenshotTests: XCTestCase {
         exitPlayer(app)
     }
 
+    /// An episode that ends under its Up Next panel goes on to the next one: the system player must not
+    /// present the panel it has just been told to dismiss (it aborts the app on a second presentation).
+    func test05UpNextAtTheEnd() {
+        let (app, clock) = playEpisodeToItsUpNext()
+        let before = seconds(clock)
+        // the next episode starts at its own place, which is earlier than this one's end
+        XCTAssertTrue(wait(75) { app.state != .runningForeground || self.seconds(clock) < before - 1 }, "still at \(seconds(clock)) after \(before)")
+        XCTAssertEqual(app.state, .runningForeground, "the app ended with the episode")
+        pause(3)
+        XCTAssertEqual(app.state, .runningForeground, "the app ended after the episode")
+        XCTAssertTrue(clock.exists, "the next episode does not play")
+        exitPlayer(app)
+    }
+
+    /// Up Next cancelled: the episode plays to its end and the player closes, with no panel again.
+    func test05UpNextCancelled() {
+        let (app, clock) = playEpisodeToItsUpNext()
+        XCTAssertTrue(moveFocus(.right, to: app.buttons["Cancel"], limit: 2), "no Cancel: \(focusedLabel(app))")
+        remote.press(.select)
+        pause(3)
+        snapshot(app, "24b-up-next-cancelled")
+        XCTAssertTrue(wait(75) { app.state != .runningForeground || !clock.exists }, "the player stays at \(seconds(clock))")
+        pause(2)
+        XCTAssertEqual(app.state, .runningForeground, "the app ended with the episode")
+        XCTAssertFalse(app.buttons["Cancel"].exists, "the panel came back")
+    }
+
+    /// The episode of Continue Watching, resumed close to its end, once the Up Next panel is up.
+    private func playEpisodeToItsUpNext() -> (XCUIApplication, XCUIElement) {
+        // a press after a failed step would land on whatever has the focus
+        continueAfterFailure = false
+        let app = signInAsKid()
+        remote.press(.right)
+        pause(2)
+        XCTAssertTrue(moveFocus(.down, to: card(app, "Big Buck Demo"), limit: 2))
+        XCTAssertTrue(moveFocus(.right, to: card(app, "Episode 1"), limit: 3))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Start Over"].waitForExistence(timeout: 20))
+        pause(1)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 30), "no Up Next panel")
+        let clock = app.descendants(matching: .any).matching(identifier: "player.position").firstMatch
+        XCTAssertTrue(clock.exists, "no player position")
+        return (app, clock)
+    }
+
+    /// The player's file position in whole seconds (debug builds), -1 without one.
+    private func seconds(_ clock: XCUIElement) -> Int {
+        clock.exists ? (clock.value as? String).flatMap(Int.init) ?? -1 : -1
+    }
+
+    private func wait(_ limit: TimeInterval, until condition: () -> Bool) -> Bool {
+        let from = Date()
+        while Date().timeIntervalSince(from) < limit {
+            if condition() { return true }
+            usleep(300_000)
+        }
+        return condition()
+    }
+
     func test06Music() {
         let app = signInAsKid()
 

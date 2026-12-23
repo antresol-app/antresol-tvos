@@ -250,6 +250,9 @@ Running log between milestones. Newest entry last.
   0 is cheap, and in exchange the whole timeline is seekable natively.
 - Up Next uses the native `AVContentProposal` machinery rather than a SwiftUI overlay, so focus and
   the Menu button behave like the system player.
+- An item's proposal is withdrawn before the panel is dismissed, on a decline and at the item's end: `AVPlayerViewController`
+  presents the proposal of an item that plays to its end, also while the panel is being dismissed, and then aborts the app.
+  The press on Cancel also reaches the player behind the panel, which pauses; the panel plays on after its dismissal.
 - Selecting a Continue Watching card plays (like the TV app's Up Next row); detail pages keep their
   explicit Resume / Restart buttons and do not ask again.
 

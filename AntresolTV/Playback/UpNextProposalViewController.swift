@@ -37,7 +37,7 @@ final class UpNextProposalViewController: AVContentProposalViewController {
             atCredits: model.upNextAtCredits,
             creditsFill: { [weak model] in model?.creditsCountdownFill },
             play: { [weak self] in self?.dismissContentProposal(for: .accept, animated: true, completion: nil) },
-            cancel: { [weak self] in self?.dismissContentProposal(for: .reject, animated: true, completion: nil) }
+            cancel: { [weak self] in self?.cancel() }
         )
         let host = UIHostingController(rootView: panel)
         host.view.backgroundColor = .clear
@@ -48,6 +48,16 @@ final class UpNextProposalViewController: AVContentProposalViewController {
         host.didMove(toParent: self)
         self.host = host
         model.proposalController = self
+    }
+
+    /// The press on Cancel reaches the player behind the panel too, which pauses on it: what was
+    /// playing goes on.
+    private func cancel() {
+        let player = playerViewController?.player
+        let wasPlaying = player?.timeControlStatus != .paused
+        dismissContentProposal(for: .reject, animated: true) {
+            if wasPlaying { player?.play() }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
