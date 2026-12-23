@@ -22,10 +22,19 @@ final class StoreScreenshotTests: XCTestCase {
         signIn(password)
     }
 
-    /// The address screen as a reviewer meets it: type the server, Connect.
+    /// The address screen as a reviewer meets it: "Set up with your phone", the address typed
+    /// with the remote, Connect, then "Sign in with your phone" left for the remote.
     private func connect(_ server: String) {
+        let manual = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Enter Address with the Remote'")).firstMatch
+        if manual.waitForExistence(timeout: 15) {
+            sleep(3) // servers found on the network push the row down
+            XCTAssertTrue(focus(manual, limit: 6, direction: .down), "cannot focus Enter Address with the Remote")
+            remote.press(.select)
+        }
         let field = app.textFields.firstMatch
         guard field.waitForExistence(timeout: 15) else { return }
+        sleep(1)
+        if !field.hasFocus { focus(field, limit: 4, direction: .up) }
         remote.press(.select)
         sleep(1)
         field.typeText(server + "\n")
@@ -33,6 +42,12 @@ final class StoreScreenshotTests: XCTestCase {
         let connect = app.buttons["Connect"]
         if connect.exists && !app.staticTexts["Who's watching?"].exists {
             focus(connect, limit: 4, direction: .down)
+            remote.press(.select)
+        }
+        let byRemote = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign In with the Remote'")).firstMatch
+        if byRemote.waitForExistence(timeout: 30) {
+            sleep(2)
+            XCTAssertTrue(focus(byRemote, limit: 6, direction: .down), "cannot focus Sign In with the Remote")
             remote.press(.select)
         }
     }
@@ -44,6 +59,13 @@ final class StoreScreenshotTests: XCTestCase {
         XCTAssertTrue(review.waitForExistence(timeout: 10), "no App Review profile")
         XCTAssertTrue(focus(review, limit: 8), "cannot focus App Review")
         remote.press(.select)
+        // a profile with a password first offers to confirm on its phone
+        let byPassword = app.buttons["Enter Password"]
+        if byPassword.waitForExistence(timeout: 10) {
+            sleep(1)
+            XCTAssertTrue(focus(byPassword, limit: 4, direction: .down), "cannot focus Enter Password")
+            remote.press(.select)
+        }
         let field = app.secureTextFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no password field")
         sleep(1)
@@ -157,12 +179,14 @@ final class StoreScreenshotTests: XCTestCase {
         section("Movies")
         remote.press(.right)
         shot("3-movies", delay: 4)
+        remote.press(.down)  // off the sort bar, into the grid
+        sleep(1)
         open("Sintel")
         shot("4-movie")
 
         // the player, paused with its info showing
         open("Resume")
-        sleep(10)
+        sleep(25)  // the stream is buffered: no spinner
         remote.press(.select)
         shot("5-player", delay: 2)
         // Menu until the film's page is back (the info panel, then the player close)
