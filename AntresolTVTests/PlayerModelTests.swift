@@ -49,6 +49,27 @@ final class PlayerModelTests: XCTestCase {
         try await wait("the release of the new session") { try await count("DELETE", "/api/addons/alpha/x/app/play/s2") > 0 }
     }
 
+    func testAnInputStreamGivesUpItsHLSSessionInTheBackground() async throws {
+        _ = try await mock("POST", "/mock/input-hls")
+        let model = WayPlayerModel(request: wayRequest(.input("0f1e2d3c4b5a69788796a5b4c3d2e1f0")))
+        model.player.isMuted = true
+        await model.start(appState: appState, coordinator: coordinator)
+        try await wait("the stream") { model.state == .playing && model.player.timeControlStatus == .playing }
+
+        await model.suspend()
+        try await wait("the release of the HLS session") { try await count("DELETE", "/api/hls/mockinput") == 1 }
+
+        let asked = try await count("POST", "/api/play/input/0f1e2d3c4b5a69788796a5b4c3d2e1f0")
+        let old = model.player.currentItem
+        await model.resumeFromBackground()
+        let again = try await count("POST", "/api/play/input/0f1e2d3c4b5a69788796a5b4c3d2e1f0")
+        XCTAssertGreaterThan(again, asked, "no new session after coming back")
+        try await wait("the new item") { model.player.currentItem !== old && model.player.currentItem?.status == .readyToPlay }
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(model.player.rate, 0, "it came back playing")
+        await model.stop()
+    }
+
     // MARK: - A live channel
 
     func testASourceStillConnectingInTheBackgroundIsNotMarkedBad() async throws {

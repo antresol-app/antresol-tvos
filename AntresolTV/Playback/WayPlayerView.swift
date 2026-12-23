@@ -74,7 +74,11 @@ struct WayPlayerView: View {
             if finished { dismiss() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.flushProgress() }
+            switch phase {
+            case .background: Task { await model.suspend() }
+            case .active: Task { await model.resumeFromBackground() }
+            default: model.flushProgress()
+            }
         }
         .onDisappear {
             Task {

@@ -59,6 +59,8 @@ final class WayPlayerModel {
     private var pendingSeek: (item: ObjectIdentifier, playerTime: Double)?
     private var isStopped = false
     private var isRecovering = false
+    /// The app is in the background and the HLS session was released.
+    private var isSuspended = false
     /// The stream was playing when the choice opened over it.
     private var resumeAfterChooser = false
     /// A stream chosen over this one is about to take its place.
@@ -121,6 +123,24 @@ final class WayPlayerModel {
             await reporter.update(positionMs: min(Int(position * 1000), durationMs), durationMs: durationMs)
             await reporter.flush()
         }
+    }
+
+    /// The app went to the background: saves the position and releases the input's HLS session,
+    /// which counts toward the profile's limit. Direct play and the addon's own stream keep their item.
+    func suspend() async {
+        flushProgress()
+        guard !isStopped, !isSuspended, state == .playing, source?.hlsSessionID != nil, let session else { return }
+        isSuspended = true
+        requestedPosition = currentFilePosition ?? requestedPosition
+        player.pause()
+        await session.stop()
+    }
+
+    /// The app is active again: starts a fresh session where playback was, paused.
+    func resumeFromBackground() async {
+        guard isSuspended else { return }
+        isSuspended = false
+        await restart(reason: nil, autoplay: false)
     }
 
     /// Another of the stream's qualities, played from where this one is.
@@ -233,6 +253,7 @@ final class WayPlayerModel {
         guard !isStopped else { return }
         stream = nil
         source = nil
+        isSuspended = false
         durationSec = 0
         current = new
         await open(at: position, fresh: false)
@@ -350,7 +371,7 @@ final class WayPlayerModel {
     /// player failed (a stale link, a dropped connection), the app came back or another `quality` was
     /// chosen. A second failure within 30 s is shown as an error instead.
     private func restart(reason: Error?, autoplay: Bool? = nil, quality: String? = nil) async {
-        guard !isStopped, !isRecovering, state == .playing, let client, let coordinator else { return }
+        guard !isStopped, !isSuspended, !isRecovering, state == .playing, let client, let coordinator else { return }
         if let reason {
             if let lastRecovery, Date().timeIntervalSince(lastRecovery) < 30 {
                 fail(reason)
@@ -371,7 +392,7 @@ final class WayPlayerModel {
             case .input:
                 guard let session else { return }
                 let fresh = try await session.start(at: position)
-                guard !isStopped, state == .playing else { return }
+                guard !isStopped, !isSuspended, state == .playing else { return }
                 self.source = fresh
                 load(fresh, autoplay: play)
             case .stream:

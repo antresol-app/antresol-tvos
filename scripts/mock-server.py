@@ -37,6 +37,7 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
                                    playlists, as the server does)
     POST /mock/fail-progress/<id>  the next `GET /api/progress/<id>` answers 503, once
     POST /mock/slow-run/<seconds>  an addon's `x/app/run` answers that much later (until the next reset)
+    POST /mock/input-hls           the input player answers HLS (`/api/hls/mockinput/…`) instead of direct play
     POST /mock/stall-provider/<seconds>  an external channel's `/provider/…` playlists answer that much later
 
 «Отдельная история на этом устройстве»: `GET`/`POST /api/me/managed` and
@@ -1245,6 +1246,13 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(getattr(self.server, "slow_run", 0))
         if method == "GET" and path.startswith("/provider/"):
             time.sleep(getattr(self.server, "stall_provider", 0))
+        hls = re.fullmatch(r"/api/hls/mockinput/(index|video|audio)(-\d+)?\.(m3u8|ts)", path)
+        if method == "GET" and hls:
+            kind, number, extension = hls.groups()
+            if extension == "ts":
+                return self.send_file(LIVE / f"{kind}-{int(number[1:]) % LIVE_SEGMENTS}.ts", "video/mp2t")
+            playlist = live_master() if kind == "index" else live_playlist(kind)
+            return self.send(200, playlist, "application/vnd.apple.mpegurl")
         if method == "PATCH" and path == "/api/me/device":
             return self.send(204, b"", "application/json")
         if path.startswith("/api/sendto/"):
@@ -1292,6 +1300,9 @@ class Handler(BaseHTTPRequestHandler):
             answer = addon_request(self.server, method, path, query, body)
             if answer is not None:
                 status, payload = answer
+                if getattr(self.server, "input_hls", False) and method == "POST" and path.startswith("/api/play/input/") \
+                        and status == 200:
+                    payload = dict(payload, mode="transcode", url="/api/hls/mockinput/index.m3u8", hlsComplete=False)
                 if isinstance(payload, Path):
                     return self.send_file(payload, "video/mp4")
                 if isinstance(payload, bytes):
@@ -1492,6 +1503,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.channels = new_channel_state()
                     server.addon_state = new_addon_state()
                     server.slow_run = 0
+                    server.input_hls = False
                     server.stall_provider = 0
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
@@ -1546,6 +1558,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider)/\d+", path):
                     hook, seconds = path.split("/")[2:4]
                     setattr(server, hook.replace("-", "_"), int(seconds))
+                    payload = b"{}"
+                elif method == "POST" and path == "/mock/input-hls":
+                    server.input_hls = True
                     payload = b"{}"
                 elif method == "POST" and match:
                     server.fail_progress.add(int(match.group(1)))
