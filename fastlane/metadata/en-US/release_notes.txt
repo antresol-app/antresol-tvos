@@ -1,6 +1,7 @@
-• Live TV: round-the-clock channels made from your own library, with a programme card, a guide, categories and favourites, and channel up and down on the remote.
-• Family: on a title's page, see where other profiles are and continue from their place.
-• Kid profiles can ask a parent for a title the library doesn't have.
-• Skip Recap, Intro and Credits with one press, or let Antresol skip them for you.
-• Profile photos, a separate watch history for this Apple TV, and simpler settings with a choice of interface language.
-• Subtitles follow the system caption style. Steadier playback and faster pictures.
+• Who's Watching: Antresol can ask at launch, and a profile switch can be confirmed on your phone.
+• Continue here: what you were watching on your iPhone or iPad can go on, on the big screen.
+• Titles show their own logos on Home and on their pages.
+• A clearer channel list and guide: wider names, longer programme titles and quicker moves.
+• Data Saver plays video in a lower quality on a slow connection.
+• Larger small text, VoiceOver for channel changes and notices, and calmer motion with Reduce Motion.
+• Faster start and steadier playback. Fixed: the app could quit when an episode ended.
