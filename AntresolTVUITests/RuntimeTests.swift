@@ -410,11 +410,14 @@ final class RuntimeTests: XCTestCase {
         func inSidebar() -> Bool { focused.exists && focused.frame.minX < 1 && focused.frame.width < 600 }
         /// Off the hero's buttons, into the sidebar (the hero stays whole on screen).
         func enterSidebar() {
-            for _ in 0..<12 where !inSidebar() {
+            // One look decides: the sidebar may close itself before a second one.
+            var entered = inSidebar()
+            for _ in 0..<12 where !entered {
                 remote.press(.left)
                 sleep(1)
+                entered = inSidebar()
             }
-            XCTAssertTrue(inSidebar(), "not in the sidebar: \(focusedLabel)")
+            XCTAssertTrue(entered, "not in the sidebar: \(focusedLabel)")
         }
         /// The same with the focus in the sidebar all the while. The sidebar closes itself after
         /// a few seconds without a move (Left, which moves nothing there, does not count) and
