@@ -36,6 +36,7 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
                                    for the media key and carries it into every link of its
                                    playlists, as the server does)
     POST /mock/fail-progress/<id>  the next `GET /api/progress/<id>` answers 503, once
+    POST /mock/slow-run/<seconds>  an addon's `x/app/run` answers that much later (until the next reset)
     POST /mock/stall-provider/<seconds>  an external channel's `/provider/…` playlists answer that much later
 
 «Отдельная история на этом устройстве»: `GET`/`POST /api/me/managed` and
@@ -1240,6 +1241,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if method == "GET" and path == "/api/events":
             return self.serve_events()
+        if method == "POST" and path.endswith("/x/app/run"):
+            time.sleep(getattr(self.server, "slow_run", 0))
         if method == "GET" and path.startswith("/provider/"):
             time.sleep(getattr(self.server, "stall_provider", 0))
         if method == "PATCH" and path == "/api/me/device":
@@ -1488,6 +1491,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.history = new_history_state()
                     server.channels = new_channel_state()
                     server.addon_state = new_addon_state()
+                    server.slow_run = 0
                     server.stall_provider = 0
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
@@ -1539,7 +1543,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and path == "/mock/external-audio":
                     server.channels["externalAudio"] = True
                     payload = b"{}"
-                elif method == "POST" and re.fullmatch(r"/mock/(stall-provider)/\d+", path):
+                elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider)/\d+", path):
                     hook, seconds = path.split("/")[2:4]
                     setattr(server, hook.replace("-", "_"), int(seconds))
                     payload = b"{}"

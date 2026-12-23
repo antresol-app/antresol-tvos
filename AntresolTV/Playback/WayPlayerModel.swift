@@ -274,7 +274,10 @@ final class WayPlayerModel {
         _ play: WayPlay, at position: Double?, autoplay: Bool = true, client: APIClient, coordinator: PlaybackCoordinator
     ) async throws {
         let key = try await coordinator.mediaKeyStore(for: client).key()
-        guard !isStopped else { return }
+        guard !isStopped else {
+            await drop(play, client: client)
+            return
+        }
         guard let url = client.urls.playback(play.response, mediaKey: key) else {
             throw APIError.invalidURL(play.response.url)
         }
@@ -322,6 +325,12 @@ final class WayPlayerModel {
         return play
     }
 
+    /// Lets go of a stream that arrived when there was no player left for it: `release` never knew it.
+    private func drop(_ play: WayPlay, client: APIClient) async {
+        guard let session = play.session else { return }
+        try? await client.wayStopPlay(addon: launch.way.addonId, session: session)
+    }
+
     /// Starts `source` in the player and reports the stream as playing (or paused, without `autoplay`).
     private func begin(_ source: PlaybackSource, autoplay: Bool = true) {
         self.source = source
@@ -367,7 +376,10 @@ final class WayPlayerModel {
                 load(fresh, autoplay: play)
             case .stream:
                 let renewed = try await freshStream(at: position, quality: quality, client: client)
-                guard !isStopped, state == .playing else { return }
+                guard !isStopped, state == .playing else {
+                    await drop(renewed, client: client)
+                    return
+                }
                 try await openStream(renewed, at: position, autoplay: play, client: client, coordinator: coordinator)
             }
         } catch is CancellationError {

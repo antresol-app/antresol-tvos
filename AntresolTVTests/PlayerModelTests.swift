@@ -38,6 +38,17 @@ final class PlayerModelTests: XCTestCase {
         await model.stop()
     }
 
+    func testClosingDuringARestartReleasesTheNewSession() async throws {
+        let model = try await startStreamWay()
+        _ = try await mock("POST", "/mock/slow-run/2")
+        let runs = try await count("POST", "/api/addons/alpha/x/app/run")
+        model.selectQuality("720")
+        try await wait("the run for the new stream") { try await count("POST", "/api/addons/alpha/x/app/run") > runs }
+        await model.stop()
+        // `s1` played; `s2` is what the run in flight answers, after the player closed
+        try await wait("the release of the new session") { try await count("DELETE", "/api/addons/alpha/x/app/play/s2") > 0 }
+    }
+
     // MARK: - A live channel
 
     func testASourceStillConnectingInTheBackgroundIsNotMarkedBad() async throws {
