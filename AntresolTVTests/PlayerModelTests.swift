@@ -22,6 +22,22 @@ final class PlayerModelTests: XCTestCase {
         try await appState.connect(to: "http://\(server)")
     }
 
+    // MARK: - A stream of an addon's way
+
+    func testAnotherQualityLeavesAPausedStreamPaused() async throws {
+        let model = try await startStreamWay()
+        model.player.pause()
+        let old = model.player.currentItem
+        model.selectQuality("720")
+        try await wait("the new stream") {
+            !model.isSwitching && model.player.currentItem !== old && model.player.currentItem?.status == .readyToPlay
+        }
+        // the seek to the position ends a moment after the item is ready, and playing would start then
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(model.player.rate, 0, "the paused stream started playing")
+        await model.stop()
+    }
+
     // MARK: - A live channel
 
     func testASourceStillConnectingInTheBackgroundIsNotMarkedBad() async throws {
@@ -49,6 +65,30 @@ final class PlayerModelTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private func wayRequest(_ source: PlaybackCoordinator.WayRequest.Source, run: WayRunRequest? = nil) -> PlaybackCoordinator.WayRequest {
+        let way = AddonWay(addonId: "alpha", way: AppWay(id: "go", label: "Watch here"))
+        let target = WayTarget(kind: "movie", tmdbId: 603, inLibrary: false)
+        let launch = WayLaunch(way: way, target: target, card: Card(id: 0, kind: .movie, title: "Sample Film"))
+        return .init(launch: launch, source: source, run: run ?? WayRunRequest(way: "go", target: target))
+    }
+
+    /// The addon's own stream `s1`, playing.
+    private func startStreamWay() async throws -> WayPlayerModel {
+        let target = WayTarget(kind: "movie", tmdbId: 603, inLibrary: false)
+        let run = WayRunRequest(way: "go", target: target, ref: "mirror-1:1080")
+        let client = try XCTUnwrap(appState.client)
+        guard case .play(var play) = try await client.wayRun(addon: "alpha", run) else {
+            throw XCTSkip("the mock did not answer a stream")
+        }
+        // the mock names no ref, and only a stream with one offers another quality
+        play.ref = run.ref
+        let model = WayPlayerModel(request: wayRequest(.stream(play), run: run))
+        model.player.isMuted = true
+        await model.start(appState: appState, coordinator: coordinator)
+        try await wait("the stream") { model.state == .playing && model.player.timeControlStatus == .playing }
+        return model
+    }
+
     private func wait(_ what: String, seconds: Double = 30, until done: () async throws -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while try await !done() {
@@ -58,6 +98,11 @@ final class PlayerModelTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(100))
         }
+    }
+
+    private func count(_ method: String, _ path: String) async throws -> Int {
+        let events = try JSONSerialization.jsonObject(with: try await mock("GET", "/mock/events")) as? [[String: Any]]
+        return (events ?? []).filter { $0["method"] as? String == method && $0["path"] as? String == path }.count
     }
 
     private func mock(_ method: String, _ path: String) async throws -> Data {

@@ -270,7 +270,9 @@ final class WayPlayerModel {
         begin(source)
     }
 
-    private func openStream(_ play: WayPlay, at position: Double?, client: APIClient, coordinator: PlaybackCoordinator) async throws {
+    private func openStream(
+        _ play: WayPlay, at position: Double?, autoplay: Bool = true, client: APIClient, coordinator: PlaybackCoordinator
+    ) async throws {
         let key = try await coordinator.mediaKeyStore(for: client).key()
         guard !isStopped else { return }
         guard let url = client.urls.playback(play.response, mediaKey: key) else {
@@ -294,7 +296,7 @@ final class WayPlayerModel {
                 )
             }
         }
-        begin(PlaybackSource(response: play.response, url: url, startPosition: start))
+        begin(PlaybackSource(response: play.response, url: url, startPosition: start), autoplay: autoplay)
     }
 
     /// `POST x/app/run` again for the same choice with `refresh`: a new link for a stream whose old
@@ -320,14 +322,14 @@ final class WayPlayerModel {
         return play
     }
 
-    /// Starts `source` in the player and reports the stream as playing.
-    private func begin(_ source: PlaybackSource) {
+    /// Starts `source` in the player and reports the stream as playing (or paused, without `autoplay`).
+    private func begin(_ source: PlaybackSource, autoplay: Bool = true) {
         self.source = source
         if source.response.durationMs > 0 { durationSec = Double(source.response.durationMs) / 1000 }
         subtitles = source.response.subtitles.filter(\.isText)
         isSwitching = false
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        load(source)
+        load(source, autoplay: autoplay)
         state = .playing
         showSubtitle(preferences.subtitle(for: subtitles))
         if let reporter {
@@ -366,7 +368,7 @@ final class WayPlayerModel {
             case .stream:
                 let renewed = try await freshStream(at: position, quality: quality, client: client)
                 guard !isStopped, state == .playing else { return }
-                try await openStream(renewed, at: position, client: client, coordinator: coordinator)
+                try await openStream(renewed, at: position, autoplay: play, client: client, coordinator: coordinator)
             }
         } catch is CancellationError {
             return

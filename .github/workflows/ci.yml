@@ -96,7 +96,7 @@ jobs:
             exit 1
           fi
           grep -E 'Test Case|Executed' unittest.log | tail -n 10
-          grep -Eq 'Executed 1 test, with 0 failures' unittest.log || { echo "::error::The player model tests did not all run"; exit 1; }
+          grep -Eq 'Executed 2 tests, with 0 failures' unittest.log || { echo "::error::The player model tests did not all run"; exit 1; }
       - name: Short UI run
         # A few whole paths through the app (sign-in and Home, browsing and search, the player's skip pills, the
         # settings): about seven minutes. Every UI test runs each night and before a release (full.yml).
