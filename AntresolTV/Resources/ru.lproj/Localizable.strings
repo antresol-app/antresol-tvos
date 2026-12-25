@@ -306,6 +306,8 @@
 
 "Clean voice-over" = "Очищенный перевод";
 "Without the original speech under it" = "Без оригинальной речи под переводом";
+"Enhance Dialogue" = "Усиление диалогов";
+"Being prepared" = "Готовится";
 
 /* Servers on the network and sign-in with a phone */
 "Servers on This Network" = "Серверы в этой сети";

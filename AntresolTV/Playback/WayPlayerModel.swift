@@ -29,6 +29,10 @@ final class WayPlayerModel {
     private(set) var subtitleIndex: Int?
     private(set) var subtitleText: String?
     private(set) var isPaused = false
+    /// «Enhance Dialogue» of an input's stream; nil: no switch (the addon's own stream has none).
+    private(set) var dialogue: PlayDialogue?
+    /// As sent with `/api/play/input`: auto until switched in this player, then on or off.
+    private var dialogueChoice = "auto"
     /// A short message about subtitles that did not load, or what a way did (a `done` answer).
     private(set) var notice: String?
     /// The way's own step-by-step choice, over the stream («Audio & source…»); nil: not open.
@@ -218,6 +222,13 @@ final class WayPlayerModel {
         showSubtitle(track)
     }
 
+    /// «Enhance Dialogue»: the input's stream is asked for again at this position.
+    func selectDialogue(_ on: Bool) {
+        guard state == .playing, !isStopped, !isSuspended, !isRecovering, dialogue != nil else { return }
+        dialogueChoice = on ? "on" : "off"
+        Task { await restart(reason: nil) }
+    }
+
     // MARK: - Opening the stream
 
     /// Asks the server for the stream and starts it at `position` (file seconds; the stream's own
@@ -280,7 +291,7 @@ final class WayPlayerModel {
             }
         }
         self.session = session
-        let source = try await session.start(at: start)
+        let source = try await session.start(at: start, options: PlaybackOptions(enhanceDialogue: dialogueChoice))
         guard !isStopped else {
             await session.stop()
             return
@@ -355,6 +366,7 @@ final class WayPlayerModel {
     /// Starts `source` in the player and reports the stream as playing (or paused, without `autoplay`).
     private func begin(_ source: PlaybackSource, autoplay: Bool = true) {
         self.source = source
+        dialogue = source.response.dialogue
         if source.response.durationMs > 0 { durationSec = Double(source.response.durationMs) / 1000 }
         subtitles = source.response.subtitles.filter(\.isText)
         isSwitching = false
@@ -391,9 +403,10 @@ final class WayPlayerModel {
             switch current.source {
             case .input:
                 guard let session else { return }
-                let fresh = try await session.start(at: position)
+                let fresh = try await session.start(at: position, options: PlaybackOptions(enhanceDialogue: dialogueChoice))
                 guard !isStopped, !isSuspended, state == .playing else { return }
                 self.source = fresh
+                dialogue = fresh.response.dialogue
                 load(fresh, autoplay: play)
             case .stream:
                 let renewed = try await freshStream(at: position, quality: quality, client: client)

@@ -132,7 +132,9 @@ private struct WayPlayerController: UIViewControllerRepresentable {
         context.coordinator.offerUp.isEnabled = offerWaiting
         context.coordinator.subtitleView?.text = subtitle
         context.coordinator.subtitleView?.raised = subtitleRaised
-        let menu = Coordinator.MenuState(tracks: tracks, selected: selected, quality: quality, canChooseSource: canChooseSource)
+        let menu = Coordinator.MenuState(
+            tracks: tracks, selected: selected, quality: quality, canChooseSource: canChooseSource, dialogue: model.dialogue
+        )
         if context.coordinator.menu != menu {
             context.coordinator.menu = menu
             controller.transportBarCustomMenuItems = menuItems()
@@ -142,6 +144,13 @@ private struct WayPlayerController: UIViewControllerRepresentable {
     /// Only what has something to choose: no empty menu, and none missing when there is a choice.
     private func menuItems() -> [UIMenuElement] {
         var items: [UIMenuElement] = []
+        // an input's stream: the tracks are the system panel's, the switch is ours
+        if let dialogue = model.dialogue {
+            let toggle = PlayerMenus.dialogueSwitch(dialogue) { [weak model] on in model?.selectDialogue(on) }
+            items.append(UIMenu(
+                title: String(localized: "Audio", bundle: .localized), image: UIImage(systemName: "speaker.wave.2"), children: [toggle]
+            ))
+        }
         if !tracks.isEmpty { items.append(subtitleMenu()) }
         if let quality { items.append(qualityMenu(quality)) }
         if canChooseSource {
@@ -195,6 +204,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
             var selected: Int?
             var quality: StreamQuality?
             var canChooseSource: Bool
+            var dialogue: PlayDialogue?
         }
 
         var subtitleView: SubtitleOverlayView?

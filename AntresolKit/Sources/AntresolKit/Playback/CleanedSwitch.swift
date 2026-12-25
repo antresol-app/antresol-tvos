@@ -20,6 +20,12 @@ public struct CleanedSwitch: Equatable, Sendable {
         a.rows == b.rows && a.toggle?.on == b.toggle?.on && a.toggle?.target == b.toggle?.target
     }
 
+    /// Whether the player has an Audio menu: something to choose, the cleaned switch, or the
+    /// «Enhance Dialogue» one (also with a single track).
+    public func showsMenu(dialogue: PlayDialogue?) -> Bool {
+        rows.count > 1 || toggle != nil || dialogue != nil
+    }
+
     public init(audio: [AudioTrack], audioIndex: Int?) {
         func paired(_ t: AudioTrack) -> Bool { t.isCleaned && audio.contains { $0.index == t.cleanedFrom && !$0.isCleaned } }
         func twin(of base: Int) -> AudioTrack? { audio.first { $0.isCleaned && $0.cleanedFrom == base } }

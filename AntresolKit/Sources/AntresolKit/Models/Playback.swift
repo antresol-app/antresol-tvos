@@ -64,11 +64,16 @@ public struct PlayRequest: Encodable, Hashable, Sendable {
     public var replaceSession: String?
     /// Image subtitle index to burn in.
     public var burnSubtitle: Int?
+    /// «Enhance Dialogue»: auto (the profile's stored choice), on or off (the server keeps it for
+    /// the profile); nil where no switch applies.
+    public var enhanceDialogue: String?
 
     public init(
         caps: DeviceCaps, startSec: Double? = nil, quality: VideoQuality? = nil,
-        audioIndex: Int? = nil, audioSrc: String? = nil, replaceSession: String? = nil, burnSubtitle: Int? = nil
+        audioIndex: Int? = nil, audioSrc: String? = nil, replaceSession: String? = nil, burnSubtitle: Int? = nil,
+        enhanceDialogue: String? = nil
     ) {
+        self.enhanceDialogue = enhanceDialogue
         self.audioSrc = audioSrc
         self.caps = caps
         self.startSec = startSec
@@ -127,6 +132,21 @@ public struct PlayQuality: Decodable, Hashable, Sendable {
     }
 }
 
+/// «Enhance Dialogue» of the track that plays (`dialogue` of a play answer).
+public struct PlayDialogue: Decodable, Hashable, Sendable {
+    public var on: Bool
+    /// ready, preparing (the track plays as it is meanwhile) or off; a value of a newer server is kept.
+    public var state: String
+
+    public init(on: Bool, state: String) {
+        self.on = on
+        self.state = state
+    }
+
+    /// Switched on and not heard yet.
+    public var isPreparing: Bool { on && state == "preparing" }
+}
+
 /// Response of `POST /api/play/{fileId}`.
 public struct PlayResponse: Decodable, Hashable, Sendable {
     public var mode: PlaybackMode
@@ -146,10 +166,12 @@ public struct PlayResponse: Decodable, Hashable, Sendable {
     public var burnedSubtitle: Int?
     /// The recap, intro and credits of the file (file seconds); empty on older servers.
     public var segments: [PlaySegment]
+    /// The «Enhance Dialogue» switch; nil: none to show (or an older server).
+    public var dialogue: PlayDialogue?
 
     enum CodingKeys: String, CodingKey {
         case mode, url, reason, startSec, durationMs, audioIndex, audio, subtitles, quality
-        case hlsComplete, burnedSubtitle, segments
+        case hlsComplete, burnedSubtitle, segments, dialogue
     }
 
     public init(from decoder: Decoder) throws {
@@ -166,6 +188,7 @@ public struct PlayResponse: Decodable, Hashable, Sendable {
         hlsComplete = c.value(.hlsComplete, default: false)
         burnedSubtitle = c.optional(.burnedSubtitle)
         segments = c.value(.segments, default: [])
+        dialogue = c.optional(.dialogue)
     }
 
     /// The HLS session id parsed from `url`, nil for direct play.

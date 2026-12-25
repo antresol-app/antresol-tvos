@@ -8,8 +8,8 @@ enum PlayerMenus {
     static func make(_ state: PlayerMenuState, model: VideoPlayerModel) -> [UIMenuElement] {
         var menus: [UIMenuElement] = []
         let cleaned = CleanedSwitch(audio: state.audio, audioIndex: state.audioIndex)
-        if cleaned.rows.count > 1 || cleaned.toggle != nil {
-            menus.append(audioMenu(cleaned, model: model))
+        if cleaned.showsMenu(dialogue: state.dialogue) {
+            menus.append(audioMenu(cleaned, dialogue: state.dialogue, model: model))
         }
         if !state.subtitles.isEmpty {
             menus.append(subtitleMenu(state, model: model))
@@ -74,8 +74,8 @@ enum PlayerMenus {
     }
 
     /// The voices, a cleaned one not a row of its own: «Clean voice-over»
-    /// under them turns it on for the chosen voice (CleanedSwitch).
-    private static func audioMenu(_ cleaned: CleanedSwitch, model: VideoPlayerModel) -> UIMenu {
+    /// under them turns it on for the chosen voice (CleanedSwitch); «Enhance Dialogue» beside it.
+    private static func audioMenu(_ cleaned: CleanedSwitch, dialogue: PlayDialogue?, model: VideoPlayerModel) -> UIMenu {
         let actions: [UIMenuElement] = cleaned.rows.map { row in
             let label = TrackLabels.menuLabel(row.track)
             let action = UIAction(title: label.title, state: row.checked ? .on : .off) { [weak model] _ in
@@ -85,18 +85,35 @@ enum PlayerMenus {
             return action
         }
         var children: [UIMenuElement] = [UIMenu(options: [.displayInline, .singleSelection], children: actions)]
+        var switches: [UIMenuElement] = []
         if let toggle = cleaned.toggle {
             let sw = UIAction(title: String(localized: "Clean voice-over", bundle: .localized), state: toggle.on ? .on : .off) { [weak model] _ in
                 model?.selectAudio(toggle.target)
             }
             sw.subtitle = String(localized: "Without the original speech under it", bundle: .localized)
-            children.append(UIMenu(options: .displayInline, children: [sw]))
+            switches.append(sw)
+        }
+        if let dialogue {
+            switches.append(dialogueSwitch(dialogue) { [weak model] on in model?.selectDialogue(on) })
+        }
+        if !switches.isEmpty {
+            children.append(UIMenu(options: .displayInline, children: switches))
         }
         return UIMenu(
             title: String(localized: "Audio", bundle: .localized),
             image: UIImage(systemName: "speaker.wave.2"),
             children: children
         )
+    }
+
+    /// «Enhance Dialogue», with «Being prepared» while the server makes it.
+    static func dialogueSwitch(_ dialogue: PlayDialogue, select: @escaping @MainActor (Bool) -> Void) -> UIAction {
+        let on = dialogue.on
+        let action = UIAction(title: String(localized: "Enhance Dialogue", bundle: .localized), state: on ? .on : .off) { _ in
+            MainActor.assumeIsolated { select(!on) }
+        }
+        if dialogue.isPreparing { action.subtitle = String(localized: "Being prepared", bundle: .localized) }
+        return action
     }
 
     private static func subtitleMenu(_ state: PlayerMenuState, model: VideoPlayerModel) -> UIMenu {

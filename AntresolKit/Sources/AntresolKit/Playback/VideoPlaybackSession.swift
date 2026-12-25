@@ -7,12 +7,15 @@ public struct PlaybackOptions: Hashable, Sendable {
     /// The external track's id when `audioIndex` is one (2000+).
     public var audioSrc: String?
     public var burnSubtitle: Int?
+    /// `PlayRequest.enhanceDialogue`.
+    public var enhanceDialogue: String?
 
-    public init(quality: VideoQuality? = nil, audioIndex: Int? = nil, audioSrc: String? = nil, burnSubtitle: Int? = nil) {
+    public init(quality: VideoQuality? = nil, audioIndex: Int? = nil, audioSrc: String? = nil, burnSubtitle: Int? = nil, enhanceDialogue: String? = nil) {
         self.quality = quality
         self.audioIndex = audioIndex
         self.audioSrc = audioSrc
         self.burnSubtitle = burnSubtitle
+        self.enhanceDialogue = enhanceDialogue
     }
 }
 
@@ -235,7 +238,8 @@ public actor VideoPlaybackSession {
             audioIndex: options.audioIndex,
             audioSrc: (options.audioIndex ?? 0) >= 2000 ? options.audioSrc : nil,
             replaceSession: session,
-            burnSubtitle: options.burnSubtitle
+            burnSubtitle: options.burnSubtitle,
+            enhanceDialogue: options.enhanceDialogue
         )
         if let requester {
             return try await requester(request)

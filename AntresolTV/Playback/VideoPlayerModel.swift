@@ -65,6 +65,9 @@ final class VideoPlayerModel {
     private var reporter: PlaybackProgressReporter?
     private var source: PlaybackSource?
     private var options = PlaybackOptions()
+    /// «Enhance Dialogue» as sent with `/api/play`: auto until switched in this player, then on or
+    /// off; kept across seeks and next episodes.
+    private var dialogueChoice = "auto"
     private var cues: [SubtitleCue] = []
     private var metadata: [AVMetadataItem] = []
     private var upNext: UpNextOffer?
@@ -275,6 +278,14 @@ final class VideoPlayerModel {
             $0.audioIndex = index
             $0.audioSrc = track.external ? track.src : nil
         }
+    }
+
+    /// «Enhance Dialogue»: the stream is asked for again here, with the same audio track.
+    func selectDialogue(_ on: Bool) {
+        guard menus.dialogue != nil else { return }
+        let choice = on ? "on" : "off"
+        dialogueChoice = choice
+        requestOptions { $0.enhanceDialogue = choice }
     }
 
     func selectQuality(_ quality: VideoQuality) {
@@ -506,7 +517,8 @@ final class VideoPlayerModel {
         options = PlaybackOptions(
             quality: preferences.quality == .auto ? nil : preferences.quality,
             audioIndex: audioIndex,
-            audioSrc: file.audio.first { $0.index == audioIndex && $0.external }?.src
+            audioSrc: file.audio.first { $0.index == audioIndex && $0.external }?.src,
+            enhanceDialogue: dialogueChoice
         )
         let session = VideoPlaybackSession(
             client: client,
@@ -698,7 +710,8 @@ final class VideoPlayerModel {
             dataSaver: preferences.dataSaver,
             autoSkip: menuAutoSkip,
             family: menus.family,
-            familyReturn: menus.familyReturn
+            familyReturn: menus.familyReturn,
+            dialogue: response.dialogue
         )
     }
 
@@ -1297,6 +1310,8 @@ struct PlayerMenuState: Equatable {
     var family: [FamilyMember] = []
     /// «Back to 12:40» while a peeked place is held: the place before the peek.
     var familyReturn: String?
+    /// «Enhance Dialogue» of the track that plays; nil: no switch.
+    var dialogue: PlayDialogue?
 }
 
 /// The skip pills over the video: a skip pill or «Вернуть» (one contextual action of the
