@@ -1107,7 +1107,10 @@ final class RuntimeTests: XCTestCase {
             .waitForExistence(timeout: 10), "the menu of the ways did not open: \(focusedLabel)")
         snapshot("rt-94-title-page-film-ways")
         remote.press(.menu)
-        sleep(1)
+        // While the menu closes nothing of the app has the focus, and a second Menu press goes to the system,
+        // which leaves the app. On a slow machine that takes more than a second: wait for the focus to be back
+        // on the button the menu came from.
+        XCTAssertTrue(waitForFocus(over: app.buttons["way-menu"], seconds: 20), "the menu did not close: \(focusedLabel)")
         remote.press(.menu)
         XCTAssertTrue(waitForFocus(film, seconds: 10), "Menu did not come back to the film's card: \(focusedLabel)")
 
@@ -1638,6 +1641,21 @@ final class RuntimeTests: XCTestCase {
             usleep(500_000)
         }
         return element.exists && element.hasFocus
+    }
+
+    /// The focus is where `element` is: what a SwiftUI menu's button gives the focus to is not the element that
+    /// carries its identifier, so `hasFocus` of that one stays false.
+    private func waitForFocus(over element: XCUIElement, seconds: Int) -> Bool {
+        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        func there() -> Bool {
+            guard focused.exists, element.exists else { return false }
+            return element.frame.contains(CGPoint(x: focused.frame.midX, y: focused.frame.midY))
+        }
+        for _ in 0..<(seconds * 2) {
+            if there() { return true }
+            usleep(500_000)
+        }
+        return there()
     }
 
     @discardableResult
