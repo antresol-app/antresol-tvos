@@ -250,10 +250,13 @@ jobs:
         env:
           GROUPS_TO_RUN: ${{ matrix.groups }}
         run: |
-          xcrun simctl shutdown "$SIM_UDID" || true
-          xcrun simctl erase "$SIM_UDID"
-          xcrun simctl boot "$SIM_UDID" || true
-          perl -e 'alarm shift; exec @ARGV' 420 xcrun simctl bootstatus "$SIM_UDID" -b
+          fresh() {
+            xcrun simctl shutdown "$SIM_UDID" || true
+            xcrun simctl erase "$SIM_UDID"
+            xcrun simctl boot "$SIM_UDID" || true
+            perl -e 'alarm shift; exec @ARGV' 420 xcrun simctl bootstatus "$SIM_UDID" -b
+          }
+          fresh || { echo "::warning::Simulator boot failed; erasing it and retrying once"; fresh; }
           # shellcheck disable=SC2086 # the groups are words
           SKIP_BUILD=1 scripts/ui-modes.sh "$SIM_UDID" modes $GROUPS_TO_RUN
       - name: Slowest UI tests
