@@ -83,16 +83,37 @@ jobs:
           expect "$APP" ITSAppUsesNonExemptEncryption false
           echo "AntresolTV $VERSION ($BUILD_NUMBER) archived with the Top Shelf extension"
 
-  ui-screenshots:
-    name: UI screenshots (tvOS Simulator)
+  # Every UI test, on three machines at once (each about 45 minutes; one machine needed two hours). Each shard builds
+  # once, runs its classes of the plain run, then (on an erased simulator) its groups of the mock's other modes.
+  ui:
+    name: UI tests ${{ matrix.shard }} of 3 (tvOS Simulator)
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: xcode-27
-    # About 57 minutes of tests and seven of setup; runners differ by a tenth or more (NOTES.md, «CI: the screenshots
-    # job ran out of its hour»).
-    timeout-minutes: 120
+    # Runners differ by a tenth or more (NOTES.md, «CI: the screenshots job ran out of its hour»).
+    timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Shard 1 runs every class that the other two do not name: a new test class is run here.
+          - shard: 1
+            plain: >-
+              -skip-testing:AntresolTVUITests/RuntimeTests
+              -skip-testing:AntresolTVUITests/OfferBannerUITests
+              -skip-testing:AntresolTVUITests/ProfileSwitchUITests
+            groups: logos anime requests
+          - shard: 2
+            plain: >-
+              -only-testing:AntresolTVUITests/RuntimeTests
+              -only-testing:AntresolTVUITests/OfferBannerUITests
+            groups: addons
+            reducemotion: true
+          - shard: 3
+            plain: -only-testing:AntresolTVUITests/ProfileSwitchUITests
+            groups: family signin
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -101,11 +122,6 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      - name: Start mock server
-        run: |
-          nohup python3 scripts/mock-server.py --port 8421 > mock-server.log 2>&1 &
-          sleep 2
-          curl -fsS http://127.0.0.1:8421/api/health
       - name: Pick an Apple TV simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '
@@ -115,7 +131,23 @@ jobs:
           tv.sort(key=lambda d: "4K" not in d["name"])
           print(tv[0]["udid"])')
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Boot the simulator
+      - name: Start booting the simulator
+        # It boots while the app builds; the wait for it (and the retry) is below.
+        run: xcrun simctl boot "$SIM_UDID" || true
+      - name: Build
+        run: |
+          if ! xcodebuild build-for-testing -project Antresol.xcodeproj -scheme AntresolTV \
+            -destination "id=$SIM_UDID" > build.log 2>&1; then
+            grep -E 'error:' build.log | sort -u | head -n 150
+            tail -n 40 build.log
+            exit 1
+          fi
+      - name: Start mock server
+        run: |
+          nohup python3 scripts/mock-server.py --port 8421 > mock-server.log 2>&1 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8421/api/health
+      - name: Wait for the simulator
         # A cold simulator sometimes hangs while booting: erase it and try once more.
         run: |
           boot() {
@@ -138,9 +170,12 @@ jobs:
         id: uitests
         # The hero test fails if Reduce Motion is on here: with it on it would pass the
         # other way, and every screenshot would be taken with the setting on.
+        env:
+          PLAIN: ${{ matrix.plain }}
         run: |
-          if ! TEST_RUNNER_ANTRESOL_EXPECT_REDUCE_MOTION=0 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV \
-            -destination "id=$SIM_UDID" -resultBundlePath ui.xcresult > uitest.log 2>&1; then
+          # shellcheck disable=SC2086 # the arguments are words
+          if ! TEST_RUNNER_ANTRESOL_EXPECT_REDUCE_MOTION=0 xcodebuild test-without-building -project Antresol.xcodeproj -scheme AntresolTV \
+            -destination "id=$SIM_UDID" $PLAIN -resultBundlePath ui.xcresult > uitest.log 2>&1; then
             # The failed assertions first: the Test Case lines of 80 skipped tests would fill the list.
             grep -E ': error: ' uitest.log | head -n 60
             grep -E "Test Case .* failed" uitest.log | head -n 40
@@ -151,6 +186,7 @@ jobs:
       - name: Run the hero test with Reduce Motion on
         # The run above sees the setting off (the hero moves on by itself); with it on
         # the hero must stay. One test, about two minutes, on the build made above.
+        if: matrix.reducemotion
         id: reducemotion
         run: |
           xcrun simctl spawn "$SIM_UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
@@ -171,18 +207,17 @@ jobs:
           fi
       - name: Put Reduce Motion back
         # Also after a failure or a cancelled job: the simulator may be used again.
-        if: ${{ always() }}
+        if: ${{ always() && matrix.reducemotion }}
         run: |
           if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
             xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
           fi
-      - name: Slowest UI tests
-        # Where the time went. Also after a failure or a cancelled job (the logs are what the runs wrote up to then):
-        # a run that hits the timeout otherwise says nothing about which test it was in.
-        if: ${{ always() }}
-        run: python3 scripts/test-durations.py uitest.log reduce-motion.log | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Export screenshots
         if: ${{ !cancelled() }}
+        env:
+          OUTCOME: >-
+            ${{ steps.uitests.outcome == 'success' && (steps.reducemotion.outcome == 'success' || !matrix.reducemotion)
+            && 'success' || 'failure' }}
         run: |
           mkdir -p screenshots
           xcrun xcresulttool export attachments --path ui.xcresult --output-path screenshots
@@ -194,19 +229,72 @@ jobs:
           ls screenshots
           echo "Top Shelf extension requests:"
           grep 'TopShelf' mock-server.log | tail -n 20 || true
+          # This shard's part of the gallery; the gallery job puts the three together.
+          python3 scripts/build-gallery.py part screenshots gallery-part "$OUTCOME"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ui-screenshots
+          name: ui-screenshots-${{ matrix.shard }}
           path: screenshots
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: gallery-part-${{ matrix.shard }}
+          path: gallery-part
+          overwrite: true
+      - name: Run the groups of the mock's other modes
+        # Also after a failure above: every group of this shard is run each time. The simulator is erased first, so
+        # the groups meet one that no test has used.
+        if: ${{ !cancelled() }}
+        env:
+          GROUPS_TO_RUN: ${{ matrix.groups }}
+        run: |
+          xcrun simctl shutdown "$SIM_UDID" || true
+          xcrun simctl erase "$SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          perl -e 'alarm shift; exec @ARGV' 420 xcrun simctl bootstatus "$SIM_UDID" -b
+          # shellcheck disable=SC2086 # the groups are words
+          SKIP_BUILD=1 scripts/ui-modes.sh "$SIM_UDID" modes $GROUPS_TO_RUN
+      - name: Slowest UI tests
+        # Where the time went. Also after a failure or a cancelled job (the logs are what the runs wrote up to then):
+        # a run that hits the timeout otherwise says nothing about which test it was in.
+        if: ${{ always() }}
+        run: python3 scripts/test-durations.py uitest.log reduce-motion.log modes/modes-*.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-modes-logs-${{ matrix.shard }}
+          path: modes
+          if-no-files-found: ignore
+          overwrite: true
+
+  gallery:
+    name: Publish the screenshots
+    needs: ui
+    # One commit, force-pushed: the branch always holds the latest set from main.
+    if: ${{ !cancelled() && needs.ui.result != 'skipped' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gallery-part-*
+          path: parts
       - name: Publish to the screenshots branch
-        # One commit, force-pushed: the branch always holds the latest set from main.
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 scripts/build-gallery.py screenshots gallery "$GITHUB_SHA" \
-            "${{ steps.uitests.outcome == 'success' && steps.reducemotion.outcome == 'success' && 'success' || 'failure' }}"
+          # A shard that left no part (it got no machine, or did not build) would leave a hole: the branch keeps the
+          # previous complete set then.
+          parts=$(find parts -name part.json | wc -l)
+          if [ "$parts" -ne 3 ]; then
+            echo "::warning::$parts of 3 parts of the gallery: not published"
+            exit 0
+          fi
+          python3 scripts/build-gallery.py publish gallery "$GITHUB_SHA" parts/*
           cd gallery
           git init -q -b screenshots
           git config user.name "github-actions[bot]"
@@ -214,56 +302,3 @@ jobs:
           git add -A
           git commit -q -m "UI screenshots for ${GITHUB_SHA::7}"
           git push --force -q "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
-
-  ui-modes:
-    name: UI tests with the mock's other modes
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
-      - name: Pick an Apple TV simulator
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          tv = [d for runtime, items in devices.items() if "tvOS" in runtime for d in items]
-          tv.sort(key=lambda d: "4K" not in d["name"])
-          print(tv[0]["udid"])')
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Boot the simulator
-        # A cold simulator sometimes hangs while booting: erase it and try once more.
-        run: |
-          boot() {
-            xcrun simctl boot "$SIM_UDID" || true
-            perl -e 'alarm shift; exec @ARGV' 420 xcrun simctl bootstatus "$SIM_UDID" -b
-          }
-          if ! boot; then
-            echo "::warning::Simulator boot failed; erasing it and retrying once"
-            xcrun simctl shutdown "$SIM_UDID" || true
-            xcrun simctl erase "$SIM_UDID"
-            boot
-          fi
-          # A run that failed or was cancelled before it could put the setting back
-          # (the Reduce Motion step below) must not decide what this one sees.
-          # (`defaults delete` of a key that is not there is an error, so look first.)
-          if xcrun simctl spawn "$SIM_UDID" defaults read com.apple.Accessibility ReduceMotionEnabled > /dev/null 2>&1; then
-            xcrun simctl spawn "$SIM_UDID" defaults delete com.apple.Accessibility ReduceMotionEnabled || true
-          fi
-      - name: Run the groups
-        run: scripts/ui-modes.sh "$SIM_UDID" modes
-      - name: Slowest UI tests
-        if: ${{ always() }}
-        run: python3 scripts/test-durations.py modes/modes-*.log | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: ui-modes-logs
-          path: modes

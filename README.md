@@ -405,7 +405,7 @@ and [NOTES.md](NOTES.md) for the per-milestone hand-off log, decisions and known
 `.github/workflows/ci.yml` runs on every push:
 
 - `swift build` and `swift test` for the kit in a Swift 6.0.3 Linux container.
-- `xcodegen` and `xcodebuild` for the tvOS Simulator (app and Top Shelf extension), then the player model tests and four UI tests on that build.
+- `xcodegen` and `xcodebuild build-for-testing` for the tvOS Simulator (app, Top Shelf extension and both test bundles, once, while the simulator boots), then the player model tests and four UI tests on that build.
 
 `.github/workflows/full.yml` runs the slow checks, each night when `main` changed since the last green run and by hand
 before a release (Actions → full → Run workflow):
@@ -413,9 +413,10 @@ before a release (Actions → full → Run workflow):
 - `xcodebuild archive` of the Release configuration for devices, unsigned, with the run number as
   build number; it checks the App Store metadata, the privacy manifests, versions and the embedded
   Top Shelf extension.
-- All the UI tests on a tvOS simulator against the mock server. The screenshots are
-  uploaded as an artifact and, for main, published to the
+- All the UI tests on a tvOS simulator against the mock server, on three machines at once. The first runs every class
+  the other two do not name, so a new test class is run without touching the workflow. Each then runs its groups of
+  the tests that need the mock server in a mode of its own (`scripts/ui-modes.sh`), on an erased simulator.
+- The screenshots are uploaded as artifacts and, for main, put together and published to the
   [`screenshots` branch](https://github.com/antresol-app/antresol-tvos/tree/screenshots) with a README that shows them all.
-- The UI tests that need the mock server in a mode of its own (`scripts/ui-modes.sh`).
 
 `.github/workflows/rerun.yml` starts a job again when GitHub had no macOS machine for it.

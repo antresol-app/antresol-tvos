@@ -1,15 +1,18 @@
 #!/bin/bash
 # Runs the UI tests that need the mock server in a mode of its own (its flags, or «Вход на ТВ»); a plain run skips them.
 #
-#   scripts/ui-modes.sh <simulator-udid> [log-dir]
+#   scripts/ui-modes.sh <simulator-udid> [log-dir [group...]]
 #
-# Builds the app once, then runs each group against its own mock server. Every group runs even when one fails;
+# Builds the app once (SKIP_BUILD=1: it is built already), then runs each group, or the named ones, against its own
+# mock server. Every group runs even when one fails;
 # the exit status is 1 if any did. The logs are build.log, modes-<group>.log and mock-<group>.log in the log dir (default: .).
-# Used by the nightly run (.github/workflows/full.yml). See README, «UI tests», for what each group needs.
+# Used by the nightly run (.github/workflows/full.yml), which names the groups of each of its machines. See README, «UI tests», for what each group needs.
 set -uo pipefail
 
-udid=${1:?usage: ui-modes.sh <simulator-udid> [log-dir]}
+udid=${1:?usage: ui-modes.sh <simulator-udid> [log-dir [group...]]}
 logs=${2:-.}
+shift; [ $# -eq 0 ] || shift
+groups=" $* "
 port=${MODES_PORT:-8441}
 derived=${DERIVED_DATA:-}
 mkdir -p "$logs"
@@ -20,16 +23,19 @@ mock=""
 stop() { [ -z "$mock" ] || { kill "$mock" 2>/dev/null; wait "$mock" 2>/dev/null; }; mock=""; }
 trap stop EXIT
 
-if ! xcodebuild build-for-testing "${common[@]}" > "$logs/build.log" 2>&1; then
+if [ -z "${SKIP_BUILD:-}" ] && ! xcodebuild build-for-testing "${common[@]}" > "$logs/build.log" 2>&1; then
   grep -E 'error:' "$logs/build.log" | sort -u | head -n 60
   tail -n 40 "$logs/build.log"
   exit 1
 fi
 
 failed=0
+ran=" "
 # run <group> <mock flags> <VAR=value> <test>...
 run() {
   local group=$1 flags=$2 variable=$3; shift 3
+  [ "$groups" = "  " ] || [[ "$groups" == *" $group "* ]] || return 0
+  ran+="$group "
   local only=(); for t in "$@"; do only+=("-only-testing:AntresolTVUITests/$t"); done
   local log="$logs/modes-$group.log"
   # shellcheck disable=SC2086 # the flags are words
@@ -63,4 +69,8 @@ run requests --requests ANTRESOL_MOCK_REQUESTS=1 RuntimeTests/testAKidAsksAParen
 run addons --addons ANTRESOL_MOCK_ADDONS=1 RuntimeTests/testAddonWays RuntimeTests/testSearchOpensATitleTheLibraryLacks RuntimeTests/testNoAddonWaysForAKid RuntimeTests/testChooserLayout
 export MOCK_TV_REMEMBER=0
 run signin "" "ANTRESOL_MOCK_TV_SIGNIN=127.0.0.1:$port" ProfileConfirmUITests
+# A name that is no group would otherwise run nothing and pass.
+for group in $groups; do
+  [[ "$ran" == *" $group "* ]] || { echo "no group: ${group}"; failed=1; }
+done
 exit $failed
