@@ -131,9 +131,6 @@ jobs:
           tv.sort(key=lambda d: "4K" not in d["name"])
           print(tv[0]["udid"])')
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Start booting the simulator
-        # It boots while the app builds; the wait for it (and the retry) is below.
-        run: xcrun simctl boot "$SIM_UDID" || true
       - name: Build
         run: |
           if ! xcodebuild build-for-testing -project Antresol.xcodeproj -scheme AntresolTV \
@@ -147,7 +144,8 @@ jobs:
           nohup python3 scripts/mock-server.py --port 8421 > mock-server.log 2>&1 &
           sleep 2
           curl -fsS http://127.0.0.1:8421/api/health
-      - name: Wait for the simulator
+      - name: Boot the simulator
+        # After the build: booting beside it took the runner's few cores and made the build twice as long.
         # A cold simulator sometimes hangs while booting: erase it and try once more.
         run: |
           boot() {
