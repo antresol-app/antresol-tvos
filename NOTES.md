@@ -1982,3 +1982,18 @@ Branch `fix/review-dec21`.
   container takes it), so search has no handler. The Top Shelf gives its pictures 5 s
   (`collect(_:atMost:until:)`); shell notices are at the top; VoiceOver is told of zaps and notices.
 - **Left alone:** the card focus effect (D12 of the review, a taste decision).
+
+## Tidy round, 2026-12-26 (dead code, palette, CI)
+
+- **Palette check.** `PaletteTests` (AntresolKit, so it runs on Linux with every push) reads the app's, the extension's and
+  `Shared`'s sources and fails on a raw colour, a text size under 56 pt, a system text style, a radius or a duration outside
+  `Design/Theme.swift` and `Shared/Palette.swift` (the colours the Top Shelf shares). One allowed line, with its reason, in
+  the test. Spacing has no scale and is not checked.
+- **CI.** Both test bundles are built once (`build-for-testing`) for the one simulator, which boots meanwhile; a `generic`
+  destination compiled arm64 and x86_64. `full.yml` runs the UI tests in three shards (`build-gallery.py part` in each,
+  `publish` in a job after them; the gallery is published only with all three parts).
+- **Two tests of the nightly run.** `test05UpNextAtTheEnd` compared the clock with where it was when the panel came up,
+  which is about where the next episode starts (0:15–0:16): it now waits for the clock to go back from the furthest point.
+  `testSearchOpensATitleTheLibraryLacks` pressed Menu a second after closing the ways menu; while a menu closes nothing has
+  the focus, and a Menu press then leaves the app (the system's doing, seen with two presses in a row). It waits for the
+  focus to be back on the menu's button, by place: `hasFocus` of the identified element stays false.
