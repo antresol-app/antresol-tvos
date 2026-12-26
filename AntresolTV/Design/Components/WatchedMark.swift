@@ -19,7 +19,7 @@ struct WatchedMark: View {
             .frame(width: diameter, height: diameter)
             .background(Theme.Colors.watchedMarkFill, in: Circle())
             .overlay(Circle().strokeBorder(Theme.Colors.glassBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .softShadow(Theme.Shadow.mark)
             .accessibilityElement()
             .accessibilityLabel(Text("Watched"))
     }
@@ -33,7 +33,7 @@ extension View {
         overlay {
             if watched {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.black.opacity(isFocused ? Theme.Colors.watchedDimFocused : Theme.Colors.watchedDim))
+                    .fill(Theme.Colors.dim.opacity(isFocused ? Theme.Colors.watchedDimFocused : Theme.Colors.watchedDim))
                     .allowsHitTesting(false)
             }
         }

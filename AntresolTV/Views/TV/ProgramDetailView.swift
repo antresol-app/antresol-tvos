@@ -131,7 +131,7 @@ private struct ProgramBackdrop: View {
                 RemoteImage(path: program.still, maxPixelSize: ArtworkPixels.screenWidth, minPixelSize: ArtworkPixels.screenWidth)
                     .mask(
                         LinearGradient(
-                            stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
+                            stops: [.init(color: Theme.Colors.maskOpaque, location: 0), .init(color: Theme.Colors.maskOpaque, location: 0.5), .init(color: .clear, location: 1)],
                             startPoint: .top,
                             endPoint: .bottom
                         )

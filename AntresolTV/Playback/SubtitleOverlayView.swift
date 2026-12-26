@@ -14,7 +14,7 @@ final class SubtitleOverlayView: UIView {
         didSet {
             guard raised != oldValue else { return }
             bottomConstraint?.constant = raised ? -260 : -96
-            UIView.animate(withDuration: 0.25) { self.layoutIfNeeded() }
+            UIView.animate(withDuration: Theme.Motion.captionShift) { self.layoutIfNeeded() }
         }
     }
 
@@ -37,7 +37,7 @@ final class SubtitleOverlayView: UIView {
         backgroundColor = .clear
 
         plate.backgroundColor = style.plateColor
-        plate.layer.cornerRadius = 10
+        plate.layer.cornerRadius = Theme.Radius.caption
         plate.layer.cornerCurve = .continuous
         plate.isHidden = true
         plate.translatesAutoresizingMaskIntoConstraints = false
@@ -78,7 +78,7 @@ final class SubtitleOverlayView: UIView {
 
     private func styled(_ text: String) -> NSAttributedString {
         let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
+        shadow.shadowColor = Theme.Colors.captionShadow
         shadow.shadowBlurRadius = 4
         shadow.shadowOffset = CGSize(width: 0, height: 1)
         let paragraph = NSMutableParagraphStyle()

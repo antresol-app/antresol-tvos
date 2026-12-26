@@ -295,7 +295,7 @@ struct HeroBackground: View {
                 RemoteImage(path: card.backdrop, maxPixelSize: ArtworkPixels.screenWidth, minPixelSize: ArtworkPixels.screenWidth)
                     .mask(
                         LinearGradient(
-                            stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                            stops: [.init(color: Theme.Colors.maskOpaque, location: 0), .init(color: Theme.Colors.maskOpaque, location: 0.55), .init(color: .clear, location: 1)],
                             startPoint: .top,
                             endPoint: .bottom
                         )

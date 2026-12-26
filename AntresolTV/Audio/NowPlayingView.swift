@@ -85,9 +85,9 @@ private struct NowPlayingContent: View {
     /// the transport controls.
     private var lyricsColumn: some View {
         VStack(spacing: 0) {
-            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: 14, maxPixelSize: Theme.Layout.lyricsArtwork * 2)
+            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: Theme.Radius.lyricsCover, maxPixelSize: Theme.Layout.lyricsArtwork * 2)
                 .frame(width: Theme.Layout.lyricsArtwork, height: Theme.Layout.lyricsArtwork)
-                .shadow(color: .black.opacity(0.35), radius: 30, y: 18)
+                .softShadow(Theme.Shadow.lyricsCover)
             HStack(spacing: 10) {
                 if audio.isPlaying {
                     Image(systemName: "waveform")
@@ -120,9 +120,9 @@ private struct NowPlayingContent: View {
 
     private var leftColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: 16, maxPixelSize: artworkSize * 2)
+            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: Theme.Radius.playerCover, maxPixelSize: artworkSize * 2)
                 .frame(width: artworkSize, height: artworkSize)
-                .shadow(color: .black.opacity(0.55), radius: 40, y: 24)
+                .softShadow(Theme.Shadow.playerCover)
                 .scaleEffect(audio.isPlaying ? 1 : 0.94)
                 .animation(reduceMotion ? nil : Theme.Motion.slowEaseOut, value: audio.isPlaying)
 
@@ -399,7 +399,7 @@ private struct QueueRowLabel: View {
 
     var body: some View {
         HStack(spacing: 24) {
-            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: 8, maxPixelSize: 140, showsPlaceholderTitle: false)
+            CardArtwork(title: item.album.isEmpty ? item.title : item.album, paths: [item.artwork], cornerRadius: Theme.Radius.thumbnail, maxPixelSize: 140, showsPlaceholderTitle: false)
                 .frame(width: 64, height: 64)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: item.title)
@@ -482,7 +482,7 @@ private struct SyncedLyrics: View {
                 }
                 .padding(.vertical, 200)
             }
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.15), .init(color: .black, location: 0.85), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: Theme.Colors.maskOpaque, location: 0.15), .init(color: Theme.Colors.maskOpaque, location: 0.85), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             .onChange(of: current) { _, index in
                 guard let index else { return }
                 withAnimation(reduceMotion ? nil : Theme.Motion.slowEaseOut) { proxy.scrollTo(index, anchor: .center) }

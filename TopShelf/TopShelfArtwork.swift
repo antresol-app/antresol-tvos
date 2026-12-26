@@ -91,11 +91,11 @@ struct TopShelfArtwork {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let size = CGSize(width: 1096, height: 616)
         let image = UIGraphicsImageRenderer(size: size).image { context in
-            UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1).setFill()
+            SharedPalette.uiColor(SharedPalette.elevated).setFill()
             context.fill(CGRect(origin: .zero, size: size))
             let config = UIImage.SymbolConfiguration(pointSize: 150, weight: .regular)
             if let glyph = UIImage(systemName: "tv", withConfiguration: config)?
-                .withTintColor(UIColor(white: 0.92, alpha: 0.4), renderingMode: .alwaysOriginal) {
+                .withTintColor(SharedPalette.placeholderGlyph, renderingMode: .alwaysOriginal) {
                 let origin = CGPoint(x: (size.width - glyph.size.width) / 2, y: (size.height - glyph.size.height) / 2)
                 glyph.draw(at: origin)
             }

@@ -34,7 +34,7 @@ struct LivePlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Colors.letterbox.ignoresSafeArea()
             switch model.state {
             case .failed(let message):
                 LiveErrorView(model: model, message: message) { dismiss() }
@@ -144,11 +144,11 @@ private struct LiveSubtitle: View {
                 .foregroundStyle(Color(uiColor: style.textColor))
                 .multilineTextAlignment(.center)
                 .lineSpacing(4)
-                .shadow(color: .black.opacity(0.9), radius: 4, y: 1)
+                .softShadow(Theme.Shadow.captionText)
                 .padding(.horizontal, 22)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
-                .background(Color(uiColor: style.plateColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Color(uiColor: style.plateColor), in: RoundedRectangle(cornerRadius: Theme.Radius.caption, style: .continuous))
                 .frame(maxWidth: 1500)
                 .padding(.bottom, raised ? 330 : 96)
         }
@@ -958,7 +958,7 @@ final class LivePlayerController: UIViewController {
 
     override func loadView() {
         let view = PictureView(layers: layers)
-        view.backgroundColor = .black
+        view.backgroundColor = UIColor(Theme.Colors.letterbox)
         view.isAccessibilityElement = true
         view.accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: String(localized: "Channel Up", bundle: .localized)) { [weak self] _ in

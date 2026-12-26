@@ -156,11 +156,11 @@ private struct TrackRowLabel: View {
             }
             .frame(width: 40, alignment: .leading)
         case .cover:
-            CardArtwork(title: track.album.isEmpty ? track.title : track.album, paths: [track.cover], cornerRadius: 8, maxPixelSize: 140, showsPlaceholderTitle: false)
+            CardArtwork(title: track.album.isEmpty ? track.title : track.album, paths: [track.cover], cornerRadius: Theme.Radius.thumbnail, maxPixelSize: 140, showsPlaceholderTitle: false)
                 .frame(width: 64, height: 64)
                 .overlay {
                     if isCurrent {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Colors.scrimStrong)
+                        RoundedRectangle(cornerRadius: Theme.Radius.thumbnail, style: .continuous).fill(Theme.Colors.scrimStrong)
                         Image(systemName: "waveform")
                             .font(Theme.Typography.glyphLarge)
                             .foregroundStyle(Theme.Colors.label)

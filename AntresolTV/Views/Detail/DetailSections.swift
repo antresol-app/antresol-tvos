@@ -114,7 +114,7 @@ struct AboutPanel: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous)
-                        .strokeBorder(.white.opacity(isFocused ? 0.35 : 0.06), lineWidth: isFocused ? 2 : 1)
+                        .strokeBorder(isFocused ? Theme.Colors.panelRimFocused : Theme.Colors.panelRim, lineWidth: isFocused ? 2 : 1)
                 )
                 .focusable()
                 .focused($isFocused)

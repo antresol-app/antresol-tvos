@@ -6,7 +6,7 @@ struct OnboardingBackground: View {
         ZStack {
             Theme.Colors.background
             RadialGradient(
-                colors: [Color(hex: 0x9B2FC9).opacity(0.35), Color(hex: 0x3A1C8C).opacity(0.18), .clear],
+                colors: [Theme.Colors.brandBright.opacity(0.35), Theme.Colors.brandDeep.opacity(0.18), .clear],
                 center: UnitPoint(x: 0.5, y: -0.1),
                 startRadius: 0,
                 endRadius: 1100

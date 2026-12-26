@@ -26,7 +26,7 @@ struct WayPlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Colors.letterbox.ignoresSafeArea()
             switch model.state {
             case .preparing:
                 PreparingView(card: request.launch.card)

@@ -23,17 +23,17 @@ struct BadgeRow: View {
                     if !label.rest.isEmpty { Text(verbatim: label.rest) }
                 }
                     .font(Theme.Typography.badge)
-                    .foregroundStyle(onLightPlate ? Color.black.opacity(0.66) : Theme.Colors.label2)
+                    .foregroundStyle(onLightPlate ? Theme.Colors.plateLabel : Theme.Colors.label2)
                     .lineLimit(1)
                     .padding(.horizontal, 9)
                     .frame(height: BadgeMetrics.height)
                     .background(
                         RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous)
-                            .fill(onLightPlate ? Color.black.opacity(0.07) : Theme.Colors.fill3)
+                            .fill(onLightPlate ? Theme.Colors.plateFill : Theme.Colors.fill3)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous)
-                            .strokeBorder(onLightPlate ? Color.black.opacity(0.24) : Theme.Colors.hairline, lineWidth: 1)
+                            .strokeBorder(onLightPlate ? Theme.Colors.plateHairline : Theme.Colors.hairline, lineWidth: 1)
                     )
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: badge))

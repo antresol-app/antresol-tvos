@@ -7,7 +7,7 @@ enum Theme {
     enum Colors {
         static let background = Color.black
         static let raised = Color(hex: 0x121214)
-        static let elevated = Color(hex: 0x1C1C1E)
+        static let elevated = Color(hex: SharedPalette.elevated)
         static let label = Color(hex: 0xF5F5F7)
         static let label2 = Color(hex: 0xEBEBF5).opacity(0.7)
         static let label3 = Color(hex: 0xEBEBF5).opacity(0.6)
@@ -53,15 +53,48 @@ enum Theme {
         static let scrimStrong = Color.black.opacity(0.55)
         /// The heaviest: under a block of text on a bright picture (the foot of a card, a side panel).
         static let scrimHeavy = Color.black.opacity(0.75)
+        /// Around a picture that does not fill the screen: the players' black.
+        static let letterbox = Color.black
+        /// The black of a mask (only its alpha counts) and of a dimming whose strength is a value of
+        /// its own (`watchedDim`).
+        static let maskOpaque = Color.black
+        static let dim = Color.black
+        /// Ink on the white plate of a focused control (`focusPlate`), by strength: a badge's text, its
+        /// outline, a ring, a chip and a badge's fill.
+        static let plateLabel = Color.black.opacity(0.66)
+        static let plateHairline = Color.black.opacity(0.24)
+        static let plateRing = Color.black.opacity(0.15)
+        static let plateChip = Color.black.opacity(0.1)
+        static let plateFill = Color.black.opacity(0.07)
+        /// The part of a counting-down pill that has filled.
+        static let countdownFill = Color.black.opacity(0.2)
+        /// The light rim of a focused card (at rest it is `glassBorder`), and of the facts card under an
+        /// item's page, focused and at rest.
+        static let focusRim = Color.white.opacity(0.85)
+        static let panelRimFocused = Color.white.opacity(0.35)
+        static let panelRim = Color.white.opacity(0.06)
+        /// Captions where the system's own style says nothing: the text, the plate under it and the
+        /// shadow that keeps it legible without one.
+        static let captionText = UIColor.white
+        static let captionPlate = UIColor.black.withAlphaComponent(0.55)
+        static let captionShadow = UIColor.black.withAlphaComponent(0.9)
+        /// The two ends of the brand's violet (`Gradients.brand`).
+        static let brandDeep = Color(hex: 0x3A1C8C)
+        static let brandBright = Color(hex: 0x9B2FC9)
     }
 
     enum Gradients {
         /// Brand tile gradient, #3a1c8c → #9b2fc9 at 160°.
         static let brand = LinearGradient(
-            colors: [Color(hex: 0x3A1C8C), Color(hex: 0x9B2FC9)],
+            colors: [Colors.brandDeep, Colors.brandBright],
             startPoint: UnitPoint(x: 0.33, y: 0.03),
             endPoint: UnitPoint(x: 0.67, y: 0.97)
         )
+
+        /// The Browse tiles of Search, top leading to bottom trailing.
+        static let browseMovies = [Color(hex: 0xFF375F), Color(hex: 0xFF9F0A)]
+        static let browseShows = [Color(hex: 0x5E5CE6), Color(hex: 0xBF5AF2)]
+        static let browseMusic = [Color(hex: 0xBF5AF2), Color(hex: 0xFF375F)]
 
         /// Profile avatar gradient (145°).
         static func avatar(_ preset: AvatarPreset) -> LinearGradient {
@@ -214,6 +247,15 @@ enum Theme {
         static let sheet: CGFloat = 20
         static let badge: CGFloat = 6
         static let ratingBadge: CGFloat = 4
+        /// The small cover in a track's row, and in the queue.
+        static let thumbnail: CGFloat = 8
+        /// A programme's picture in the TV tab's list.
+        static let still: CGFloat = 10
+        /// The plate under a line of captions.
+        static let caption: CGFloat = 10
+        /// The cover on the lyrics page, and the larger one of the player's page.
+        static let lyricsCover: CGFloat = 14
+        static let playerCover: CGFloat = 16
     }
 
     enum Layout {
@@ -290,6 +332,9 @@ enum Theme {
             static let row: CGFloat = 0.99
         }
 
+        /// Seconds the captions take to move out of the way of the transport bar.
+        static let captionShift = 0.25
+
         /// A panel or a notice sliding in from `edge`; only a fade with Reduce Motion on.
         static func slide(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
             reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
@@ -327,6 +372,21 @@ enum Theme {
         static let cardRest = Lift(opacity: 0.25, radius: 8, y: 4)
         /// A soft shadow under a title or a label laid over artwork (always on).
         static let title = Lift(opacity: 0.35, radius: 12, y: 0)
+        /// Under a small mark or a line laid over artwork: the watched mark, and a progress bar or a title
+        /// on a card.
+        static let mark = Lift(opacity: 0.35, radius: 6, y: 2)
+        static let onArtwork = Lift(opacity: 0.4, radius: 6, y: 0)
+        /// The large pictures that stand on a page: a playlist's or an album's cover, the music player's (on
+        /// the lyrics page and on its own), a request's poster, the QR code's plate and the Up Next panel.
+        static let collectionCover = Lift(opacity: 0.5, radius: 30, y: 18)
+        static let lyricsCover = Lift(opacity: 0.35, radius: 30, y: 18)
+        static let playerCover = Lift(opacity: 0.55, radius: 40, y: 24)
+        static let requestPoster = Lift(opacity: 0.4, radius: 30, y: 10)
+        static let codePlate = Lift(opacity: 0.45, radius: 30, y: 16)
+        static let panel = Lift(opacity: 0.6, radius: 24, y: 12)
+        /// The letters of a channel without a logo, and a line of captions.
+        static let logoLetters = Lift(opacity: 0.25, radius: 2, y: 1)
+        static let captionText = Lift(opacity: 0.9, radius: 4, y: 1)
     }
 
     /// A title's logo in place of its name (the TV app's title treatment). The logo fits (aspect fit, bottom left,

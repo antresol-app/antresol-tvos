@@ -22,7 +22,7 @@ struct TrailerPlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Colors.letterbox.ignoresSafeArea()
             switch model.state {
             case .loading:
                 PreparingView(card: request.card, title: model.title)

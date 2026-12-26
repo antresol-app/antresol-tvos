@@ -54,7 +54,7 @@ private struct PillButtonBody: View {
                 if let fill {
                     GeometryReader { proxy in
                         Rectangle()
-                            .fill(Color.black.opacity(0.2))
+                            .fill(Theme.Colors.countdownFill)
                             .frame(width: proxy.size.width * min(1, max(0, fill)))
                     }
                     .clipShape(Capsule())
@@ -161,7 +161,7 @@ extension View {
         self
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(isFocused ? 0.85 : 0.08), lineWidth: isFocused ? 3 : 1)
+                    .strokeBorder(isFocused ? Theme.Colors.focusRim : Theme.Colors.glassBorder, lineWidth: isFocused ? 3 : 1)
             )
             .scaleEffect(isFocused ? Theme.Motion.Focus.card : 1)
             .restingShadow(Theme.Shadow.cardRest, isFocused: isFocused)

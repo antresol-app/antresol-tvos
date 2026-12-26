@@ -71,9 +71,9 @@ struct LibraryView: View {
             .scrollClipDisabled()
             .mask {
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.clear, Theme.Colors.background], startPoint: .top, endPoint: .bottom)
                         .frame(height: Self.liftInset)
-                    Color.black
+                    Theme.Colors.background
                 }
                 .padding(.horizontal, -Theme.Layout.margin)
                 .padding(.bottom, -200)

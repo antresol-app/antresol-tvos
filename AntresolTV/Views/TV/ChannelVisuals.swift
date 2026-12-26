@@ -80,7 +80,7 @@ struct ChannelTile: View {
                 Text(verbatim: monogram)
                     .font(.system(size: height * 0.44, weight: .bold))
                     .foregroundStyle(Theme.Colors.label)
-                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                    .softShadow(Theme.Shadow.logoLetters)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, height / 8)

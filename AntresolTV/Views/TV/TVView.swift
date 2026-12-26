@@ -641,7 +641,7 @@ struct ChannelRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // The programme's picture only when it has one: no empty box.
                 if showsStill, let program, !program.still.isEmpty {
-                    ProgrammeStill(program: program, maxPixelSize: 500, cornerRadius: 10)
+                    ProgrammeStill(program: program, maxPixelSize: 500, cornerRadius: Theme.Radius.still)
                         .frame(width: 228, height: 128)
                 }
             }

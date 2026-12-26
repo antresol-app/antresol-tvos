@@ -141,13 +141,13 @@ private struct BrowseTile: Identifiable {
     let id: String
     let title: LocalizedStringKey
     let systemImage: String
-    let colors: (UInt32, UInt32)
+    let colors: [Color]
     let tab: ShellTab
 
     static let all: [BrowseTile] = [
-        BrowseTile(id: "movies", title: "Movies", systemImage: "film", colors: (0xFF375F, 0xFF9F0A), tab: .movies),
-        BrowseTile(id: "shows", title: "Shows", systemImage: "tv", colors: (0x5E5CE6, 0xBF5AF2), tab: .shows),
-        BrowseTile(id: "music", title: "Music", systemImage: "music.note", colors: (0xBF5AF2, 0xFF375F), tab: .music),
+        BrowseTile(id: "movies", title: "Movies", systemImage: "film", colors: Theme.Gradients.browseMovies, tab: .movies),
+        BrowseTile(id: "shows", title: "Shows", systemImage: "tv", colors: Theme.Gradients.browseShows, tab: .shows),
+        BrowseTile(id: "music", title: "Music", systemImage: "music.note", colors: Theme.Gradients.browseMusic, tab: .music),
     ]
 }
 
@@ -174,7 +174,7 @@ private struct BrowseTileView: View {
         .frame(width: 262, height: 160, alignment: .topLeading)
         .background(
             LinearGradient(
-                colors: [Color(hex: tile.colors.0), Color(hex: tile.colors.1)],
+                colors: tile.colors,
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),

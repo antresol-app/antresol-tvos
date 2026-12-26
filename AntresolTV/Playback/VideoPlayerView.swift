@@ -23,7 +23,7 @@ struct VideoPlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Colors.letterbox.ignoresSafeArea()
             switch model.state {
             case .preparing:
                 PreparingView(card: model.card)

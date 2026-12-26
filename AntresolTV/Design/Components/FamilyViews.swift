@@ -114,7 +114,7 @@ struct FamilyAvatar: View {
         ZStack {
             Circle()
                 .inset(by: stroke / 2)
-                .stroke(isFocused ? Color.black.opacity(0.15) : Theme.Colors.fill1, lineWidth: stroke)
+                .stroke(isFocused ? Theme.Colors.plateRing : Theme.Colors.fill1, lineWidth: stroke)
             if member.ring > 0 {
                 Circle()
                     .inset(by: stroke / 2)
@@ -164,7 +164,7 @@ struct FamilyLineLabel: View {
                     .foregroundStyle(isFocused ? Theme.Colors.labelInverse : Theme.Colors.label2)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .background(isFocused ? Color.black.opacity(0.1) : Theme.Colors.fill1, in: Capsule())
+                    .background(isFocused ? Theme.Colors.plateChip : Theme.Colors.fill1, in: Capsule())
                     .padding(.leading, 12)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -233,7 +233,7 @@ struct FamilyFaces: View {
             HStack(spacing: -10) {
                 ForEach(members.prefix(3)) { member in
                     AvatarView(name: member.name, preset: member.avatarPreset, photo: member.photo, size: 40)
-                        .overlay(Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 2))
+                        .overlay(Circle().strokeBorder(Theme.Colors.scrimStrong, lineWidth: 2))
                 }
             }
             .padding(12)

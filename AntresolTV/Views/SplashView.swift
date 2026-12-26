@@ -29,7 +29,7 @@ struct SplashView: View {
                     } else if let status {
                         VStack(spacing: 40) {
                             Text(status)
-                                .font(.headline)
+                                .font(Theme.Typography.headline)
                                 .foregroundStyle(Theme.Colors.label2)
                             HStack(spacing: 28) {
                                 if let retry {

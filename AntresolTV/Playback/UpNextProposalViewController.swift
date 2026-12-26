@@ -163,7 +163,7 @@ private struct UpNextPanel: View {
         }
         .frame(width: 480, height: 270)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: .black.opacity(0.6), radius: 24, y: 12)
+        .softShadow(Theme.Shadow.panel)
     }
 
     @ViewBuilder

@@ -13,7 +13,7 @@ struct RequestPageView: View {
         HStack(alignment: .center, spacing: 80) {
             CardArtwork(title: candidate.title, paths: [], maxPixelSize: 800)
                 .frame(width: 520, height: 520)
-                .shadow(color: .black.opacity(0.4), radius: 30, y: 10)
+                .softShadow(Theme.Shadow.requestPoster)
             VStack(alignment: .leading, spacing: 20) {
                 Text(verbatim: requestKindName(candidate.kind))
                     .font(Theme.Typography.eyebrow)

@@ -8,9 +8,9 @@ import UIKit
 /// edge of the system style are not applied.
 struct CaptionStyle: Equatable {
     var fontSize: CGFloat = 48
-    var textColor = UIColor.white
+    var textColor = Theme.Colors.captionText
     /// The rounded plate behind the cue.
-    var plateColor = UIColor.black.withAlphaComponent(0.55)
+    var plateColor = Theme.Colors.captionPlate
 
     /// Posted when the viewer changes the caption settings.
     static let didChange = Notification.Name(kMACaptionAppearanceSettingsChangedNotification as String)

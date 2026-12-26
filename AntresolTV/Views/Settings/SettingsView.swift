@@ -57,9 +57,9 @@ private struct SettingsPage: View {
             // focused row's lift.
             .mask {
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [.clear, Theme.Colors.background], startPoint: .top, endPoint: .bottom)
                         .frame(height: 64)
-                    Color.black
+                    Theme.Colors.background
                 }
             }
             .focusSection()

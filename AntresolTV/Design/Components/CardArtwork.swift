@@ -23,7 +23,7 @@ struct CardArtwork: View {
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .padding(22)
-                    .shadow(color: .black.opacity(0.4), radius: 6)
+                    .softShadow(Theme.Shadow.onArtwork)
             }
             let available = paths.filter { !$0.isEmpty }
             if let path = available.first {

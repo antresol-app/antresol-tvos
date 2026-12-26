@@ -26,7 +26,7 @@ struct QRCodeView: View {
         .padding(size * 0.07)
         .frame(width: size, height: size)
         .background(Theme.Colors.qrBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
-        .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
+        .softShadow(Theme.Shadow.codePlate)
         .accessibilityElement()
         .accessibilityLabel(Text("QR code"))
     }

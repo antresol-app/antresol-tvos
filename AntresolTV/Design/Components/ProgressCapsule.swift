@@ -23,7 +23,7 @@ struct ProgressCapsule: View {
                     Circle()
                         .fill(onLight ? Theme.Colors.labelInverse : Theme.Colors.label)
                         .frame(width: Self.handle, height: Self.handle)
-                        .shadow(color: .black.opacity(0.4), radius: 6)
+                        .softShadow(Theme.Shadow.onArtwork)
                         .offset(x: proxy.size.width * share - Self.handle / 2)
                 }
             }

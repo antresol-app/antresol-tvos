@@ -32,7 +32,7 @@ struct CollectionHeader<Actions: View>: View {
                     showsPlaceholderTitle: shape != .circle
                 )
                 .frame(width: coverWidth, height: coverWidth * shape.aspectRatio)
-                .shadow(color: .black.opacity(0.5), radius: 30, y: 18)
+                .softShadow(Theme.Shadow.collectionCover)
 
                 VStack(alignment: .leading, spacing: 18) {
                     if !eyebrow.isEmpty {
