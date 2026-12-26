@@ -557,26 +557,6 @@ final class ChannelScreenshotTests: XCTestCase {
         return element.exists && element.hasFocus
     }
 
-    /// Up to the filters, then sideways to `title`.
-    private func focusFilter(_ title: String) -> Bool {
-        let button = app.buttons[title]
-        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-        for _ in 0..<8 where !(button.exists && button.hasFocus) {
-            if focused.exists, abs(focused.frame.midY - button.frame.midY) > 20 {
-                remote.press(.up)
-            } else {
-                remote.press(focused.frame.midX < button.frame.midX ? .right : .left)
-            }
-            sleep(1)
-        }
-        return button.exists && button.hasFocus
-    }
-
-    /// Up to the view switch, then sideways to `title`.
-    private func focusMode(_ title: String) -> Bool {
-        focusFilter(title)
-    }
-
     private func signIn(_ profile: String, password: String) {
         XCTAssertTrue(app.staticTexts[t("Who's watching?", "Кто смотрит?")].waitForExistence(timeout: 40), "no profile picker")
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", profile)).firstMatch

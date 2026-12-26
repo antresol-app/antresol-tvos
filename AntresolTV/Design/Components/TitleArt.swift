@@ -1,4 +1,3 @@
-import AntresolKit
 import SwiftUI
 
 /// A title's name the way the TV app sets it: its logo when the server sent one (`Card.logo`, in the
