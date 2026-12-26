@@ -189,9 +189,16 @@ final class ScreenshotTests: XCTestCase {
     /// present the panel it has just been told to dismiss (it aborts the app on a second presentation).
     func test05UpNextAtTheEnd() {
         let (app, clock) = playEpisodeToItsUpNext()
-        let before = seconds(clock)
-        // the next episode starts at its own place, which is earlier than this one's end
-        XCTAssertTrue(wait(75) { app.state != .runningForeground || self.seconds(clock) < before - 1 }, "still at \(seconds(clock)) after \(before)")
+        // The next episode starts at its own saved place, far before this one's end: the clock goes back from the
+        // furthest point it showed. Not from where it was when the panel came up: that is about where the next
+        // episode starts, and on a slow machine to the second.
+        var furthest = seconds(clock)
+        XCTAssertTrue(wait(75) {
+            guard app.state == .runningForeground else { return true }
+            let now = self.seconds(clock)
+            furthest = max(furthest, now)
+            return now >= 0 && now < furthest - 5
+        }, "still at \(seconds(clock)), after \(furthest)")
         XCTAssertEqual(app.state, .runningForeground, "the app ended with the episode")
         pause(3)
         XCTAssertEqual(app.state, .runningForeground, "the app ended after the episode")
