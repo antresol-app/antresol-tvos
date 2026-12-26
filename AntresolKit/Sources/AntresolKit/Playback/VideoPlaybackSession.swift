@@ -49,10 +49,6 @@ public struct PlaybackSource: Hashable, Sendable {
         max(0, playerTime(filePosition: startPosition))
     }
 
-    public var durationSec: Double {
-        Double(response.durationMs) / 1000
-    }
-
     public func filePosition(playerTime: Double) -> Double {
         timelineOffset + playerTime
     }

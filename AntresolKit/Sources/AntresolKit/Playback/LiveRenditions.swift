@@ -56,8 +56,6 @@ public struct LiveRenditions: Equatable, Sendable {
         self.subtitles = subtitles
     }
 
-    public var isEmpty: Bool { audio.isEmpty && subtitles.isEmpty }
-
     /// Parses a master playlist (anything else gives none).
     public init(master: String) {
         var audio: [HLSRendition] = [], subtitles: [HLSRendition] = []

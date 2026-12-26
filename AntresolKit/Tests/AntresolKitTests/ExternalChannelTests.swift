@@ -44,7 +44,6 @@ final class ExternalChannelTests: XCTestCase {
         // a guide row opens the list's channel, with its stream
         let row = ChannelEPG(id: 50, number: 100, name: "External 1", external: true)
         XCTAssertNil(row.channel.stream)
-        XCTAssertEqual(row.channel(in: channels).stream, stream)
     }
 
     func testFallbackOrderOnAppleTV() throws {

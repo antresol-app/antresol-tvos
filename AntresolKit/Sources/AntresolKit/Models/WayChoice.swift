@@ -142,10 +142,6 @@ public final class WayDefaults: @unchecked Sendable {
         defaults.set(wayId, forKey: key(target))
     }
 
-    public func forget(for target: WayTarget) {
-        defaults.removeObject(forKey: key(target))
-    }
-
     /// The menu for `ways` (those that watch) on `target`; nil when none watches.
     public func menu(for ways: [AddonWay], target: WayTarget) -> WayMenu? {
         WayMenu(ways: ways, remembered: remembered(for: target))

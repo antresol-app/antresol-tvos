@@ -55,20 +55,12 @@ extension APIClient {
         try await sendWithoutResponse(.put, "/api/channels/last", json: LastChannelBody(channelId: id))
     }
 
-    /// Starts a channel's live stream and returns the playlist URL for the player once the
-    /// server serves it. The first request starts the channel's encoder: the server may
-    /// hold it for a while or answer `503` with a short `Retry-After`, which is retried
-    /// (`onStarting` is called before each wait). Other errors (busy server, screen time,
-    /// a gone channel) are thrown with the server's message.
-    public func startLiveChannel(
-        id: Int, mediaKey: String?, maxAttempts: Int = 15,
-        onStarting: @Sendable () async -> Void = {}
-    ) async throws -> URL {
-        try await startLiveStream(id: id, mediaKey: mediaKey, maxAttempts: maxAttempts, onStarting: onStarting).url
-    }
-
-    /// `startLiveChannel`, with the renditions of the master playlist it fetched: the player
-    /// tells AVFoundation's options apart by them (`LiveRenditions`).
+    /// Starts a channel's live stream and returns the playlist URL for the player, with the
+    /// renditions of the master playlist it fetched (the player tells AVFoundation's options
+    /// apart by them, `LiveRenditions`), once the server serves it. The first request starts
+    /// the channel's encoder: the server may hold it for a while or answer `503` with a short
+    /// `Retry-After`, which is retried (`onStarting` is called before each wait). Other errors
+    /// (busy server, screen time, a gone channel) are thrown with the server's message.
     public func startLiveStream(
         id: Int, mediaKey: String?, quality: VideoQuality = .auto, maxAttempts: Int = 15,
         onStarting: @Sendable () async -> Void = {}

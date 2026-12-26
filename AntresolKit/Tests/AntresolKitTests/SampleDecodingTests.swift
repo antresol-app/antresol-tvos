@@ -38,7 +38,6 @@ final class SampleDecodingTests: XCTestCase {
             "item-trailers.json": d(TrailerList.self),
             "items-movies.json": d(Page<Card>.self),
             "items-series.json": d(Page<Card>.self),
-            "me-devices.json": d(ItemsEnvelope<DeviceSession>.self),
             "me.json": d(User.self),
             "music-album.json": d(AlbumDetail.self),
             "music-albums.json": d(Page<Card>.self),
@@ -108,9 +107,6 @@ final class SampleDecodingTests: XCTestCase {
         let health = try Samples.decode(ServerHealth.self, "health.json")
         XCTAssertTrue(health.ok)
         XCTAssertEqual(health.serverId.count, 32)
-
-        let devices = try Samples.decode(ItemsEnvelope<DeviceSession>.self, "me-devices.json").items
-        XCTAssertEqual(devices.filter(\.current).count, 1)
     }
 
     func testHome() throws {
@@ -218,12 +214,10 @@ final class SampleDecodingTests: XCTestCase {
         XCTAssertEqual(playlist.playlist.covers.count, 1)
 
         let home = try Samples.decode(ShelvesResponse.self, "music-home.json")
-        XCTAssertEqual(home.shelf(ShelfID.playlists)?.cards.first?.kind, .playlist)
+        XCTAssertEqual(home.shelf("playlists")?.cards.first?.kind, .playlist)
 
         let songs = try Samples.decode(Page<Track>.self, "music-songs.json")
         XCTAssertLessThan(songs.items.count, songs.total, "sample was captured with a small limit")
-        XCTAssertTrue(songs.hasMore(after: 0))
-        XCTAssertFalse(songs.hasMore(after: songs.total - songs.items.count))
 
         let genres = try Samples.decode(GenresResponse.self, "music-genres.json").genres
         XCTAssertEqual(genres.first?.name, "Rock")
@@ -232,7 +226,7 @@ final class SampleDecodingTests: XCTestCase {
     func testBooks() throws {
         // The TV app has no book screens: the books home and lists decode as cards.
         let home = try Samples.decode(ShelvesResponse.self, "books-home.json")
-        XCTAssertEqual(home.shelves.first?.id, ShelfID.reading)
+        XCTAssertEqual(home.shelves.first?.id, "reading")
     }
 
     func testSearch() throws {

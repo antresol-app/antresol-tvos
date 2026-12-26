@@ -585,9 +585,8 @@ are listed below.
   - `PlayQueue.extend(with:)`: adds more of the source list. Not shuffled, it appends; shuffled,
     the new entries are mixed into the upcoming part (the original order still gets them at the
     end, so turning shuffle off restores list order).
-  - `DeviceSession.displayOrder` (current device first, then by `lastSeen`) and `lastSeenDate`.
   - Tests: `PlaylistAndPagingTests` (edit bodies and previews, paging with retries, give-up,
-    401, duplicate skipping, stop), new `PlayQueueTests` cases, `DeviceListTests`; the live
+    401, duplicate skipping, stop), new `PlayQueueTests` cases; the live
     `testMusic` now moves and removes entries in its temporary playlist and checks that the
     local preview matches the server. 79 kit tests, all passing locally with
     `ANTRESOL_TEST_SERVER=1`.
@@ -864,7 +863,7 @@ load uses it. The plain `authorizationHeaders` property is for requests the kit 
   what is on at a time (`Channel.program(at:)` moves on to `next`, `ChannelGuide.onAir(at:)`),
   channel up / down by number with wrap-around (`Channel.neighbour`) and the logo gradient.
 - `APIClient+Channels.swift`: `channels()`, `channelGuide(id:hours:)` and
-  `startLiveChannel(id:mediaKey:)`, which fetches the live playlist first and retries the
+  `startLiveStream(id:mediaKey:)`, which fetches the live playlist first and retries the
   server's `503` "starting" answers (short `Retry-After`) before handing the URL to AVPlayer;
   other errors (busy, screen time, gone) are thrown with the server's message.
   `ServerURLs.liveChannel(id:mediaKey:)`. Unit tests in `ChannelTests` and the two samples.

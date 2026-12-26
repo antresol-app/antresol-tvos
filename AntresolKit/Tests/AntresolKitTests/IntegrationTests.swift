@@ -75,8 +75,6 @@ final class IntegrationTests: XCTestCase {
         let client = try await client()
         let me = try await client.me()
         XCTAssertTrue(me.isAdmin)
-        let devices = try await client.devices()
-        XCTAssertTrue(devices.contains { $0.current && $0.name == "AntresolKit tests" })
         let key = try await client.mediaKey()
         XCTAssertTrue(key.key.hasPrefix("v1."))
         XCTAssertGreaterThan(key.expiryDate?.timeIntervalSinceNow ?? 0, 11 * 3600)
@@ -92,7 +90,6 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(movies.items.map(\.title), movies.items.map(\.title).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
         let firstPage = try await client.items(kind: .movie, limit: 1)
         XCTAssertEqual(firstPage.items.count, 1)
-        XCTAssertEqual(firstPage.hasMore(after: 0), firstPage.total > 1)
 
         for card in movies.items {
             let detail = try await client.item(id: card.id)

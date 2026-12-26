@@ -316,7 +316,6 @@ final class FamilyTests: XCTestCase {
         XCTAssertEqual(line.more, 2)
         XCTAssertEqual(line.shown.count, 3)
         XCTAssertEqual(line.hiddenFaces, 0)
-        XCTAssertTrue(line.hasJump)
         let one = try XCTUnwrap(FamilyLine([members[0]], kind: .series))
         XCTAssertEqual(one.more, 0)
     }
@@ -331,7 +330,7 @@ final class FamilyTests: XCTestCase {
 
     func testWhenEveryoneIsDoneThereIsNothingToContinue() throws {
         let line = try XCTUnwrap(FamilyLine([member(finished: true), member(3, "Max", finished: true)], kind: .movie))
-        XCTAssertFalse(line.hasJump)
+        XCTAssertTrue(line.members.allSatisfy { $0.jump(.movie) == .none })
     }
 
     // MARK: when

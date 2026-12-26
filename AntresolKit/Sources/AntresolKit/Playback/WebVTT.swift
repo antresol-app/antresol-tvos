@@ -47,16 +47,6 @@ public enum WebVTT {
         return seconds
     }
 
-    /// Cues shifted onto a player timeline that starts at `offset` seconds of the file
-    /// (HLS sessions starting at `startSec`). Cues ending before the offset are dropped.
-    public static func shift(_ cues: [SubtitleCue], by offset: Double) -> [SubtitleCue] {
-        guard offset != 0 else { return cues }
-        return cues.compactMap { cue in
-            guard cue.end > offset else { return nil }
-            return SubtitleCue(start: max(0, cue.start - offset), end: cue.end - offset, text: cue.text)
-        }
-    }
-
     /// The cue visible at `time`, if any.
     public static func cue(at time: Double, in cues: [SubtitleCue]) -> SubtitleCue? {
         cues.last { $0.start <= time && time < $0.end }

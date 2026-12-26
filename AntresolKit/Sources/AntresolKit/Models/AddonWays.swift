@@ -214,10 +214,6 @@ public struct AddonCatalogSnapshot: Hashable, Sendable {
         ways.filter { (role == nil || $0.role == role) && $0.isOffered(for: target) }
     }
 
-    public func way(id: String) -> AddonWay? {
-        ways.first { $0.id == id }
-    }
-
     /// Builds the snapshot from the addons' answers: ordered by addon id, an addon appearing
     /// once.
     static func merging(_ infos: [(addonId: String, info: AppInfo)]) -> AddonCatalogSnapshot {

@@ -89,13 +89,6 @@ public struct ChannelEPG: Decodable, Hashable, Identifiable, Sendable {
         )
     }
 
-    /// The row as the list's channel (an external one with its stream, which the row lacks).
-    public func channel(in list: [Channel]) -> Channel {
-        guard var full = list.first(where: { $0.id == id }) else { return channel }
-        full.favorite = favorite
-        return full
-    }
-
     /// The programme on air at `date`, else the nearest one: the first to start after it,
     /// else the last before it. nil for a row without programmes.
     public func program(near date: Date) -> ChannelProgram? {
@@ -307,11 +300,6 @@ public struct GuideScale: Hashable, Sendable {
     /// apart.
     public func x(_ date: Date, from origin: Date) -> Double {
         width(date.timeIntervalSince(origin))
-    }
-
-    /// The time at `x` points on the axis that starts at `origin`.
-    public func date(atX x: Double, from origin: Date) -> Date {
-        origin.addingTimeInterval(interval(x))
     }
 
     public func width(_ interval: TimeInterval) -> Double {

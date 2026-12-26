@@ -18,15 +18,9 @@ final class URLBuilderTests: XCTestCase {
     }
 
     func testMediaURLs() throws {
-        XCTAssertEqual(urls.stream(fileId: 12, mediaKey: "v1.2.1.9.abc")?.absoluteString, "http://192.168.1.10:8420/api/stream/12?mk=v1.2.1.9.abc")
-        XCTAssertEqual(urls.stream(fileId: 12, mediaKey: nil)?.absoluteString, "http://192.168.1.10:8420/api/stream/12")
         XCTAssertEqual(
             urls.trackStream(trackId: 15, mediaKey: "k")?.absoluteString,
             "http://192.168.1.10:8420/api/tracks/15/stream?accept=aac%2Cmp3%2Calac%2Cflac%2Cwav%2Caiff&mk=k"
-        )
-        XCTAssertEqual(
-            urls.subtitle("/api/subs/12/1000.vtt?src=b70596c2")?.absoluteString,
-            "http://192.168.1.10:8420/api/subs/12/1000.vtt?src=b70596c2"
         )
         let play = try Samples.decode(PlayResponse.self, "play-mkv-hls.json")
         XCTAssertEqual(urls.playback(play, mediaKey: "k")?.absoluteString, "http://192.168.1.10:8420/api/hls/d4efc029ebb8590d/index.m3u8?mk=k")
@@ -122,10 +116,6 @@ final class PlaybackLogicTests: XCTestCase {
         XCTAssertEqual(WebVTT.cue(at: 5, in: cues)?.start, 4)
         XCTAssertNil(WebVTT.cue(at: 3.6, in: cues))
 
-        let shifted = WebVTT.shift(cues, by: 2)
-        XCTAssertEqual(shifted[0].start, 0)
-        XCTAssertEqual(shifted[0].end, 1.5)
-        XCTAssertEqual(WebVTT.shift(cues, by: 4).count, 1)
         XCTAssertEqual(WebVTT.timestamp("01:02:03,5"), 3723.5)
     }
 

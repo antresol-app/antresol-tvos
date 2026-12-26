@@ -30,9 +30,4 @@ public actor MediaKeyStore {
         cached = fresh
         return fresh.key
     }
-
-    /// Forgets the cached key, e.g. after switching profiles.
-    public func invalidate() {
-        cached = nil
-    }
 }

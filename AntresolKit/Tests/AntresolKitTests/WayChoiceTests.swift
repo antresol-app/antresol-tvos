@@ -106,8 +106,6 @@ final class WayChoiceTests: XCTestCase {
         XCTAssertEqual(WayDefaults(defaults: store, scope: "2").menu(for: ways, target: show)?.defaultWay.id, "alpha/online", "another profile")
         XCTAssertEqual(WayDefaults(defaults: store, scope: "1").remembered(for: show), "alpha/stream", "kept across launches")
 
-        mine.forget(for: show)
-        XCTAssertNil(mine.remembered(for: show))
     }
 
     // MARK: What an addon's stream brings along

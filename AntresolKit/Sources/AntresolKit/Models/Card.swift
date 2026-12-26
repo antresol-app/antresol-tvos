@@ -212,17 +212,8 @@ extension Array where Element == Shelf {
 public enum ShelfID {
     public static let continueWatching = "continue"
     public static let recentlyPlayed = "recently-played"
-    public static let reading = "reading"
     public static let recentMovies = "recent-movies"
     public static let recentSeries = "recent-series"
-    public static let watchlist = "watchlist"
-    public static let artists = "artists"
-    public static let playlists = "playlists"
-    public static let want = "want"
-    public static let audiobooks = "audiobooks"
-    public static let books = "books"
-    public static let comics = "comics"
-    public static let done = "done"
 }
 
 /// `{items: [T], total}` list responses.
@@ -241,11 +232,6 @@ public struct Page<Element: Decodable & Sendable>: Decodable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = c.value(.items, default: [])
         total = c.value(.total, default: items.count)
-    }
-
-    /// Whether another page exists after one requested at `offset`.
-    public func hasMore(after offset: Int) -> Bool {
-        offset + items.count < total
     }
 }
 

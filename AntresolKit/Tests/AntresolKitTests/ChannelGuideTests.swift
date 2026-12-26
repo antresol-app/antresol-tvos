@@ -506,7 +506,6 @@ final class ChannelGuideTests: XCTestCase {
         // 23:47 on an axis from 23:45 at 60 pt/min is 120 pt, not 174.
         let fine = GuideScale(pointsPerMinute: 60, tickMinutes: 5)
         XCTAssertEqual(fine.x(t(85_500 + 120), from: origin), 120, accuracy: 1e-9)
-        XCTAssertEqual(fine.date(atX: 120, from: origin), t(85_500 + 120))
         // A start with seconds (23:47:54.9) sits 0.9 pt short of the 23:48 tick, not at 23:47.
         let withSeconds = t(85_500 + 174.9)
         XCTAssertEqual(fine.x(withSeconds, from: origin), 174.9, accuracy: 1e-4)
@@ -641,9 +640,9 @@ final class ChannelGuideTests: XCTestCase {
         _ = try await service.list()
         _ = try await service.playbackPrefs()
         _ = try await service.epg(from: nil)
-        _ = try await service.tuneIn(channelId: 1, mediaKey: "k")
+        _ = try await service.tuneInStream(channelId: 1, mediaKey: "k")
         _ = try await service.guide(channelId: 1)
-        _ = try await service.tuneIn(channelId: 2, mediaKey: "k")
+        _ = try await service.tuneInStream(channelId: 2, mediaKey: "k")
         _ = try await service.guide(channelId: 2)
         try await service.setFavorite(channelId: 2, true)
         try await service.setFavorite(channelId: 2, false)
@@ -670,7 +669,7 @@ final class ChannelGuideTests: XCTestCase {
             request.url?.path == "/api/channels/last" ? .json(#"{"error":"nope"}"#, status: 500) : MockTransport.Reply(status: 200, body: Data("#EXTM3U\n".utf8), headers: [:])
         }
         let service = ChannelService(client: APIClient(baseURL: URL(string: "http://tv.test:8420")!, token: "t", transport: transport))
-        let url = try await service.tuneIn(channelId: 4, mediaKey: nil)
+        let url = try await service.tuneInStream(channelId: 4, mediaKey: nil).url
         XCTAssertEqual(url.path, "/api/channels/live/4/index.m3u8")
     }
 

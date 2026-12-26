@@ -11,10 +11,6 @@ final class PairingTests: XCTestCase {
 
     func testCodeDisplayAndNormalize() {
         XCTAssertEqual(PairingCode.display("ABC234"), "ABC 234")
-        XCTAssertEqual(PairingCode.normalize("abc-234"), "ABC234")
-        XCTAssertEqual(PairingCode.normalize(" ab c 2 34 "), "ABC234")
-        XCTAssertNil(PairingCode.normalize("ABC23"), "too short")
-        XCTAssertNil(PairingCode.normalize("ABC10O"), "0, 1 and O are not in the alphabet")
     }
 
     // MARK: client
@@ -186,7 +182,6 @@ final class PairingTests: XCTestCase {
         let clock = FakeClock()
         let (states, result) = try await run(api, clock: clock, targetUserId: 7)
         XCTAssertEqual(result, .targetGone)
-        XCTAssertTrue(result.isTerminal)
         XCTAssertEqual(states.map(Self.kind), ["starting", "targetGone"])
         XCTAssertEqual(api.startAttempts, 1, "no second start")
         XCTAssertEqual(clock.sleeps, [])

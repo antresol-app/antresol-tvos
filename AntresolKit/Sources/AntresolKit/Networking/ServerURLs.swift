@@ -68,21 +68,11 @@ public struct ServerURLs: Hashable, Sendable {
         url(path: response.url, query: Self.mediaKeyQuery(mediaKey))
     }
 
-    /// Progressive file at `/api/stream/{fileId}` (Range-capable).
-    public func stream(fileId: Int, mediaKey: String?) -> URL? {
-        url(path: "/api/stream/\(fileId)", query: Self.mediaKeyQuery(mediaKey))
-    }
-
     /// A channel's live HLS playlist. With a media key the server signs every segment
     /// line too, so the player needs no headers. A quality other than «Авто» goes as `q`
     /// (the server carries it into every URI of the playlists).
     public func liveChannel(id: Int, mediaKey: String?, quality: VideoQuality = .auto) -> URL? {
         url(path: "/api/channels/live/\(id)/index.m3u8", query: Self.liveQuery(quality: quality, mediaKey: mediaKey))
-    }
-
-    /// `/api/download/{fileId}` (Bearer only).
-    public func download(fileId: Int) -> URL? {
-        url(path: "/api/download/\(fileId)")
     }
 
     /// Music track stream (§7.3).
@@ -91,11 +81,6 @@ public struct ServerURLs: Hashable, Sendable {
         startSec: Double? = nil, mediaKey: String?
     ) -> URL? {
         url(path: "/api/tracks/\(trackId)/stream", query: Self.audioQuery(accept: accept, format: format, startSec: startSec, mediaKey: mediaKey))
-    }
-
-    /// A WebVTT subtitle from `SubtitleTrack.url` (Bearer only).
-    public func subtitle(_ path: String) -> URL? {
-        url(path: path)
     }
 
     /// Server-sent events stream (Bearer only).

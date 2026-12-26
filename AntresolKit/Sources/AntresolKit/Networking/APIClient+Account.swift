@@ -71,11 +71,6 @@ extension APIClient {
         try await send(.post, "/api/auth/media-key")
     }
 
-    /// `GET /api/me/devices`.
-    public func devices() async throws -> [DeviceSession] {
-        try await send(.get, "/api/me/devices", as: ItemsEnvelope<DeviceSession>.self).items
-    }
-
     // «Отдельная история на этом устройстве». A kid profile gets 403 on the writes (its
     // switch is an administrator's); the list it may read.
 

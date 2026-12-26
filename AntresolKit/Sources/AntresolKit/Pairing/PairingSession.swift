@@ -20,13 +20,6 @@ public enum PairingState: Equatable, Sendable {
     /// `error` text, no code, so any 400 on a bound start is read as "profile gone" (its other 400s,
     /// a malformed device or body, would not get better by retrying either).
     case targetGone
-
-    public var isTerminal: Bool {
-        switch self {
-        case .approved, .denied, .unsupported, .targetGone: return true
-        default: return false
-        }
-    }
 }
 
 /// The calls the session makes; `APIClient` is the real one.

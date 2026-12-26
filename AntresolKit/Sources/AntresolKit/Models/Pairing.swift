@@ -2,21 +2,12 @@ import Foundation
 
 /// A TV sign-in code, `ABC234`: 6 characters of `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 public enum PairingCode {
-    public static let alphabet = Set("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
     public static let length = 6
 
     /// "ABC 234" for display; anything that is not a 6-character code is returned as is.
     public static func display(_ code: String) -> String {
         guard code.count == length else { return code }
         return String(code.prefix(3)) + " " + String(code.suffix(3))
-    }
-
-    /// The code as the server keeps it: upper case, spaces and dashes removed. Nil when
-    /// what is left is not a valid code.
-    public static func normalize(_ input: String) -> String? {
-        let code = String(input.uppercased().filter { $0 != " " && $0 != "-" })
-        guard code.count == length, code.allSatisfy(alphabet.contains) else { return nil }
-        return code
     }
 }
 

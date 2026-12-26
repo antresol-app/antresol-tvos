@@ -87,7 +87,7 @@ final class AddonWaysTests: XCTestCase {
         ])
         XCTAssertEqual(snapshot.ways.map(\.id), ["alpha/x", "beta/x", "beta/y"], "by addon id; the same way id of two addons stays apart")
         XCTAssertEqual(snapshot.searches.map(\.label), ["Alpha search", "Beta search"])
-        XCTAssertEqual(snapshot.way(id: "beta/y")?.label, "Y")
+        XCTAssertEqual(snapshot.ways.first { $0.id == "beta/y" }?.label, "Y")
         XCTAssertTrue(AddonCatalogSnapshot.empty.isEmpty)
     }
 

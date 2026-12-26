@@ -293,7 +293,7 @@ final class ChannelTests: XCTestCase {
         }
         let client = APIClient(baseURL: base, token: "t", transport: transport)
         let waits = Locked(0)
-        let url = try await client.startLiveChannel(id: 2, mediaKey: "k") { waits.withLock { $0 += 1 } }
+        let url = try await client.startLiveStream(id: 2, mediaKey: "k") { waits.withLock { $0 += 1 } }.url
         XCTAssertEqual(url.absoluteString, "http://tv.test:8420/api/channels/live/2/index.m3u8?mk=k")
         XCTAssertEqual(attempts.current, 3)
         XCTAssertEqual(waits.current, 2)
@@ -307,7 +307,7 @@ final class ChannelTests: XCTestCase {
             }
             let client = APIClient(baseURL: base, token: "t", transport: transport)
             do {
-                _ = try await client.startLiveChannel(id: 2, mediaKey: "k")
+                _ = try await client.startLiveStream(id: 2, mediaKey: "k")
                 XCTFail("expected \(status)")
             } catch {
                 XCTAssertEqual((error as? APIError)?.serverMessage, message)
@@ -320,7 +320,7 @@ final class ChannelTests: XCTestCase {
         let transport = MockTransport { _ in .json(#"{"error":"starting"}"#, status: 503, headers: ["Retry-After": "0.5"]) }
         let client = APIClient(baseURL: base, token: "t", transport: transport)
         do {
-            _ = try await client.startLiveChannel(id: 2, mediaKey: nil, maxAttempts: 2)
+            _ = try await client.startLiveStream(id: 2, mediaKey: nil, maxAttempts: 2)
             XCTFail("expected 503")
         } catch {
             XCTAssertEqual((error as? APIError)?.statusCode, 503)

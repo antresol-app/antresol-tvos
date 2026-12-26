@@ -50,16 +50,9 @@ public struct ChannelService: Sendable {
         try await client.setChannelFavorite(id: channelId, favorite)
     }
 
-    /// Starts the channel's stream and returns the playlist URL for the player; once the
-    /// server serves it, the channel becomes the profile's last channel (a failure to
-    /// say so does not stop the picture).
-    public func tuneIn(
-        channelId: Int, mediaKey: String?, onStarting: @Sendable () async -> Void = {}
-    ) async throws -> URL {
-        try await tuneInStream(channelId: channelId, mediaKey: mediaKey, onStarting: onStarting).url
-    }
-
-    /// `tuneIn` with the master playlist's renditions (which option is which NAME).
+    /// Starts the channel's stream and returns it for the player (with the master playlist's
+    /// renditions: which option is which NAME); once the server serves it, the channel becomes
+    /// the profile's last channel (a failure to say so does not stop the picture).
     public func tuneInStream(
         channelId: Int, mediaKey: String?, quality: VideoQuality = .auto, onStarting: @Sendable () async -> Void = {}
     ) async throws -> LiveStream {

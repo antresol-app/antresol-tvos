@@ -23,10 +23,10 @@ final class DeepLinkTests: XCTestCase {
 final class HomeFilterTests: XCTestCase {
     func testWithoutBooksDropsBookCardsAndEmptiedShelves() throws {
         let home = try Samples.decode(HomeResponse.self, "home.json")
-        XCTAssertNotNil(home.shelf(ShelfID.reading))
+        XCTAssertNotNil(home.shelf("reading"))
         let filtered = home.withoutBooks
-        XCTAssertNil(filtered.shelf(ShelfID.reading))
-        XCTAssertEqual(filtered.shelves.map(\.id), home.shelves.map(\.id).filter { $0 != ShelfID.reading })
+        XCTAssertNil(filtered.shelf("reading"))
+        XCTAssertEqual(filtered.shelves.map(\.id), home.shelves.map(\.id).filter { $0 != "reading" })
         XCTAssertEqual(filtered.shelf(ShelfID.continueWatching)?.cards, home.shelf(ShelfID.continueWatching)?.cards)
 
         let movie = Card(id: 1, kind: .movie, title: "Movie")

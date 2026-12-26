@@ -257,8 +257,6 @@ public struct FamilyLine: Equatable, Sendable {
     public var place: FamilyPlace { first.place(kind) }
     /// «ещё 2».
     public var more: Int { members.count - 1 }
-    /// Whether any row of the list has something to continue.
-    public var hasJump: Bool { members.contains { $0.jump(kind) != .none } }
 }
 
 /// «Peeking» at another profile's place in the player: until the player plays on there, the
