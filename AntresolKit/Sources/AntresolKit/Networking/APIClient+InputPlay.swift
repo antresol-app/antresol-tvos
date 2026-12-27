@@ -106,6 +106,8 @@ extension APIClient {
             var durationMs: Int
             var keepalive: Bool
         }
+        // without a length the server would read the position as the end: nothing is sent
+        guard durationMs > 0 else { return }
         try await sendWithoutResponse(
             .put, try inputPath(id) + "/progress",
             json: Body(positionMs: positionMs, durationMs: durationMs, keepalive: keepalive)

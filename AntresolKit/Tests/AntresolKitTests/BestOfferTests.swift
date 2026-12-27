@@ -60,6 +60,10 @@ final class OfferWorld {
     var todayWay: String?
     var said: [String?] = []
     var failing = Set<String>()
+    /// Starts that answer only after 100 s, unless dropped.
+    var slow = Set<String>()
+    var insteads: [OfferInstead?] = []
+    var dropped: [String] = []
     var stops = false
     var todays = 0
     let start: Date
@@ -81,9 +85,17 @@ final class OfferWorld {
             inContinue: { _ in self.continueHas },
             choice: { _ in self.choices.last },
             remember: { choice, _ in self.choices.append(choice) },
-            run: { row, _, byHand, voices in
-                self.runs.append((row.offer.ref, byHand))
-                self.voices.append(voices)
+            run: { row, _, start in
+                self.runs.append((row.offer.ref, start.byHand))
+                self.voices.append(start.voices)
+                self.insteads.append(start.instead)
+                if self.slow.contains(row.offer.ref) {
+                    try? await self.clock.sleep(.seconds(100))
+                    if Task.isCancelled {
+                        self.dropped.append(row.offer.ref)
+                        return .failed(stop: true)
+                    }
+                }
                 return self.failing.contains(row.offer.ref) ? .failed(stop: self.stops, words: "no \(row.offer.ref)") : .started
             },
             todayWay: { _ in self.todayWay },
@@ -112,9 +124,16 @@ final class OfferWorld {
 }
 
 private func offer(_ ref: String, addon: String = "alpha", resolution: Int = 1080, start: String = "now", voice: String = "Dub",
-                   label: String = "Source") -> RankedOffer {
+                   label: String = "Source", live: Bool = false, habit: Bool = false) -> RankedOffer {
     RankedOffer(addonId: addon, label: label, way: addon == "alpha" ? "go" : "view", ref: ref, resolution: resolution, start: start,
-                voice: voice)
+                voice: voice, live: live, habit: habit)
+}
+
+/// The habit's voice as it downloads, and a stream in another one.
+private func liveOffers(more: Bool = false, stream: Bool = true) -> OffersAnswer {
+    var offers = [offer("live", addon: "beta", start: "prepare", voice: "Mine", live: true, habit: true)]
+    if stream { offers.append(offer("stream", voice: "Other")) }
+    return OffersAnswer(offers: offers, more: more, habit: VoiceHabit(voice: "Mine", here: true))
 }
 
 @MainActor
@@ -192,18 +211,20 @@ final class BestOfferTests: XCTestCase {
         XCTAssertFalse(model.busy)
     }
 
-    func testAnEarlyPressWaitsAtMostTwoAndAHalfSeconds() async {
+    func testAnEarlyPressWaitsAtMostTwoAndAHalfSecondsForTheStreamBesideALiveStart() async {
         let world = OfferWorld()
-        world.answers = [OffersAnswer(offers: [], more: true)]
+        world.continueHas = true
+        world.answers = [liveOffers(more: true, stream: false)]
         let model = world.model()
         world.press(model)
         await world.clock.advance(2.4)
         XCTAssertTrue(model.waiting)
-        XCTAssertEqual(world.todays, 0)
+        XCTAssertTrue(world.runs.isEmpty)
         await world.clock.advance(0.2)
         XCTAssertFalse(model.waiting)
-        XCTAssertEqual(world.todays, 1)
-        XCTAssertEqual(world.runs.count, 0)
+        XCTAssertFalse(model.searching)
+        XCTAssertEqual(world.runs.map(\.ref), ["live"])
+        XCTAssertEqual(world.todays, 0)
     }
 
     func testAFetchIsNotStartedWhileOthersMayStillCome() async {
@@ -353,6 +374,178 @@ final class BestOfferTests: XCTestCase {
         await world.clock.advance(1)
         XCTAssertNil(model.shown)
         XCTAssertEqual(line(model), "no Mine")
+    }
+
+    func testAPressHoldsOnForAStreamWhileMoreMayCome() async {
+        let world = OfferWorld()
+        let nothing = OffersAnswer(offers: [], more: true)
+        let fetch = OffersAnswer(offers: [offer("fetch", addon: "beta", start: "prepare")], more: true)
+        world.answers = [nothing, nothing, fetch, fetch, fetch, OffersAnswer(offers: [offer("stream"), offer("fetch", addon: "beta", start: "prepare")])]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(2)
+        XCTAssertTrue(model.waiting)
+        XCTAssertFalse(model.searching)
+        await world.clock.advance(1)
+        XCTAssertTrue(model.searching)
+        XCTAssertTrue(world.runs.isEmpty)
+        XCTAssertEqual(world.todays, 0)
+        await world.clock.advance(6)
+        XCTAssertEqual(world.runs.map(\.ref), ["stream"])
+        XCTAssertFalse(model.searching)
+        XCTAssertEqual(world.todays, 0)
+    }
+
+    func testAHeldPressDoesWhatItWouldWhenNothingMoreComes() async {
+        let world = OfferWorld()
+        let fetch = OffersAnswer(offers: [offer("fetch", addon: "beta", start: "prepare")], more: true)
+        world.answers = [fetch, fetch, fetch, fetch, OffersAnswer(offers: fetch.offers)]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(3)
+        XCTAssertTrue(model.searching)
+        XCTAssertTrue(world.runs.isEmpty)
+        await world.clock.advance(5)
+        XCTAssertEqual(world.runs.map(\.ref), ["fetch"])
+        XCTAssertFalse(model.searching)
+    }
+
+    func testAPressHoldsOnNoLongerThanTheOffersAreAskedFor() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [], more: true)]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        for _ in 0..<12 { await world.clock.advance(1.5) }
+        XCTAssertTrue(model.searching)
+        XCTAssertEqual(world.todays, 0)
+        for _ in 0..<3 { await world.clock.advance(1.5) }
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertFalse(model.waiting)
+        XCTAssertFalse(model.searching)
+    }
+
+    func testARowPickedOrAWayChosenEndsTheWait() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("fetch", addon: "beta", start: "prepare")], more: true)]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(3)
+        XCTAssertTrue(model.searching)
+        model.pick(model.rows[0])
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["fetch"])
+        XCTAssertTrue(world.runs[0].byHand)
+        XCTAssertFalse(model.waiting)
+        XCTAssertFalse(model.searching)
+        await world.clock.advance(30)
+        XCTAssertEqual(world.runs.count, 1)
+        XCTAssertEqual(world.todays, 0)
+
+        let other = OfferWorld()
+        other.answers = [OffersAnswer(offers: [], more: true)]
+        let waiting = other.model()
+        await other.clock.advance(1)
+        other.press(waiting)
+        await other.clock.advance(3)
+        waiting.chose(way: "alpha/go")
+        XCTAssertFalse(waiting.busy)
+        XCTAssertFalse(waiting.searching)
+        await other.clock.advance(30)
+        XCTAssertEqual(other.todays, 0)
+        XCTAssertTrue(other.runs.isEmpty)
+    }
+
+    func testALiveOfferInTheHabitsVoiceStartsForABegunTitleTooWithAStreamBesideIt() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [liveOffers()]
+        world.slow = ["live"]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(model.shown?.offer.ref, "live")
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["live"])
+        XCTAssertEqual(model.instead?.offer.ref, "stream")
+        XCTAssertEqual(model.instead?.since, world.clock.now)
+        XCTAssertTrue(model.busy)
+        // nothing switches by itself
+        let since = world.clock.now
+        await world.clock.advance(30)
+        XCTAssertEqual(world.runs.map(\.ref), ["live"])
+        XCTAssertEqual(model.instead?.isMain(at: world.clock.now), true)
+        XCTAssertEqual(model.instead?.isMain(at: since.addingTimeInterval(24)), false)
+
+        model.instead?.start()
+        await world.clock.settle()
+        XCTAssertEqual(world.dropped, ["live"])
+        XCTAssertEqual(world.runs.map(\.ref), ["live", "stream"])
+        XCTAssertTrue(world.runs[1].byHand)
+        XCTAssertNil(world.insteads[1])
+        XCTAssertNil(model.instead)
+        XCTAssertFalse(model.busy)
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertTrue(world.said.isEmpty)
+        // for now only: the title's choice is as it was
+        XCTAssertEqual(world.choices, [])
+    }
+
+    func testALiveStartThatFailsGoesOnWithTheStreams() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [liveOffers()]
+        world.failing = ["live"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["live", "stream"])
+        XCTAssertNil(model.instead)
+        XCTAssertFalse(model.busy)
+    }
+
+    func testALiveOfferWaitsWhileNoStreamIsKnownAndHasNoButtonWithoutOne() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [liveOffers(more: true, stream: false), liveOffers(stream: false)]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertTrue(model.waiting)
+        XCTAssertTrue(world.runs.isEmpty)
+        await world.clock.advance(1.5)
+        XCTAssertEqual(world.runs.map(\.ref), ["live"])
+        XCTAssertNil(world.insteads[0])
+    }
+
+    func testAStreamInTheHabitsVoiceOrAChoiceByHandComesBeforeTheLiveOne() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [OffersAnswer(offers: [
+            offer("live", addon: "beta", start: "prepare", voice: "Mine", live: true, habit: true),
+            offer("mine", voice: "Mine", habit: true),
+        ])]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertNil(model.shown)
+        world.press(model)
+        XCTAssertEqual(world.todays, 1)
+
+        let other = OfferWorld()
+        other.continueHas = true
+        other.choices = [.way("alpha/go")]
+        other.answers = [liveOffers()]
+        let chosen = other.model()
+        await other.clock.advance(1)
+        XCTAssertNil(chosen.shown)
+        other.press(chosen)
+        XCTAssertEqual(other.todays, 1)
+        XCTAssertTrue(other.runs.isEmpty)
     }
 
     func testAHabitThatIsOfferedAddsNothing() async {
@@ -513,6 +706,30 @@ final class OfferRulesTests: XCTestCase {
         XCTAssertEqual(next(["a", "b"]), "a2")
         XCTAssertEqual(next(["b"]), "a")
         XCTAssertNil(next(["a", "a2", "b", "b720"]))
+    }
+
+    func testTheLiveHabitIsTheFirstOfferOnly() {
+        let live = offer("live", start: "prepare", live: true, habit: true)
+        func pick(_ offers: [RankedOffer]) -> String? { OfferRules.liveHabit(OfferRules.rows(offers, ways: ways))?.offer.ref }
+        XCTAssertEqual(pick([live, offer("a")]), "live")
+        XCTAssertNil(pick([offer("a"), live]))
+        XCTAssertNil(pick([live, offer("mine", habit: true)]))
+        XCTAssertNil(pick([offer("slow", start: "prepare", habit: true)]))
+        XCTAssertNil(pick([offer("slow", start: "prepare", live: true)]))
+        // the habit's voice may still come
+        let rows = OfferRules.rows([offer("a")], ways: ways)
+        XCTAssertEqual(OfferRules.plan(rows: rows, asking: true, choice: nil, started: true, today: "alpha/go", habitHere: true), .wait(nil))
+        XCTAssertEqual(OfferRules.plan(rows: rows, asking: false, choice: nil, started: true, today: "alpha/go", habitHere: true), .today)
+    }
+
+    func testLiveAndHabitAreReadAndAnOlderServerSendsNone() throws {
+        let json = #"""
+        {"offers":[{"addonId":"a","way":"w","ref":"1","start":"prepare","live":true,"habit":true},
+                   {"addonId":"a","way":"w","ref":"2","start":"now"}]}
+        """#
+        let answer = try JSONDecoder().decode(OffersAnswer.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.offers.map(\.live), [true, false])
+        XCTAssertEqual(answer.offers.map(\.habit), [true, false])
     }
 
     func testTodaysRunFetchesWhenItsWayHasNoStream() {

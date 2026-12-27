@@ -27,10 +27,17 @@ struct WayPlayerView: View {
     var body: some View {
         ZStack {
             Theme.Colors.letterbox.ignoresSafeArea()
-            switch model.state {
-            case .preparing:
-                PreparingView(card: request.launch.card)
-            case .playing:
+            // The system player comes with the first picture: until then the stream offered instead stays in reach.
+            // One branch, so the button and its focus live through both.
+            if model.state == .preparing || (model.state == .playing && model.instead != nil) {
+                waiting
+            } else if case .failed(let message) = model.state {
+                PlaybackErrorView(card: request.launch.card, message: message, instead: model.instead, takeInstead: take) {
+                    Task { await model.retry() }
+                } close: {
+                    dismiss()
+                }
+            } else {
                 WayPlayerController(
                     model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, tracks: model.subtitles,
                     selected: model.subtitleIndex, quality: model.qualityChoice, canChooseSource: model.canChooseSource,
@@ -53,12 +60,6 @@ struct WayPlayerView: View {
                     }
                     .animation(Theme.Motion.easeOut, value: model.notice)
                     .offerBanner(overPlayer: true, armed: offerArmed) { offerArmed = false }
-            case .failed(let message):
-                PlaybackErrorView(card: request.launch.card, message: message) {
-                    Task { await model.retry() }
-                } close: {
-                    dismiss()
-                }
             }
         }
         // «Audio & source…»: the way's own choice over the stream (the shell's sheet is under this cover).
@@ -85,6 +86,35 @@ struct WayPlayerView: View {
                 await model.stop()
                 coordinator.wayPlayerDidClose(request)
             }
+        }
+    }
+}
+
+extension WayPlayerView {
+    /// The artwork and the spinner while the stream gets ready, with «Play online» under them for a slow start. The
+    /// focus rests in the middle, on nothing to press, until the viewer moves it or the button asks for it.
+    fileprivate var waiting: some View {
+        ZStack {
+            PreparingView(card: request.launch.card)
+            if let instead = model.instead {
+                VStack(spacing: 0) {
+                    Spacer()
+                    Color.clear
+                        .frame(width: 400, height: 120)
+                        .focusable()
+                    Spacer()
+                    InsteadButton(instead: instead) { take(instead) }
+                        .padding(.bottom, 100)
+                }
+            }
+        }
+    }
+
+    /// Closes this player, which drops the waiting start, then plays the stream.
+    fileprivate func take(_ instead: OfferInstead) {
+        Task {
+            await coordinator.closePlayers()
+            instead.start()
         }
     }
 }

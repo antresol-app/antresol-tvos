@@ -78,6 +78,12 @@ final class PlaybackCoordinator {
         /// The viewer picked this voice, and what there was to choose from (`WayProgressUpdate`).
         var byHand = false
         var voices: [String] = []
+        /// A slow start: the stream offered while there is no picture yet.
+        var instead: OfferInstead?
+
+        // by the screen it is, not by what it offers
+        static func == (a: WayRequest, b: WayRequest) -> Bool { a.id == b.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
     /// The request the player is showing, if any.
@@ -129,8 +135,11 @@ final class PlaybackCoordinator {
     }
 
     /// Opens the player of a stream an addon's way started.
-    func playWay(_ launch: WayLaunch, source: WayRequest.Source, run: WayRunRequest, byHand: Bool = false, voices: [String] = []) {
-        presentedWay = WayRequest(launch: launch, source: source, run: run, byHand: byHand, voices: voices)
+    func playWay(
+        _ launch: WayLaunch, source: WayRequest.Source, run: WayRunRequest, byHand: Bool = false, voices: [String] = [],
+        instead: OfferInstead? = nil
+    ) {
+        presentedWay = WayRequest(launch: launch, source: source, run: run, byHand: byHand, voices: voices, instead: instead)
     }
 
     /// Closes every player, so another can start («Продолжить на TV»'s «Watch» over a playing one).

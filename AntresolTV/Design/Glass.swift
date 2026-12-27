@@ -10,18 +10,20 @@ extension View {
     /// state: bright white glass that takes dark text. `interactive` is for controls (the
     /// glass reacts to focus and presses); passive surfaces such as banners pass false.
     @ViewBuilder
-    func glassSurface<S: InsettableShape>(in shape: S, highlighted: Bool, prominent: Bool = false, interactive: Bool = true) -> some View {
+    func glassSurface<S: InsettableShape>(
+        in shape: S, highlighted: Bool, prominent: Bool = false, tint: Color? = nil, interactive: Bool = true
+    ) -> some View {
         if #available(tvOS 26.0, *) {
-            self.glassEffect(Self.glass(highlighted: highlighted, prominent: prominent, interactive: interactive), in: shape)
+            self.glassEffect(Self.glass(highlighted: highlighted, prominent: prominent, tint: tint, interactive: interactive), in: shape)
         } else {
             self
-                .background(highlighted || prominent ? Theme.Colors.focusPlate : Theme.Colors.glassFill, in: shape)
-                .overlay(shape.strokeBorder(highlighted || prominent ? .clear : Theme.Colors.glassBorder, lineWidth: 1.5))
+                .background(highlighted || prominent ? Theme.Colors.focusPlate : tint ?? Theme.Colors.glassFill, in: shape)
+                .overlay(shape.strokeBorder(highlighted || prominent || tint != nil ? .clear : Theme.Colors.glassBorder, lineWidth: 1.5))
         }
     }
 
     @available(tvOS 26.0, *)
-    private static func glass(highlighted: Bool, prominent: Bool, interactive: Bool) -> Glass {
+    private static func glass(highlighted: Bool, prominent: Bool, tint: Color?, interactive: Bool) -> Glass {
         let glass: Glass
         if highlighted {
             glass = .regular.tint(Theme.Colors.focusPlate)
@@ -29,6 +31,8 @@ extension View {
             // The primary action (Play) stays a near-white pill at rest, like the TV app's;
             // focus adds the lift and shadow.
             glass = .regular.tint(Theme.Colors.glassProminentTint)
+        } else if let tint {
+            glass = .regular.tint(tint)
         } else {
             glass = .regular
         }

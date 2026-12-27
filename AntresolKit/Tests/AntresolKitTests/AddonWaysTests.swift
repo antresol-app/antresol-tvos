@@ -486,6 +486,9 @@ final class AddonWaysTests: XCTestCase {
         XCTAssertEqual(transport.requests[0].pathAndQuery, "/api/play/input/ab12/progress")
         assertBody(transport.requests[0], ["positionMs": 5000, "durationMs": 60000, "keepalive": false])
         XCTAssertEqual(transport.requests[1].bodyJSON?["keepalive"] as? Bool, true)
+        // without a length the position would read as the end: nothing is sent
+        try await api.updateInputProgress(id: "ab12", positionMs: 5000, durationMs: 0, keepalive: true)
+        XCTAssertEqual(transport.requests.count, 2)
     }
 
     func testAnInputSessionAsksThroughItsRequester() async throws {

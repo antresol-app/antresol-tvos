@@ -73,12 +73,20 @@ public enum OfferRules {
         return same.first { $0.offer.resolution == choice.resolution && $0.offer.dynamic == choice.dynamic } ?? same.first
     }
 
+    /// The first offer, when it plays while it downloads in the series' habitual voice and no stream has that voice.
+    public static func liveHabit(_ rows: [OfferRow]) -> OfferRow? {
+        guard let first = rows.first, first.offer.habit, first.offer.live,
+              !rows.contains(where: { $0.offer.habit && !$0.offer.prepares }) else { return nil }
+        return first
+    }
+
     /// What a press does. A choice by hand wins: the offer picked for the title, or a way picked for it (today's
     /// run of that way). A title already watched in (`started`, nil while that is asked) goes on as before, unless
-    /// that run's way (`today`, an `AddonWay.id`) has no stream while another one does. Else the best offer.
-    /// `asking`: an answer may still come or grow.
+    /// `liveHabit` has one, or that run's way (`today`, an `AddonWay.id`) has no stream while another one does. Else
+    /// the best offer. `asking`: an answer may still come or grow. `habitHere`: an offer has the habitual voice, or
+    /// may still come with it.
     public static func plan(rows: [OfferRow], asking: Bool, choice: TitleChoice?, started: Bool?,
-                            today: String? = nil) -> OfferPlan {
+                            today: String? = nil, habitHere: Bool = false) -> OfferPlan {
         switch choice {
         case .offer(let chosen):
             if let row = find(chosen, in: rows) { return .start(row) }
@@ -89,6 +97,11 @@ public enum OfferRules {
             break
         }
         if started == true {
+            if let live = liveHabit(rows) {
+                // while no stream is known one may still come: the waiting screen's way out
+                return asking && !rows.contains(where: { !$0.offer.prepares }) ? .wait(live) : .start(live)
+            }
+            if habitHere && asking && !rows.contains(where: { $0.offer.habit }) { return .wait(nil) }
             if let stream = rows.first(where: { !$0.offer.prepares }), todayFetches(today, rows: rows, asking: asking) {
                 return .start(stream)
             }

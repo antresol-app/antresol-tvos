@@ -239,6 +239,7 @@ struct TitleDetailView: View {
             offers?.chose(way: way.id)
             addons.start(WayLaunch(way: way, target: model.target, card: card), choose: false, appState: appState, playback: playback)
         case .audioAndQuality(let way):
+            offers?.stopWaiting()
             addons.start(WayLaunch(way: way, target: model.target, card: card), choose: true, appState: appState, playback: playback)
         }
     }
@@ -417,6 +418,9 @@ struct TitleDetailView: View {
                 RequestActions(ask: KidRequestAsk(kind: info.kind, tmdbId: info.tmdbId, title: card.title), state: state)
             }
             WayWatchButtons(target: model.target, card: card, hasPlay: false, offers: offers) { showsOffers = true }
+            if let instead = offers?.instead {
+                InsteadButton(instead: instead, action: instead.start)
+            }
             ownMarkButton
             WayKeepButtons(target: model.target, card: card, states: wayStates)
             // The library has it after all (added since the search): its own page plays it.

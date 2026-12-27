@@ -14,6 +14,42 @@ public struct OfferSubject: Hashable, Sendable {
     }
 }
 
+/// «Play online»: the stream offered while a start in the habit's voice gathers its first seconds.
+public struct OfferInstead: Sendable {
+    /// How long without a picture before its button is the main one.
+    public static let mainAfter: TimeInterval = 25
+
+    public var offer: RankedOffer
+    /// When the slow start began.
+    public var since: Date
+    /// Drops that start and plays the stream; called once.
+    public var start: @MainActor @Sendable () -> Void
+
+    public init(offer: RankedOffer, since: Date, start: @escaping @MainActor @Sendable () -> Void) {
+        self.offer = offer
+        self.since = since
+        self.start = start
+    }
+
+    public func isMain(at now: Date) -> Bool { now.timeIntervalSince(since) >= Self.mainAfter }
+}
+
+/// How an offer is started.
+public struct OfferStart: Sendable {
+    /// The viewer picked it: its failure is shown.
+    public var byHand: Bool
+    /// The voices there were to choose from.
+    public var voices: [String]
+    /// A slow start: what is offered instead of waiting.
+    public var instead: OfferInstead?
+
+    public init(byHand: Bool = false, voices: [String] = [], instead: OfferInstead? = nil) {
+        self.byHand = byHand
+        self.voices = voices
+        self.instead = instead
+    }
+}
+
 /// How a start ended.
 public enum OfferStartEnd: Sendable {
     case started
@@ -33,9 +69,7 @@ public struct OfferDependencies {
     public var inContinue: (_ target: WayTarget) async throws -> Bool
     public var choice: (_ target: WayTarget) -> TitleChoice?
     public var remember: (_ choice: TitleChoice, _ target: WayTarget) -> Void
-    /// Runs an offer. `byHand`: a row the viewer picked, whose failure is shown. `voices`: what there was to
-    /// choose from.
-    public var run: (_ row: OfferRow, _ subject: OfferSubject, _ byHand: Bool, _ voices: [String]) async -> OfferStartEnd
+    public var run: (_ row: OfferRow, _ subject: OfferSubject, _ start: OfferStart) async -> OfferStartEnd
     /// The way remembered for the title, the one today's run takes (`AddonWay.id`); nil: none was.
     public var todayWay: (_ target: WayTarget) -> String?
     /// Shows why a start failed (nil: in general words).
@@ -48,7 +82,7 @@ public struct OfferDependencies {
         offers: @escaping (WayTarget, OffersRequest) async throws -> OffersAnswer,
         inContinue: @escaping (WayTarget) async throws -> Bool,
         choice: @escaping (WayTarget) -> TitleChoice?, remember: @escaping (TitleChoice, WayTarget) -> Void,
-        run: @escaping (OfferRow, OfferSubject, Bool, [String]) async -> OfferStartEnd,
+        run: @escaping (OfferRow, OfferSubject, OfferStart) async -> OfferStartEnd,
         todayWay: @escaping (WayTarget) -> String? = { _ in nil },
         say: @escaping (String?) -> Void = { _ in },
         now: @escaping () -> Date = { Date() },
@@ -114,6 +148,10 @@ public final class BestOffer {
     public private(set) var waiting = false
     public private(set) var starting = false
     public var busy: Bool { waiting || starting }
+    /// The press waits on past `playWaits`, for a stream: the line under the button says so.
+    public private(set) var searching = false
+    /// The stream offered while the start now running is a slow one; nil with none.
+    public private(set) var instead: OfferInstead?
 
     /// The ways that watch the subject now: the app keeps them current.
     public var ways: [AddonWay] = [] {
@@ -126,6 +164,7 @@ public final class BestOffer {
     @ObservationIgnored private var askTask: Task<Void, Never>?
     @ObservationIgnored private var continueTask: Task<Void, Never>?
     @ObservationIgnored private var pressTask: Task<Void, Never>?
+    @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var today: (() -> Void)?
     /// Time spent asking while on screen, before the current stretch (`since`).
     @ObservationIgnored private var spent: TimeInterval = 0
@@ -154,7 +193,7 @@ public final class BestOffer {
         // a way picked once that no addon offers any more is no choice
         if case .way(let id) = choice, !ways.contains(where: { $0.id == id }) { choice = nil }
         return OfferRules.plan(rows: runnable, asking: asking, choice: choice, started: subject.seen ? true : inContinue,
-                               today: todayWay)
+                               today: todayWay, habitHere: habit?.here == true)
     }
 
     /// The way today's run takes: the one remembered for the title, else the first.
@@ -174,8 +213,14 @@ public final class BestOffer {
     /// series' habitual voice in the sound's place, before it, when no offer has it; "" with nothing to say.
     public func detail(sound: (RankedOffer) -> String, missing: (String) -> String) -> String {
         let offer = shown?.offer
-        let lacking = habit.flatMap { $0.here ? nil : missing($0.voice) }
+        let lacking = missingVoice.isEmpty ? nil : missing(missingVoice)
         return [offer?.quality, lacking, offer.map(sound)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The habitual voice `detail` says is not there: the part of it that gives way when the line is too long.
+    public var missingVoice: String {
+        guard let habit, !habit.here, shown?.offer.habit != true else { return "" }
+        return habit.voice
     }
 
     /// The way picked by hand for this title (`AddonWay.id`), for today's run; nil: none was.
@@ -197,8 +242,10 @@ public final class BestOffer {
         subject = next
         offers = []
         habit = nil
+        instead = nil
         inContinue = nil
         waiting = false
+        searching = false
         asking = next != nil
         spent = 0
         over = false
@@ -219,8 +266,7 @@ public final class BestOffer {
             ask()
         } else {
             stopAsking()
-            pressTask?.cancel()
-            waiting = false
+            stopWaiting()
         }
     }
 
@@ -307,7 +353,7 @@ public final class BestOffer {
     // MARK: presses
 
     /// «Play»: starts the offer the button shows, else `today`. Pressed before the answer, it waits for it at most
-    /// 2.5 s, then does what it would do with what is there.
+    /// 2.5 s (up to `askFor` while it is better to `holdOn`), then does what it would do with what is there.
     public func press(today: @escaping () -> Void) {
         guard !busy else { return }
         guard case .wait = plan else { return act(plan, today: today) }
@@ -319,20 +365,41 @@ public final class BestOffer {
             guard let self else { return }
             try? await self.deps.sleep(Self.playWaits)
             guard !Task.isCancelled, self.waiting else { return }
+            if self.holdOn {
+                self.searching = true
+                try? await self.deps.sleep(.seconds(Self.askFor) - Self.playWaits)
+                guard !Task.isCancelled, self.waiting else { return }
+            }
             self.release()
         }
+    }
+
+    /// A press now would start a long fetch, or a way that may find nothing, while a stream may still come.
+    private var holdOn: Bool {
+        guard asking, case .wait(let row) = plan else { return false }
+        return row == nil || row != OfferRules.liveHabit(runnable)
+    }
+
+    /// Drops a press that waits: something else was chosen.
+    public func stopWaiting() {
+        pressTask?.cancel()
+        waiting = false
+        searching = false
+        today = nil
     }
 
     /// Something changed: a waiting press goes on once it knows what to do.
     private func settle() {
         guard waiting else { return }
-        if case .wait = plan { return }
+        // past its first wait the press goes on as soon as there is nothing left to hold on for
+        if case .wait = plan, !searching || holdOn { return }
         pressTask?.cancel()
         release()
     }
 
     private func release() {
         waiting = false
+        searching = false
         guard let today else { return }
         self.today = nil
         act(plan, today: today)
@@ -344,13 +411,15 @@ public final class BestOffer {
         guard let row = plan.row, let subject else { return today() }
         starting = true
         let mine = generation
-        Task { [weak self] in
+        startTask = Task { [weak self] in
             guard let self else { return }
             var tried: [OfferRow] = []
             var why: String?
             var next: OfferRow? = row
             while let run = next {
-                let end = await self.deps.run(run, subject, false, OfferRules.voices(self.runnable))
+                let end = await self.run(run, subject, byHand: false)
+                // «Play online» took over
+                if Task.isCancelled { return }
                 guard case .failed(false, let words) = end, mine == self.generation, self.visible else {
                     self.starting = false
                     return
@@ -368,23 +437,56 @@ public final class BestOffer {
         }
     }
 
+    /// One start. A live offer in the habit's voice takes a while: the best stream is offered beside it.
+    private func run(_ row: OfferRow, _ subject: OfferSubject, byHand: Bool) async -> OfferStartEnd {
+        let rows = runnable
+        var start = OfferStart(byHand: byHand, voices: OfferRules.voices(rows))
+        if row.offer.prepares, row.offer.live, row.offer.habit, let other = rows.first(where: { !$0.offer.prepares }) {
+            let voices = start.voices
+            start.instead = OfferInstead(offer: other.offer, since: deps.now()) { [weak self] in
+                self?.takeInstead(other, subject, voices)
+            }
+        }
+        instead = start.instead
+        let end = await deps.run(row, subject, start)
+        if !Task.isCancelled { instead = nil }
+        return end
+    }
+
+    /// «Play online»: drops the waiting start and plays that stream. For now only: not the title's choice.
+    private func takeInstead(_ row: OfferRow, _ subject: OfferSubject, _ voices: [String]) {
+        let dropped = startTask
+        dropped?.cancel()
+        instead = nil
+        starting = true
+        startTask = Task { [weak self] in
+            // one run at a time: the dropped one first
+            await dropped?.value
+            guard let self else { return }
+            _ = await self.deps.run(row, subject, OfferStart(byHand: true, voices: voices))
+            self.starting = false
+        }
+    }
+
     /// A row of the list: it plays, and is the viewer's choice for the title from now on.
     public func pick(_ row: OfferRow) {
-        guard !busy, let subject else { return }
+        // a press that only waits gives way to the row
+        guard !starting, let subject else { return }
+        stopWaiting()
         deps.remember(.offer(OfferChoice(row.offer)), subject.target)
         chosen += 1
         starting = true
-        let voices = OfferRules.voices(runnable)
-        Task { [weak self] in
+        startTask = Task { [weak self] in
             guard let self else { return }
-            _ = await self.deps.run(row, subject, true, voices)
-            self.starting = false
+            _ = await self.run(row, subject, byHand: true)
+            if !Task.isCancelled { self.starting = false }
         }
     }
 
     /// The viewer chose a way of the menu (or finished its own sheet): that is the title's choice now. Where the
     /// offers have nothing to say (an older server or addon) nothing is stored: «Play» is as it was.
     public func chose(way id: String) {
+        stopWaiting()
         guard let subject, !offers.isEmpty || deps.choice(subject.target) != nil else { return }
         deps.remember(.way(id), subject.target)
         chosen += 1

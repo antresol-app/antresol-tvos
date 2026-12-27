@@ -35,6 +35,8 @@ final class WayPlayerModel {
     private var dialogueChoice = "auto"
     /// A short message about subtitles that did not load, or what a way did (a `done` answer).
     private(set) var notice: String?
+    /// The stream offered while this one has no picture yet; a later stall offers nothing.
+    private(set) var instead: OfferInstead?
     /// The way's own step-by-step choice, over the stream («Audio & source…»); nil: not open.
     var chooser: WayLaunch?
 
@@ -79,6 +81,7 @@ final class WayPlayerModel {
     init(request: PlaybackCoordinator.WayRequest) {
         self.request = request
         current = request
+        instead = request.instead
     }
 
     private var launch: WayLaunch { current.launch }
@@ -144,6 +147,8 @@ final class WayPlayerModel {
     func resumeFromBackground() async {
         guard isSuspended else { return }
         isSuspended = false
+        // it comes back paused: nothing to wait for, and the picture must show
+        instead = nil
         await restart(reason: nil, autoplay: false)
     }
 
@@ -268,6 +273,7 @@ final class WayPlayerModel {
         isSuspended = false
         durationSec = 0
         current = new
+        instead = new.instead
         await open(at: position, fresh: false)
     }
 
@@ -501,6 +507,7 @@ final class WayPlayerModel {
                 Task { @MainActor in
                     guard let self else { return }
                     if self.isPaused != paused { self.isPaused = paused }
+                    if self.player.timeControlStatus == .playing { self.instead = nil }
                     if paused { self.flushProgress() }
                 }
             },

@@ -55,11 +55,15 @@ public struct RankedOffer: Decodable, Hashable, Sendable {
     public var dub: String
     public var original: Bool
     public var studio: String
+    /// A `prepare` offer that plays while it downloads and starts within seconds.
+    public var live: Bool
+    /// In the series' habitual voice.
+    public var habit: Bool
 
     public init(
         addonId: String, label: String = "", way: String, ref: String, resolution: Int = 0, start: String = "now",
         hdr: Bool = false, dv: Bool = false, voice: String = "", voiceLang: String = "", dub: String = "",
-        original: Bool = false, studio: String = ""
+        original: Bool = false, studio: String = "", live: Bool = false, habit: Bool = false
     ) {
         self.addonId = addonId
         self.label = label
@@ -74,10 +78,12 @@ public struct RankedOffer: Decodable, Hashable, Sendable {
         self.dub = dub
         self.original = original
         self.studio = studio
+        self.live = live
+        self.habit = habit
     }
 
     private enum CodingKeys: String, CodingKey {
-        case addonId, label, way, ref, resolution = "class", start, hdr, dv, voice, voiceLang, dub, original, studio
+        case addonId, label, way, ref, resolution = "class", start, hdr, dv, voice, voiceLang, dub, original, studio, live, habit
     }
 
     /// An offer without its addon, way or ref, or with a start this app does not know, does not decode.
@@ -99,6 +105,8 @@ public struct RankedOffer: Decodable, Hashable, Sendable {
         dub = c.value(.dub, default: "")
         original = c.value(.original, default: false)
         studio = c.value(.studio, default: "")
+        live = c.value(.live, default: false)
+        habit = c.value(.habit, default: false)
     }
 
     /// The server has to fetch the title first.

@@ -11,6 +11,8 @@ struct PillButtonStyle: ButtonStyle {
     enum Kind {
         case primary
         case glass
+        /// The main action beside a focused-or-not neighbour: blue at rest, white only with the focus.
+        case accent
     }
 
     /// Which part of a pill that is split in two (a button and its menu button, side by side):
@@ -61,7 +63,8 @@ private struct PillButtonBody: View {
                     .allowsHitTesting(false)
                 }
             }
-            .modifier(PillSurface(segment: segment, highlighted: isFocused, prominent: kind == .primary))
+            .modifier(PillSurface(segment: segment, highlighted: isFocused, prominent: kind == .primary,
+                                  tint: kind == .accent ? Theme.Colors.accent : nil))
             .scaleEffect(scale)
             .focusShadow(Theme.Shadow.pill, isFocused: isFocused)
             .opacity(isEnabled ? 1 : Theme.Colors.disabled)
@@ -88,15 +91,16 @@ private struct PillSurface: ViewModifier {
     let segment: PillButtonStyle.Segment
     let highlighted: Bool
     let prominent: Bool
+    var tint: Color?
 
     func body(content: Content) -> some View {
         switch segment {
         case .whole:
-            content.glassSurface(in: Capsule(), highlighted: highlighted, prominent: prominent)
+            content.glassSurface(in: Capsule(), highlighted: highlighted, prominent: prominent, tint: tint)
         case .leading:
-            content.glassSurface(in: shape(leading: 38, trailing: 12), highlighted: highlighted, prominent: prominent)
+            content.glassSurface(in: shape(leading: 38, trailing: 12), highlighted: highlighted, prominent: prominent, tint: tint)
         case .trailing:
-            content.glassSurface(in: shape(leading: 12, trailing: 38), highlighted: highlighted, prominent: prominent)
+            content.glassSurface(in: shape(leading: 12, trailing: 38), highlighted: highlighted, prominent: prominent, tint: tint)
         }
     }
 

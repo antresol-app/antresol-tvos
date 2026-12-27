@@ -31,11 +31,61 @@ extension RankedOffer {
     }
 }
 
+extension OfferInstead {
+    /// «Play online · <voice>».
+    var title: String {
+        [String(localized: "Play online", bundle: .localized), offer.soundText].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// «Play online · <voice>» beside a slow start: after `mainAfter` without a picture it is the accent pill, and takes
+/// the focus unless the viewer moved it meanwhile. Nothing starts by itself.
+struct InsteadButton: View {
+    let instead: OfferInstead
+    let action: () -> Void
+
+    @State private var main = false
+    @State private var moved = false
+    @State private var appeared = Date()
+    @FocusState private var focused: Bool
+
+    /// The focus still settles by itself this long after the button comes up.
+    private static let settle: TimeInterval = 1
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                Text(verbatim: instead.title)
+                    .lineLimit(1)
+                    .frame(maxWidth: Theme.Layout.pillDetailWidth)
+            } icon: {
+                Image(systemName: "play.fill")
+            }
+        }
+        .buttonStyle(PillButtonStyle(kind: main ? .accent : .glass))
+        .fixedSize(horizontal: true, vertical: false)
+        .focused($focused)
+        .accessibilityIdentifier("offer.instead")
+        .onAppear { appeared = Date() }
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
+            if Date().timeIntervalSince(appeared) > Self.settle { moved = true }
+        }
+        .task(id: instead.since) {
+            let left = OfferInstead.mainAfter - Date().timeIntervalSince(instead.since)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            guard !Task.isCancelled else { return }
+            main = instead.isMain(at: Date())
+            if main && !moved { focused = true }
+        }
+    }
+}
+
 extension BestOffer {
     /// The line under «Play»: «4K HDR · Дубляж», with «“X” пока нет» before the sound when the series' habitual voice
     /// is not offered.
     var line: String {
-        detail(sound: \.soundText) { String(localized: "No “\($0)” yet", bundle: .localized) }
+        if searching { return String(localized: "Finding the best source…", bundle: .localized) }
+        return detail(sound: \.soundText) { String(localized: "No “\($0)” yet", bundle: .localized) }
     }
 
     /// The offers of a title's page, wired to the session, the ways and the player. `card`: the title's card for
@@ -60,17 +110,21 @@ extension BestOffer {
                 }
             },
             choice: { choices.choice(kind: $0.kind, tmdbId: $0.tmdbId) },
-            remember: { choices.remember($0, kind: $1.kind, tmdbId: $1.tmdbId) },
-            run: { row, subject, byHand, voices in
+            remember: { choice, target in
+                choices.remember(choice, kind: target.kind, tmdbId: target.tmdbId)
+                // a row picked by hand is the title's way too (its episodes, and «Play» without offers)
+                if case .offer(let row) = choice, let way = addons.way(addon: row.addonId, id: row.way) {
+                    addons.remember(way, for: target)
+                }
+            },
+            run: { row, subject, start in
                 var shown = card()
                 if let season = subject.target.season, let episode = subject.target.episode {
                     shown.subtitle = String(localized: "S\(season), E\(episode)", bundle: .localized)
                 }
-                // a row picked by hand is the title's way too (its episodes, and «Play» without offers)
-                if byHand { addons.remember(row.way, for: subject.target) }
                 return await addons.runOffer(
-                    WayLaunch(way: row.way, target: subject.target, card: shown), ref: row.offer.ref, byHand: byHand,
-                    voices: voices, appState: appState, playback: playback
+                    WayLaunch(way: row.way, target: subject.target, card: shown), ref: row.offer.ref, start: start,
+                    appState: appState, playback: playback
                 )
             },
             todayWay: { addons.menu(for: $0)?.defaultWay.id },

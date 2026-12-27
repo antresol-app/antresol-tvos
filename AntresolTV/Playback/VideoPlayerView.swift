@@ -465,6 +465,9 @@ struct PlaybackErrorView: View {
     /// What could not play, when it is not the card itself (a trailer's name).
     var title: String?
     let message: String
+    /// A slow start that failed: the stream offered instead.
+    var instead: OfferInstead?
+    var takeInstead: (OfferInstead) -> Void = { _ in }
     let retry: () -> Void
     let close: () -> Void
 
@@ -491,6 +494,9 @@ struct PlaybackErrorView: View {
                         Label("Try Again", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(PillButtonStyle(kind: .primary))
+                    if let instead {
+                        InsteadButton(instead: instead) { takeInstead(instead) }
+                    }
                     Button(action: close) {
                         Text("Close")
                     }

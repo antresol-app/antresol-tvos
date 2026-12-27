@@ -99,7 +99,7 @@ private struct WayPlayButtons: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Play")
                             if let line = offers?.line, !line.isEmpty {
-                                Text(verbatim: line)
+                                OfferDetailLine(line: line, gives: offers?.missingVoice ?? "")
                                     .font(Theme.Typography.eyebrow)
                                     .opacity(Theme.Colors.pillDetail)
                                     .lineLimit(1)
@@ -145,7 +145,10 @@ private struct WayPlayButtons: View {
             Button(action: showOffers) { chevron }
         } else {
             Menu {
-                WayMenuItems(menu: menu, target: target, card: card, picked: { offers?.chose(way: $0.id) })
+                WayMenuItems(
+                    menu: menu, target: target, card: card, picked: { offers?.chose(way: $0.id) },
+                    chooses: { offers?.stopWaiting() }
+                )
             } label: {
                 chevron
             }
@@ -155,6 +158,25 @@ private struct WayPlayButtons: View {
     private var chevron: some View {
         Image(systemName: "chevron.down")
             .font(Theme.Typography.glyphXLarge)
+    }
+}
+
+/// The second line of «Play»: one line, cut at its end; `gives`, a part of it (a long voice name), gives way in its
+/// middle first, so what follows it stays in sight.
+struct OfferDetailLine: View {
+    let line: String
+    let gives: String
+
+    var body: some View {
+        if !gives.isEmpty, let at = line.range(of: gives) {
+            HStack(spacing: 0) {
+                Text(verbatim: String(line[..<at.lowerBound]))
+                Text(verbatim: gives).truncationMode(.middle).layoutPriority(-1)
+                Text(verbatim: String(line[at.upperBound...]))
+            }
+        } else {
+            Text(verbatim: line)
+        }
     }
 }
 
@@ -168,6 +190,8 @@ struct WayMenuItems: View {
     var includesPlay = false
     /// A row of the menu was picked: a way chosen by hand.
     var picked: (AddonWay) -> Void = { _ in }
+    /// «Audio & quality…» was chosen: the steps decide now.
+    var chooses: () -> Void = {}
 
     @Environment(AppState.self) private var appState
     @Environment(AddonWays.self) private var addons
@@ -189,6 +213,7 @@ struct WayMenuItems: View {
         }
         Divider()
         Button {
+            chooses()
             start(menu.defaultWay, choose: true)
         } label: {
             Label("Audio & quality…", systemImage: WayIcon.list.symbolName)
