@@ -113,7 +113,7 @@ jobs:
             reducemotion: true
           - shard: 3
             plain: -only-testing:AntresolTVUITests/ProfileSwitchUITests
-            groups: family signin
+            groups: family signin offers
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode

@@ -293,7 +293,8 @@ public enum WayStatePolling {
 public struct WayStepRequest: Encodable, Hashable, Sendable {
     public var way: String
     public var kind: String
-    public var tmdbId: Int
+    /// Left out for a title the server has none of (an entry of a catalogue, played by its ref).
+    public var tmdbId: Int?
     public var season: Int?
     public var episode: Int?
     /// From the row chosen in the previous step; none for the first step.
@@ -302,7 +303,7 @@ public struct WayStepRequest: Encodable, Hashable, Sendable {
     public init(way: String, target: WayTarget, ref: String? = nil) {
         self.way = way
         self.kind = target.kind
-        self.tmdbId = target.tmdbId
+        self.tmdbId = target.tmdbId > 0 ? target.tmdbId : nil
         self.season = target.season
         self.episode = target.episode
         self.ref = ref
@@ -313,7 +314,8 @@ public struct WayStepRequest: Encodable, Hashable, Sendable {
 public struct WayRunRequest: Encodable, Hashable, Sendable {
     public var way: String
     public var kind: String
-    public var tmdbId: Int
+    /// Left out for a title the server has none of (an entry of a catalogue, played by its ref).
+    public var tmdbId: Int?
     public var season: Int?
     public var episode: Int?
     public var ref: String?
@@ -335,7 +337,7 @@ public struct WayRunRequest: Encodable, Hashable, Sendable {
     ) {
         self.way = way
         self.kind = target.kind
-        self.tmdbId = target.tmdbId
+        self.tmdbId = target.tmdbId > 0 ? target.tmdbId : nil
         self.season = target.season
         self.episode = target.episode
         self.ref = ref
@@ -367,7 +369,8 @@ public struct WayProgressUpdate: Encodable, Hashable, Sendable {
     public var session: String
     public var way: String
     public var kind: String
-    public var tmdbId: Int
+    /// Left out for a title the server has none of (an entry of a catalogue, played by its ref).
+    public var tmdbId: Int?
     public var season: Int?
     public var episode: Int?
     public var positionMs: Int
@@ -378,7 +381,7 @@ public struct WayProgressUpdate: Encodable, Hashable, Sendable {
         self.session = session
         self.way = way
         self.kind = target.kind
-        self.tmdbId = target.tmdbId
+        self.tmdbId = target.tmdbId > 0 ? target.tmdbId : nil
         self.season = target.season
         self.episode = target.episode
         self.positionMs = positionMs

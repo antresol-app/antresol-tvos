@@ -42,9 +42,9 @@ final class WaySheetModel {
         return nil
     }
 
-    /// The first step.
+    /// The first step (from the launch's own ref, for an entry no title fits).
     func begin(appState: AppState, addons: AddonWays) {
-        ask(ref: nil, appState: appState, addons: addons)
+        ask(ref: launch.ref, appState: appState, addons: addons)
     }
 
     /// Asks again after a failure.

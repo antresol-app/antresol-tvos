@@ -448,7 +448,12 @@
 "%@ has no password — confirm on the phone" = "%@ — без пароля, подтвердите на телефоне";
 "The phone approved another profile. Try again." = "Телефон подтвердил другой профиль. Попробуйте снова.";
 
-// A title's offers
+// A title's offers and the addons' catalogues
+"Library" = "Медиатека";
+"All Genres" = "Все жанры";
+"Show Section" = "Показать";
+"The catalogue is empty." = "В каталоге пока пусто.";
+"Try another genre." = "Выберите другой жанр.";
 "Dubbed" = "Дубляж";
 "Multi-voice" = "Многоголосый";
 "Single voice" = "Одноголосый";

@@ -51,6 +51,8 @@ struct MusicView: View {
 struct PageHeader<Accessory: View>: View {
     let title: LocalizedStringKey
     var count: String = ""
+    /// A switch beside the title (the library or a catalogue).
+    var switcher: AnyView?
     @ViewBuilder let accessory: () -> Accessory
 
     var body: some View {
@@ -67,6 +69,10 @@ struct PageHeader<Accessory: View>: View {
                         .foregroundStyle(Theme.Colors.label3)
                         .lineLimit(1)
                 }
+            }
+            if let switcher {
+                switcher
+                    .padding(.leading, 16)
             }
             Spacer(minLength: 40)
             accessory()

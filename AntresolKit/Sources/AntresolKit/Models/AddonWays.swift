@@ -102,14 +102,17 @@ public struct AppInfo: Decodable, Hashable, Sendable {
     /// In the order they are shown.
     public var ways: [AppWay]
     public var search: AppSearch?
+    /// The addon's own catalogue of films and shows, if it has one.
+    public var catalog: AppCatalog?
 
-    public init(v: Int = AppInfo.supportedVersion, ways: [AppWay] = [], search: AppSearch? = nil) {
+    public init(v: Int = AppInfo.supportedVersion, ways: [AppWay] = [], search: AppSearch? = nil, catalog: AppCatalog? = nil) {
         self.v = v
         self.ways = ways
         self.search = search
+        self.catalog = catalog
     }
 
-    enum CodingKeys: String, CodingKey { case v, ways, search }
+    enum CodingKeys: String, CodingKey { case v, ways, search, catalog }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -123,6 +126,8 @@ public struct AppInfo: Decodable, Hashable, Sendable {
         ways = entries.compactMap(\.value).filter { seen.insert($0.id).inserted }
         let found: AppSearch? = c.optional(.search)
         search = found.flatMap { $0.label.isEmpty ? nil : $0 }
+        let listed: AppCatalog? = c.optional(.catalog)
+        catalog = listed.flatMap { $0.label.isEmpty || $0.kinds.isEmpty ? nil : $0 }
     }
 }
 
@@ -199,15 +204,22 @@ public struct AddonSearch: Hashable, Identifiable, Sendable {
 public struct AddonCatalogSnapshot: Hashable, Sendable {
     public var ways: [AddonWay]
     public var searches: [AddonSearch]
+    public var catalogs: [AddonCatalogEntry]
 
-    public init(ways: [AddonWay] = [], searches: [AddonSearch] = []) {
+    public init(ways: [AddonWay] = [], searches: [AddonSearch] = [], catalogs: [AddonCatalogEntry] = []) {
         self.ways = ways
         self.searches = searches
+        self.catalogs = catalogs
     }
 
     public static let empty = AddonCatalogSnapshot()
 
-    public var isEmpty: Bool { ways.isEmpty && searches.isEmpty }
+    public var isEmpty: Bool { ways.isEmpty && searches.isEmpty && catalogs.isEmpty }
+
+    /// The catalogues with titles of `kind` (`movie` or `series`), in the addons' order.
+    public func catalogs(kind: String) -> [AddonCatalogEntry] {
+        catalogs.filter { $0.kinds.contains(kind) }
+    }
 
     /// The ways offered for `target`, in order; only those of `role` when it is given.
     public func ways(for target: WayTarget, role: WayRole? = nil) -> [AddonWay] {
@@ -221,7 +233,10 @@ public struct AddonCatalogSnapshot: Hashable, Sendable {
         let ordered = infos.filter { seen.insert($0.addonId).inserted }.sorted { $0.addonId < $1.addonId }
         return AddonCatalogSnapshot(
             ways: ordered.flatMap { entry in entry.info.ways.map { AddonWay(addonId: entry.addonId, way: $0) } },
-            searches: ordered.compactMap { entry in entry.info.search.map { AddonSearch(addonId: entry.addonId, label: $0.label) } }
+            searches: ordered.compactMap { entry in entry.info.search.map { AddonSearch(addonId: entry.addonId, label: $0.label) } },
+            catalogs: ordered.compactMap { entry in
+                entry.info.catalog.map { AddonCatalogEntry(addonId: entry.addonId, label: $0.label, kinds: $0.kinds) }
+            }
         )
     }
 }

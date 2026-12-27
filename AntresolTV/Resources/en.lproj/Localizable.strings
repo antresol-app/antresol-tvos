@@ -448,7 +448,12 @@
 "%@ has no password — confirm on the phone" = "%@ has no password — confirm on the phone";
 "The phone approved another profile. Try again." = "The phone approved another profile. Try again.";
 
-// A title's offers
+// A title's offers and the addons' catalogues
+"Library" = "Library";
+"All Genres" = "All Genres";
+"Show Section" = "Show";
+"The catalogue is empty." = "The catalogue is empty.";
+"Try another genre." = "Try another genre.";
 "Dubbed" = "Dubbed";
 "Multi-voice" = "Multi-voice";
 "Single voice" = "Single voice";

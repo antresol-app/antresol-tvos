@@ -9,6 +9,8 @@ struct WayLaunch: Identifiable, Hashable {
     let way: AddonWay
     let target: WayTarget
     let card: Card
+    /// Where the chooser starts, for an entry of a catalogue no title fits (`target.tmdbId` 0); else nil.
+    var ref: String?
 }
 
 /// A title off the library that a page opens by its TMDB id: what a search result of an addon
@@ -26,6 +28,14 @@ struct TitleRef: Hashable {
         title = found.title
         year = found.year
         poster = found.poster
+    }
+
+    init(kind: String, tmdbId: Int, title: String, year: Int?, poster: String) {
+        self.kind = kind
+        self.tmdbId = tmdbId
+        self.title = title
+        self.year = year
+        self.poster = poster
     }
 
     /// The page of an online card of Home (a title off the library with a TMDB id); nil for any other card.
@@ -79,6 +89,9 @@ final class AddonWays {
     @ObservationIgnored private weak var catalogClient: APIClient?
     @ObservationIgnored private var lastLoad: Date?
 
+    /// The catalogue picked beside a page's title (`movie`, `series`), by addon; none: the library. Kept while the
+    /// app runs.
+    var catalogChoice: [String: String] = [:]
     /// The last run made from the chooser: a way chosen by hand, which a title page's offers take note of.
     private(set) var chooserRun: ChooserRun?
 
@@ -94,6 +107,16 @@ final class AddonWays {
     /// The ways offered for `target`, in order.
     func ways(for target: WayTarget, role: WayRole? = nil) -> [AddonWay] {
         snapshot.ways(for: target, role: role)
+    }
+
+    /// The catalogues with titles of `kind`.
+    func catalogs(_ kind: String) -> [AddonCatalogEntry] {
+        snapshot.catalogs(kind: kind)
+    }
+
+    /// The addon's way `wayId`, whatever it is offered for.
+    func way(addon: String, id wayId: String) -> AddonWay? {
+        snapshot.ways.first { $0.addonId == addon && $0.way.id == wayId }
     }
 
     func ranFromChooser(_ launch: WayLaunch) {

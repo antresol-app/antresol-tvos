@@ -64,6 +64,7 @@ run() {
 
 run family --family ANTRESOL_MOCK_FAMILY=1 FamilyUITests
 run logos --logos ANTRESOL_MOCK_LOGOS=1 TitleLogoUITests
+run offers "--addons --offers --catalog" ANTRESOL_MOCK_OFFERS=1 OffersUITests
 run anime --anime ANTRESOL_MOCK_ANIME=1 AnimeSeasonUITests
 run requests --requests ANTRESOL_MOCK_REQUESTS=1 RuntimeTests/testAKidAsksAParent RuntimeTests/testAKidAsksForAnAlbum
 run addons --addons ANTRESOL_MOCK_ADDONS=1 RuntimeTests/testAddonWays RuntimeTests/testSearchOpensATitleTheLibraryLacks RuntimeTests/testNoAddonWaysForAKid RuntimeTests/testChooserLayout

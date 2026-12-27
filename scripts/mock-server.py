@@ -103,7 +103,9 @@ come with `animeSeasons` (core 0.8.55): two seasons of the anime's own over TMDB
 «View» (As Released | As on TMDB) above the season pill; TMDB's season 2 is in none of them (Season 2 on TMDB).
 
 With `--offers` (and `--addons`) `POST /api/title/…/offers` answers with six ranked offers, long words among
-them; without it the call is 404, as on an older server.
+them; without it the call is 404, as on an older server. With `--catalog` (and `--addons`) `alpha` has a
+catalogue of its own: sections, 27 genres, pages of 30 with an empty one, a genre that fills slowly, one with
+nothing and one that fails.
 
 With `--logos` the film 19 (a wide logo), the series 2 (a stacked one) and the addons' sample film 603 carry a title logo
 (`logo`, on Home's cards, the item pages and the title page), a transparent PNG from `scripts/fixtures/logos`; the clip 22
@@ -685,6 +687,72 @@ def mock_offers(russian):
     ]
 
 
+# With `--catalog`: alpha's own catalogue, in pages of 30 with an empty one in the middle. Its `sorts` are
+# sections. The genre «Crime» brings two titles on every other page, «Documentary» has nothing, «Western» answers 502.
+CATALOG_TITLES = [
+    ("The Extraordinarily Long Chronicle of a Lighthouse Keeper Who Would Not Go Home", "Необычайно долгая хроника смотрителя маяка, который не хотел уезжать домой"),
+    ("Paper Boats", "Бумажные кораблики"), ("Quiet Harbour", "Тихая гавань"), ("The Glass Orchard", "Стеклянный сад"),
+    ("Northern Line", "Северная ветка"), ("A Winter in Two Parts", "Зима в двух частях"), ("Salt", "Соль"),
+]
+CATALOG_GENRES = [
+    ("g1", "Drama", "Драмы"), ("g2", "Science Fiction & Fantasy", "Научная фантастика и фэнтези"),
+    ("thin", "Crime", "Криминальные"), ("empty", "Documentary", "Документальные"), ("fail", "Western", "Вестерны"),
+] + [(f"x{index}", en, ru) for index, (en, ru) in enumerate([
+    ("Action", "Боевики"), ("Adventure", "Приключения"), ("Animation", "Анимация"), ("Biography", "Биографии"),
+    ("Comedy", "Комедии"), ("Family", "Семейные"), ("Fantasy", "Фэнтези"), ("History", "Исторические"),
+    ("Horror", "Ужасы"), ("Music", "Музыкальные"), ("Musical", "Мюзиклы"), ("Mystery", "Детективы"),
+    ("Romance", "Мелодрамы"), ("Short", "Короткометражки"), ("Sport", "Спортивные"), ("Thriller", "Триллеры"),
+    ("War", "Военные"), ("Film-Noir", "Нуар"), ("Reality", "Реалити-шоу"), ("Talk Show", "Ток-шоу"),
+    ("Game Show", "Игровые шоу"), ("News", "Новости")])]
+CATALOG_SECTIONS = [
+    ("c1", "Films", "Фильмы"), ("c2", "Cartoons", "Мультфильмы"), ("c3", "3D", "3D"),
+    ("c4", "Turkish Series", "Сериалы Турции"), ("c5", "Happy New Year!", "С наступающим!"),
+]
+
+
+def catalog_request(server, rest, query, data):
+    russian = getattr(server, "russian", False)
+    say = (lambda en, ru: ru if russian else en)
+    params = urllib.parse.parse_qs(query)
+    one = lambda name: (params.get(name) or [None])[0]
+    if rest == "app/catalog":
+        listed = lambda rows: [{"id": ident, "label": say(en, ru)} for ident, en, ru in rows]
+        return 200, {"genres": listed(CATALOG_GENRES), "sorts": listed(CATALOG_SECTIONS),
+                     "genreSorts": listed(CATALOG_SECTIONS[:2])}
+    if rest == "app/catalog/items":
+        if one("genre") == "fail":
+            return 502, {"error": say("The provider did not answer. Try again in a minute.", "Провайдер не ответил. Повторите через минуту.")}
+        if one("genre") == "empty":
+            return 200, {"items": []}
+        page = int(one("cursor") or 0)
+        if one("genre") == "thin":
+            time.sleep(0.5)
+            indexes = [page, page + 1] if page % 2 == 0 else []
+            last = 39
+        else:
+            if page == 1:
+                return 200, {"items": [], "cursor": "2"}
+            indexes = range(page * 30, page * 30 + 30)
+            last = 4
+        items = []
+        for index in indexes:
+            name = CATALOG_TITLES[index % len(CATALOG_TITLES)][1 if russian else 0]
+            number = index // len(CATALOG_TITLES)
+            poster = ["100", "101", "2", "19", "26"][index % 5]
+            items.append({"ref": f"t:{index}", "title": name if not number else f"{name} {number + 1}", "year": 2024 - index % 9,
+                          "poster": f"/api/images/local/{poster}/poster", "badges": ["4K"] if index % 3 == 0 else []})
+        answer = {"items": items}
+        if page < last:
+            answer["cursor"] = str(page + 1)
+        return 200, answer
+    if rest == "app/catalog/open":
+        # the second entry of a row is one no title certainly fits
+        if data.get("ref") == "t:1":
+            return 200, {"way": "go", "ref": "mirror-1"}
+        return 200, {"tmdbId": 603 if data.get("kind") == "movie" else 5555}
+    return 404, {"error": "Not found"}
+
+
 def addon_play(session):
     return {"mode": "alpha", "kind": "mp4", "url": f"/api/addons/alpha/x/media/{session}/clip.mp4", "startSec": 0,
             "durationMs": 0, "audio": [], "audioIndex": -1,
@@ -705,7 +773,12 @@ def addon_request(server, method, path, query, body):
         addon, rest = match.groups()
         data = json.loads(body) if body else {}
         if method == "GET" and rest == "app":
+            if addon == "alpha" and getattr(server, "catalog", False):
+                label = "Провайдер" if getattr(server, "russian", False) else "Provider"
+                return 200, dict(ADDON_APP[addon], catalog={"label": label, "kinds": ["movie", "series"]})
             return 200, ADDON_APP[addon]
+        if addon == "alpha" and rest.startswith("app/catalog") and getattr(server, "catalog", False):
+            return catalog_request(server, rest, query, data)
         if method == "GET" and rest == "app/search":
             return 200, {"titles": ADDON_TITLES[addon]}
         if method == "POST" and rest == "app/step":
@@ -1800,6 +1873,7 @@ def main():
     parser.add_argument("--anime", action="store_true", help="the test shows' episode lists come with an anime's own seasons (animeSeasons)")
     parser.add_argument("--logos", action="store_true", help="the film 19, the series 2 and the addons' sample film carry a title logo; every other title none")
     parser.add_argument("--offers", action="store_true", help="with --addons: POST /api/title/…/offers answers with ranked offers (else 404, an older server)")
+    parser.add_argument("--catalog", action="store_true", help="with --addons: the addon alpha has a catalogue of its own")
     parser.add_argument("--channels", type=int, default=0, help="the main port's channel list has this many channels (for screenshots)")
     args = parser.parse_args()
     pairing = ThreadingHTTPServer(("127.0.0.1", args.port + 1), Handler)
@@ -1815,7 +1889,7 @@ def main():
     pairing.requests, pairing.request_state = args.requests, new_request_state()
     pairing.family, pairing.family_state = args.family, new_family_state()
     pairing.anime = args.anime
-    pairing.offers = args.offers
+    pairing.offers, pairing.catalog = args.offers, args.catalog
     pairing.logos = args.logos
     # «Вход на ТВ»: `MOCK_TV_REMEMBER` unset is an older core (404), "0" «Спрашивать», "1" «Помнить всех».
     remember = os.environ.get("MOCK_TV_REMEMBER")
@@ -1830,7 +1904,7 @@ def main():
     main_server.requests, main_server.request_state = args.requests, new_request_state()
     main_server.family, main_server.family_state = args.family, new_family_state()
     main_server.anime = args.anime
-    main_server.offers = args.offers
+    main_server.offers, main_server.catalog = args.offers, args.catalog
     main_server.logos = args.logos
     main_server.history = new_history_state()
     main_server.serve_forever()

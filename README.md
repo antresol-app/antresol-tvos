@@ -315,6 +315,8 @@ xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'pla
 - `testAKidAsksAParent` and `testAKidAsksForAnAlbum` need the mock with `--requests` (the kid profile may ask a parent
   for titles; `POST /mock/decide/<id>/<status>` answers a request on the second port) and `TEST_RUNNER_ANTRESOL_MOCK_REQUESTS=1`;
   they skip themselves otherwise.
+- `OffersUITests` need the mock with `--addons --offers --catalog` (an addon's catalogue beside the library, and ranked
+  offers on a title the library lacks) and `TEST_RUNNER_ANTRESOL_MOCK_OFFERS=1`; they skip themselves otherwise.
 - `TitleLogoUITests` need the mock with `--logos` (the film 19 and the series 2 have a title logo, the clip 22 has none, the
   film 1's does not load and the film 26's takes 6 s) and `TEST_RUNNER_ANTRESOL_MOCK_LOGOS=1`; they skip themselves otherwise.
   `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG.
