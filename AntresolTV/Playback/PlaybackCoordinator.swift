@@ -75,6 +75,9 @@ final class PlaybackCoordinator {
         let launch: WayLaunch
         let source: Source
         let run: WayRunRequest
+        /// The viewer picked this voice, and what there was to choose from (`WayProgressUpdate`).
+        var byHand = false
+        var voices: [String] = []
     }
 
     /// The request the player is showing, if any.
@@ -126,8 +129,8 @@ final class PlaybackCoordinator {
     }
 
     /// Opens the player of a stream an addon's way started.
-    func playWay(_ launch: WayLaunch, source: WayRequest.Source, run: WayRunRequest) {
-        presentedWay = WayRequest(launch: launch, source: source, run: run)
+    func playWay(_ launch: WayLaunch, source: WayRequest.Source, run: WayRunRequest, byHand: Bool = false, voices: [String] = []) {
+        presentedWay = WayRequest(launch: launch, source: source, run: run, byHand: byHand, voices: voices)
     }
 
     /// Closes every player, so another can start («Продолжить на TV»'s «Watch» over a playing one).

@@ -376,8 +376,13 @@ public struct WayProgressUpdate: Encodable, Hashable, Sendable {
     public var positionMs: Int
     public var durationMs: Int
     public var finished: Bool?
+    /// The viewer picked this voice.
+    public var byHand: Bool?
+    /// The voices there were to choose from, when known.
+    public var voices: [String]?
 
-    public init(session: String, way: String, target: WayTarget, positionMs: Int, durationMs: Int, finished: Bool = false) {
+    public init(session: String, way: String, target: WayTarget, positionMs: Int, durationMs: Int, finished: Bool = false,
+                byHand: Bool = false, voices: [String] = []) {
         self.session = session
         self.way = way
         self.kind = target.kind
@@ -387,6 +392,8 @@ public struct WayProgressUpdate: Encodable, Hashable, Sendable {
         self.positionMs = positionMs
         self.durationMs = durationMs
         self.finished = finished ? true : nil
+        self.byHand = byHand ? true : nil
+        self.voices = voices.isEmpty ? nil : voices
     }
 }
 

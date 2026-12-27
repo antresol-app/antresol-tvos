@@ -98,7 +98,7 @@ private struct WayPlayButtons: View {
                     if isPlay {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Play")
-                            if let line = offers?.shown?.offer.summaryLine, !line.isEmpty {
+                            if let line = offers?.line, !line.isEmpty {
                                 Text(verbatim: line)
                                     .font(Theme.Typography.eyebrow)
                                     .opacity(Theme.Colors.pillDetail)

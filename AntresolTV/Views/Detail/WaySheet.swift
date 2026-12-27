@@ -131,7 +131,7 @@ final class WaySheetModel {
                 // The chooser goes first: a player cannot come up over a sheet still on screen.
                 addons.sheet = nil
                 await addons.sheetWatch.gone()
-                addons.finish(result, request: request, launch: launch, appState: appState, playback: playback)
+                addons.finish(result, request: request, launch: launch, byHand: true, appState: appState, playback: playback)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.isRunning = false

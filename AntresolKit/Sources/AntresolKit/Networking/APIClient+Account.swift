@@ -60,6 +60,11 @@ extension APIClient {
         try await send(.put, "/api/me/playback-prefs/auto-skip", json: [kind: on])
     }
 
+    /// `PUT /api/items/{id}/track-prefs`: the voice chosen in an episode, kept for its series.
+    public func rememberAudio(itemId: Int, _ choice: TrackChoice) async throws {
+        try await sendWithoutResponse(.put, "/api/items/\(itemId)/track-prefs", json: ["audio": choice])
+    }
+
     /// `POST /api/logout`: revokes the current token and forgets it.
     public func signOut() async throws {
         defer { token = nil }

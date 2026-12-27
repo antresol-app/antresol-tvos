@@ -41,6 +41,10 @@ public enum OfferPlan: Hashable, Sendable {
 public enum OfferRules {
     /// The rows the list draws at most.
     public static let maxRows = 6
+    /// How many streams one press of «Play» tries.
+    public static let maxStarts = 4
+    /// How many voices a playback report names at most.
+    public static let maxVoices = 100
 
     /// The offers some way here runs, in the server's order.
     public static func rows(_ offers: [RankedOffer], ways: [AddonWay]) -> [OfferRow] {
@@ -70,9 +74,11 @@ public enum OfferRules {
     }
 
     /// What a press does. A choice by hand wins: the offer picked for the title, or a way picked for it (today's
-    /// run of that way). A title already watched in (`started`, nil while that is asked) goes on as before. Else
-    /// the best offer. `asking`: an answer may still come or grow.
-    public static func plan(rows: [OfferRow], asking: Bool, choice: TitleChoice?, started: Bool?) -> OfferPlan {
+    /// run of that way). A title already watched in (`started`, nil while that is asked) goes on as before, unless
+    /// that run's way (`today`, an `AddonWay.id`) has no stream while another one does. Else the best offer.
+    /// `asking`: an answer may still come or grow.
+    public static func plan(rows: [OfferRow], asking: Bool, choice: TitleChoice?, started: Bool?,
+                            today: String? = nil) -> OfferPlan {
         switch choice {
         case .offer(let chosen):
             if let row = find(chosen, in: rows) { return .start(row) }
@@ -82,7 +88,14 @@ public enum OfferRules {
         case nil:
             break
         }
-        if started == true { return .today }
+        if started == true {
+            if let stream = rows.first(where: { !$0.offer.prepares }), todayFetches(today, rows: rows, asking: asking) {
+                return .start(stream)
+            }
+            // its way may still offer a stream
+            let unsure = asking && today != nil && !rows.contains { $0.way.id == today }
+            return unsure ? .wait(nil) : .today
+        }
         // nothing to rank and nothing more to come: nothing to wait for either
         guard let best = rows.first else { return asking ? .wait(nil) : .today }
         if started == nil { return .wait(nil) }
@@ -91,12 +104,29 @@ public enum OfferRules {
         return .start(best)
     }
 
-    /// What an automatic start that failed tries once: the next offer that starts at once.
-    public static func fallback(after row: OfferRow, in rows: [OfferRow]) -> OfferRow? {
-        guard let at = rows.firstIndex(where: { $0.offer.addonId == row.offer.addonId && $0.offer.ref == row.offer.ref }) else {
-            return rows.first { !$0.offer.prepares && $0.offer.ref != row.offer.ref }
+    /// Whether today's run of the way `today` would only start a long fetch, or find nothing: every offer of it has
+    /// to be fetched first, or it has none and no more are coming.
+    public static func todayFetches(_ today: String?, rows: [OfferRow], asking: Bool) -> Bool {
+        guard let today else { return false }
+        let theirs = rows.filter { $0.way.id == today }
+        return theirs.isEmpty ? !asking : theirs.allSatisfy(\.offer.prepares)
+    }
+
+    /// The stream to try after the ones that failed: the best one left that starts at once, of an addon that has
+    /// not failed when that one has a stream of at least the same resolution class.
+    public static func next(after tried: [OfferRow], in rows: [OfferRow]) -> OfferRow? {
+        let left = rows.filter { row in
+            !row.offer.prepares && !tried.contains { $0.offer.addonId == row.offer.addonId && $0.offer.ref == row.offer.ref }
         }
-        return rows[(at + 1)...].first { !$0.offer.prepares }
+        guard let best = left.first else { return nil }
+        let failed = Set(tried.map(\.offer.addonId))
+        return left.first { $0.offer.resolution >= best.offer.resolution && !failed.contains($0.offer.addonId) } ?? best
+    }
+
+    /// The names of the voices there are to choose from.
+    public static func voices(_ rows: [OfferRow]) -> [String] {
+        var seen = Set<String>()
+        return Array(rows.map(\.offer.voice).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(maxVoices))
     }
 
     /// One episode of a show's guide, as far as the offers need it.

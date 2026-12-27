@@ -60,6 +60,7 @@ final class VideoPlayerModel {
     private var client: APIClient? { appState?.client }
 
     private var item: ItemDetail?
+    private var rememberTask: Task<Void, Never>?
     private var file: FileInfo?
     private var session: VideoPlaybackSession?
     private var reporter: PlaybackProgressReporter?
@@ -272,11 +273,23 @@ final class VideoPlayerModel {
     func selectAudio(_ index: Int) {
         guard index != menus.audioIndex, let track = menus.audio.first(where: { $0.index == index }) else { return }
         preferences.audioLanguage = TrackLabels.normalizedLanguage(track.language)
+        remember(TrackChoice(track))
         // A voice-over file beside the video (or its cleaned version) is asked for by its
         // id too: a file added meanwhile shifts the 2000+ positions.
         requestOptions {
             $0.audioIndex = index
             $0.audioSrc = track.external ? track.src : nil
+        }
+    }
+
+    /// The voice chosen in an episode is kept for its series on the server, one after another.
+    private func remember(_ choice: TrackChoice) {
+        guard let client, let item, item.kind == .episode else { return }
+        let previous = rememberTask
+        rememberTask = Task {
+            await previous?.value
+            // an older server keeps none: nothing to say
+            try? await client.rememberAudio(itemId: item.id, choice)
         }
     }
 

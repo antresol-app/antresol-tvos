@@ -56,6 +56,9 @@ final class OfferWorld {
     var continueHas = false
     var choices: [TitleChoice] = []
     var runs: [(ref: String, byHand: Bool)] = []
+    var voices: [[String]] = []
+    var todayWay: String?
+    var said: [String?] = []
     var failing = Set<String>()
     var stops = false
     var todays = 0
@@ -78,10 +81,13 @@ final class OfferWorld {
             inContinue: { _ in self.continueHas },
             choice: { _ in self.choices.last },
             remember: { choice, _ in self.choices.append(choice) },
-            run: { row, _, byHand in
+            run: { row, _, byHand, voices in
                 self.runs.append((row.offer.ref, byHand))
-                return self.failing.contains(row.offer.ref) ? .failed(stop: self.stops) : .started
+                self.voices.append(voices)
+                return self.failing.contains(row.offer.ref) ? .failed(stop: self.stops, words: "no \(row.offer.ref)") : .started
             },
+            todayWay: { _ in self.todayWay },
+            say: { self.said.append($0) },
             now: { self.clock.now },
             sleep: { try await self.clock.sleep($0) }
         )
@@ -261,23 +267,100 @@ final class BestOfferTests: XCTestCase {
         XCTAssertEqual(model.rows.count, 1)
     }
 
-    func testAFailedAutomaticStartTriesTheNextStreamOnceThenToday() async {
+    func testAFailedAutomaticStartTriesMoreStreamsFourInAllThenToday() async {
         let world = OfferWorld()
-        world.answers = [OffersAnswer(offers: [offer("a"), offer("fetch", start: "prepare"), offer("b", voice: "B"), offer("c", voice: "C")])]
-        world.failing = ["a"]
+        world.answers = [OffersAnswer(offers: [
+            offer("a"), offer("fetch", start: "prepare"), offer("b", voice: "B"), offer("c", voice: "C"), offer("d", voice: "D"),
+            offer("e", voice: "E"),
+        ])]
+        world.failing = ["a", "b"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["a", "b", "c"])
+        XCTAssertEqual(world.todays, 0)
+        world.runs = []
+        world.failing = ["a", "b", "c", "d", "e"]
+        world.press(model)
+        await world.clock.settle()
+        // four starts in all, never the one that has to be fetched
+        XCTAssertEqual(world.runs.map(\.ref), ["a", "b", "c", "d"])
+        XCTAssertFalse(world.runs.contains { $0.byHand })
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertTrue(world.said.isEmpty)
+        XCTAssertFalse(model.busy)
+    }
+
+    func testAllFailedAndTodaysRunWouldFetchShowsTheFailure() async {
+        let world = OfferWorld()
+        // today's way (the remembered one) only has a title to fetch
+        world.todayWay = "beta/view"
+        world.answers = [OffersAnswer(offers: [offer("a"), offer("fetch", addon: "beta", start: "prepare"), offer("b", voice: "B")])]
+        world.failing = ["a", "b"]
         let model = world.model()
         await world.clock.advance(1)
         world.press(model)
         await world.clock.settle()
         XCTAssertEqual(world.runs.map(\.ref), ["a", "b"])
         XCTAssertEqual(world.todays, 0)
-        world.runs = []
-        world.failing = ["a", "b"]
+        XCTAssertEqual(world.said, ["no a"])
+        XCTAssertFalse(model.busy)
+    }
+
+    func testABegunTitleWhoseWayHasNoStreamTakesAnotherOnes() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.todayWay = "beta/view"
+        world.answers = [
+            OffersAnswer(offers: [offer("a")], more: true),
+            OffersAnswer(offers: [offer("a"), offer("fetch", addon: "beta", start: "prepare")]),
+        ]
+        let model = world.model()
+        await world.clock.advance(1)
+        // its way may still offer a stream: the press waits
+        XCTAssertNil(model.shown)
         world.press(model)
         await world.clock.settle()
-        XCTAssertEqual(world.runs.map(\.ref), ["a", "b"])
-        XCTAssertEqual(world.todays, 1)
-        XCTAssertFalse(model.busy)
+        XCTAssertTrue(model.waiting)
+        await world.clock.advance(1.5)
+        XCTAssertEqual(world.runs.map(\.ref), ["a"])
+        XCTAssertEqual(world.todays, 0)
+    }
+
+    private func line(_ model: BestOffer) -> String {
+        model.detail(sound: \.voice) { "no \($0)" }
+    }
+
+    func testTheHabitualVoiceThatIsNotOfferedIsSaidBeforeTheOneThatPlays() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a", resolution: 2160, voice: "Dub"), offer("b", voice: "B"), offer("c", voice: "B")],
+                                      habit: VoiceHabit(voice: "Mine", here: false))]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(line(model), "4K · no Mine · Dub")
+        // a row picked by hand goes with the voices there were
+        model.pick(model.rows[1])
+        await world.clock.settle()
+        XCTAssertEqual(world.voices, [["Dub", "B"]])
+    }
+
+    func testABegunSeriesStillSaysTheVoiceIsNotThere() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [OffersAnswer(offers: [offer("a")], habit: VoiceHabit(voice: "Mine", here: false))]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertNil(model.shown)
+        XCTAssertEqual(line(model), "no Mine")
+    }
+
+    func testAHabitThatIsOfferedAddsNothing() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a")], habit: VoiceHabit(voice: "Dub", here: true))]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(line(model), "1080p · Dub")
     }
 
     func testAnErrorTheWholeAppAnswersTriesNothingElse() async {
@@ -415,6 +498,64 @@ final class OfferRulesTests: XCTestCase {
         XCTAssertNil(TitleChoices(defaults: defaults, scope: "2").choice(kind: "movie", tmdbId: 1))
         for id in 2...(TitleChoices.limit + 1) { mine.remember(.way("x"), kind: "movie", tmdbId: id) }
         XCTAssertNil(mine.choice(kind: "movie", tmdbId: 1))
+    }
+
+    func testTheNextStreamIsOfAnAddonThatHasNotFailedWhenItIsAsGood() {
+        let rows = OfferRules.rows([
+            offer("a", resolution: 2160), offer("a2", resolution: 1080, voice: "v2"), offer("b720", addon: "beta", resolution: 720),
+            offer("fetch", addon: "beta", resolution: 2160, start: "prepare"), offer("b", addon: "beta", resolution: 1080),
+        ], ways: ways)
+        func next(_ tried: [String]) -> String? {
+            OfferRules.next(after: rows.filter { tried.contains($0.offer.ref) }, in: rows)?.offer.ref
+        }
+        XCTAssertEqual(next(["a"]), "b")
+        // the other addon's best left is lower than the best one: the best one
+        XCTAssertEqual(next(["a", "b"]), "a2")
+        XCTAssertEqual(next(["b"]), "a")
+        XCTAssertNil(next(["a", "a2", "b", "b720"]))
+    }
+
+    func testTodaysRunFetchesWhenItsWayHasNoStream() {
+        let rows = OfferRules.rows([offer("a"), offer("fetch", addon: "beta", start: "prepare")], ways: ways)
+        XCTAssertFalse(OfferRules.todayFetches("alpha/go", rows: rows, asking: false))
+        XCTAssertTrue(OfferRules.todayFetches("beta/view", rows: rows, asking: true))
+        XCTAssertTrue(OfferRules.todayFetches("beta/view", rows: [], asking: false))
+        XCTAssertFalse(OfferRules.todayFetches("beta/view", rows: [], asking: true))
+        XCTAssertFalse(OfferRules.todayFetches(nil, rows: rows, asking: false))
+    }
+
+    func testTheHabitIsReadAndAnOlderServerSendsNone() throws {
+        let answer = try JSONDecoder().decode(OffersAnswer.self, from: Data(#"{"habit":{"voice":"X","here":false}}"#.utf8))
+        XCTAssertEqual(answer.habit, VoiceHabit(voice: "X", here: false))
+        for json in [#"{}"#, #"{"habit":null}"#, #"{"habit":{"voice":""}}"#, #"{"habit":3}"#] {
+            XCTAssertNil(try JSONDecoder().decode(OffersAnswer.self, from: Data(json.utf8)).habit, json)
+        }
+    }
+
+    func testThePositionSaysAVoicePickedByHand() throws {
+        let target = WayTarget(kind: "series", tmdbId: 7, inLibrary: false)
+        func sent(byHand: Bool, voices: [String]) throws -> [String: Any] {
+            let update = WayProgressUpdate(session: "s", way: "w", target: target, positionMs: 1, durationMs: 9,
+                                           byHand: byHand, voices: voices)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(update)) as? [String: Any])
+        }
+        let picked = try sent(byHand: true, voices: ["A", "B"])
+        XCTAssertEqual(picked["byHand"] as? Bool, true)
+        XCTAssertEqual(picked["voices"] as? [String], ["A", "B"])
+        let own = try sent(byHand: false, voices: [])
+        XCTAssertNil(own["byHand"])
+        XCTAssertNil(own["voices"])
+    }
+
+    func testAVoiceChosenInAnEpisodeIsKeptForItsSeries() async throws {
+        let transport = MockTransport { _ in .noContent }
+        let client = APIClient(baseURL: URL(string: "http://server.test")!, token: "t", transport: transport)
+        try await client.rememberAudio(itemId: 5, TrackChoice(AudioTrack(index: 2001, lang: "rus", title: "Studio", kind: "cleaned")))
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "PUT")
+        XCTAssertEqual(request.pathAndQuery, "/api/items/5/track-prefs")
+        let audio = try XCTUnwrap(request.bodyJSON?["audio"] as? [String: String])
+        XCTAssertEqual(audio, ["lang": "rus", "title": "Studio", "kind": "cleaned"])
     }
 
     func testTheAnswerDropsOnlyBrokenOffers() throws {

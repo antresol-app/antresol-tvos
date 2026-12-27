@@ -120,17 +120,39 @@ public struct RankedOffer: Decodable, Hashable, Sendable {
     var dynamic: String { dv ? "dv" : hdr ? "hdr" : "" }
 }
 
-/// The answer of the offers call. `more`: an addon is still looking, ask again.
+/// The voice-over the profile goes on with in a series. `here`: an offer is in it (true while an addon still looks).
+public struct VoiceHabit: Decodable, Hashable, Sendable {
+    public var voice: String
+    public var here: Bool
+
+    public init(voice: String, here: Bool) {
+        self.voice = voice
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey { case voice, here }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        voice = try c.decode(String.self, forKey: .voice)
+        here = c.value(.here, default: true)
+    }
+}
+
+/// The answer of the offers call. `more`: an addon is still looking, ask again. `habit`: absent for a movie, with
+/// no habit and on an older server.
 public struct OffersAnswer: Decodable, Hashable, Sendable {
     public var offers: [RankedOffer]
     public var more: Bool
+    public var habit: VoiceHabit?
 
-    public init(offers: [RankedOffer] = [], more: Bool = false) {
+    public init(offers: [RankedOffer] = [], more: Bool = false, habit: VoiceHabit? = nil) {
         self.offers = offers
         self.more = more
+        self.habit = habit
     }
 
-    private enum CodingKeys: String, CodingKey { case offers, more }
+    private enum CodingKeys: String, CodingKey { case offers, more, habit }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -138,6 +160,8 @@ public struct OffersAnswer: Decodable, Hashable, Sendable {
         let entries: [Lenient<RankedOffer>] = c.value(.offers, default: [])
         offers = entries.compactMap(\.value)
         more = c.value(.more, default: false)
+        let said: VoiceHabit? = c.optional(.habit)
+        habit = said?.voice.isEmpty == false ? said : nil
     }
 }
 

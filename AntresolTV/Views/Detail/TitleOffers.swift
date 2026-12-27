@@ -25,11 +25,6 @@ extension RankedOffer {
         }
     }
 
-    /// «4K HDR · Дубляж», the line under «Play»; "" when nothing of it is known.
-    var summaryLine: String {
-        [quality, soundText].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
     /// The quiet end of a row: where it comes from, or that it has to be fetched first.
     var sourceText: String {
         prepares ? String(localized: "needs preparing", bundle: .localized) : label
@@ -37,6 +32,12 @@ extension RankedOffer {
 }
 
 extension BestOffer {
+    /// The line under «Play»: «4K HDR · Дубляж», with «“X” пока нет» before the sound when the series' habitual voice
+    /// is not offered.
+    var line: String {
+        detail(sound: \.soundText) { String(localized: "No “\($0)” yet", bundle: .localized) }
+    }
+
     /// The offers of a title's page, wired to the session, the ways and the player. `card`: the title's card for
     /// the chooser and the player.
     static func page(
@@ -60,7 +61,7 @@ extension BestOffer {
             },
             choice: { choices.choice(kind: $0.kind, tmdbId: $0.tmdbId) },
             remember: { choices.remember($0, kind: $1.kind, tmdbId: $1.tmdbId) },
-            run: { row, subject, byHand in
+            run: { row, subject, byHand, voices in
                 var shown = card()
                 if let season = subject.target.season, let episode = subject.target.episode {
                     shown.subtitle = String(localized: "S\(season), E\(episode)", bundle: .localized)
@@ -69,9 +70,11 @@ extension BestOffer {
                 if byHand { addons.remember(row.way, for: subject.target) }
                 return await addons.runOffer(
                     WayLaunch(way: row.way, target: subject.target, card: shown), ref: row.offer.ref, byHand: byHand,
-                    appState: appState, playback: playback
+                    voices: voices, appState: appState, playback: playback
                 )
-            }
+            },
+            todayWay: { addons.menu(for: $0)?.defaultWay.id },
+            say: { appState.showNotice($0 ?? String(localized: "The server couldn't complete the request.", bundle: .localized)) }
         ))
     }
 }

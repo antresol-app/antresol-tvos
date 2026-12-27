@@ -1272,7 +1272,8 @@ progress: {path, every}, quality?: {options, current}, ref?}`, `{done: text}`, `
 ready: asked again every 1.5 s for up to 90 s), the answer being `/api/play`'s; progress is
 `PUT /api/play/input/{id}/progress {positionMs, durationMs, keepalive}`. `{play}` plays the addon's own
 stream: `url` with `?mk=` (§2.5); progress `PUT x/app/progress {session, way, kind, tmdbId, season?, episode?,
-positionMs, durationMs, finished?}` every `every` seconds, on pause and on close; `DELETE
+positionMs, durationMs, finished?, byHand?, voices?}` every `every` seconds, on pause and on close (`byHand`: the viewer
+picked this voice; `voices`: the names there were to choose from, when the app knows them); `DELETE
 x/app/play/{session}` on close; on a `410` from the media the same `run` is sent again with `refresh: true`.
 A `{play}` answer may list the stream's qualities, `quality: {options: [name], current: name}` (the names are the
 addon's own), and carry `ref`, which plays this very stream again. With two or more options and a `ref` the player

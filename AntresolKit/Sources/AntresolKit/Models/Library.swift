@@ -190,6 +190,20 @@ public struct FileInfo: Decodable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A voice chosen in a series, as `PUT /api/items/{id}/track-prefs` keeps it.
+public struct TrackChoice: Encodable, Hashable, Sendable {
+    public var lang: String
+    public var title: String
+    /// "cleaned": the voice was its cleaned version (nil: the track itself).
+    public var kind: String?
+
+    public init(_ track: AudioTrack) {
+        lang = track.lang
+        title = track.title
+        kind = track.isCleaned ? "cleaned" : nil
+    }
+}
+
 public struct AudioTrack: Decodable, Hashable, Identifiable, Sendable {
     /// ffprobe stream index; pass it as `audioIndex` to `/api/play`.
     public var index: Int

@@ -200,7 +200,8 @@ final class WayPlayerModel {
         // stream that is opened from a cancelled task never starts.
         Task {
             replacing = false
-            await switchStream(to: PlaybackCoordinator.WayRequest(launch: launch, source: source, run: run))
+            // a row of the chooser is the viewer's own pick
+            await switchStream(to: PlaybackCoordinator.WayRequest(launch: launch, source: source, run: run, byHand: true))
         }
     }
 
@@ -323,11 +324,13 @@ final class WayPlayerModel {
             let wayId = launch.way.way.id
             let target = launch.target
             let path = play.progress.path
+            let byHand = current.byHand, voices = current.voices
             reporter = PlaybackProgressReporter(interval: play.progress.every) { positionMs, durationMs, _ in
                 let finished = UpNext.isFinished(positionSec: Double(positionMs) / 1000, durationSec: Double(durationMs) / 1000)
                 try await client.wayProgress(
                     addon: addon, path: path,
-                    WayProgressUpdate(session: sessionId, way: wayId, target: target, positionMs: positionMs, durationMs: durationMs, finished: finished)
+                    WayProgressUpdate(session: sessionId, way: wayId, target: target, positionMs: positionMs, durationMs: durationMs,
+                                      finished: finished, byHand: byHand, voices: voices)
                 )
             }
         }

@@ -240,7 +240,9 @@ final class AddonWays {
 
     /// Runs an offer's `ref`, holding the one run slot. A row picked `byHand` shows why it did not start, or opens
     /// the chooser when the addon asks; a start made by itself leaves both to the next try.
-    func runOffer(_ launch: WayLaunch, ref: String, byHand: Bool, appState: AppState, playback: PlaybackCoordinator) async -> OfferStartEnd {
+    func runOffer(
+        _ launch: WayLaunch, ref: String, byHand: Bool, voices: [String], appState: AppState, playback: PlaybackCoordinator
+    ) async -> OfferStartEnd {
         let key = WayRunKey(wayId: launch.way.id, target: launch.target)
         guard runs.begin(key) else { return .failed(stop: true) }
         defer { runs.end(key) }
@@ -251,15 +253,18 @@ final class AddonWays {
                 sheet = launch
                 return .started
             }
-            finish(result, request: request, launch: launch, appState: appState, playback: playback)
+            finish(result, request: request, launch: launch, byHand: byHand, voices: voices, appState: appState, playback: playback)
             return .started
         } catch {
             let status = (error as? APIError)?.statusCode
             // the way is gone from the addon: look at what it offers again
             if status == 404 { Task { await load(using: appState, refresh: true) } }
             let stop = (error as? APIError)?.isAppWide ?? (error is CancellationError)
-            if byHand || stop { report(error, appState: appState) }
-            return .failed(stop: stop)
+            if byHand || stop {
+                report(error, appState: appState)
+                return .failed(stop: stop)
+            }
+            return .failed(stop: false, words: AppState.userMessage(for: error))
         }
     }
 
@@ -279,12 +284,16 @@ final class AddonWays {
 
     /// What a run's answer does: plays the stream, says what was done, or (for a quick run with no
     /// remembered choice) opens the chooser.
-    func finish(_ result: WayRunResult, request: WayRunRequest, launch: WayLaunch, appState: AppState, playback: PlaybackCoordinator) {
+    /// `byHand`, `voices`: the viewer picked this voice, and what there was to choose from, told with the position.
+    func finish(
+        _ result: WayRunResult, request: WayRunRequest, launch: WayLaunch, byHand: Bool = false, voices: [String] = [],
+        appState: AppState, playback: PlaybackCoordinator
+    ) {
         switch result {
         case .input(let id):
-            playback.playWay(launch, source: .input(id), run: request)
+            playback.playWay(launch, source: .input(id), run: request, byHand: byHand, voices: voices)
         case .play(let play):
-            playback.playWay(launch, source: .stream(play), run: request)
+            playback.playWay(launch, source: .stream(play), run: request, byHand: byHand, voices: voices)
         case .done(let text):
             if !text.isEmpty { appState.showNotice(text) }
             changed()

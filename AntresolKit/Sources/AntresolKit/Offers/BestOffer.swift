@@ -18,7 +18,8 @@ public struct OfferSubject: Hashable, Sendable {
 public enum OfferStartEnd: Sendable {
     case started
     /// It did not start. `stop`: nothing else is tried (the whole app answers this one, or the page is gone).
-    case failed(stop: Bool)
+    /// `words`: why, when nothing was shown yet.
+    case failed(stop: Bool, words: String? = nil)
 }
 
 /// What the offers of a page need of the app. Everything that leaves the device is here, so the rules can be
@@ -32,8 +33,13 @@ public struct OfferDependencies {
     public var inContinue: (_ target: WayTarget) async throws -> Bool
     public var choice: (_ target: WayTarget) -> TitleChoice?
     public var remember: (_ choice: TitleChoice, _ target: WayTarget) -> Void
-    /// Runs an offer. `byHand`: a row the viewer picked, whose failure is shown.
-    public var run: (_ row: OfferRow, _ subject: OfferSubject, _ byHand: Bool) async -> OfferStartEnd
+    /// Runs an offer. `byHand`: a row the viewer picked, whose failure is shown. `voices`: what there was to
+    /// choose from.
+    public var run: (_ row: OfferRow, _ subject: OfferSubject, _ byHand: Bool, _ voices: [String]) async -> OfferStartEnd
+    /// The way remembered for the title, the one today's run takes (`AddonWay.id`); nil: none was.
+    public var todayWay: (_ target: WayTarget) -> String?
+    /// Shows why a start failed (nil: in general words).
+    public var say: (_ words: String?) -> Void
     public var now: () -> Date
     public var sleep: (Duration) async throws -> Void
 
@@ -42,7 +48,9 @@ public struct OfferDependencies {
         offers: @escaping (WayTarget, OffersRequest) async throws -> OffersAnswer,
         inContinue: @escaping (WayTarget) async throws -> Bool,
         choice: @escaping (WayTarget) -> TitleChoice?, remember: @escaping (TitleChoice, WayTarget) -> Void,
-        run: @escaping (OfferRow, OfferSubject, Bool) async -> OfferStartEnd,
+        run: @escaping (OfferRow, OfferSubject, Bool, [String]) async -> OfferStartEnd,
+        todayWay: @escaping (WayTarget) -> String? = { _ in nil },
+        say: @escaping (String?) -> Void = { _ in },
         now: @escaping () -> Date = { Date() },
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -53,6 +61,8 @@ public struct OfferDependencies {
         self.choice = choice
         self.remember = remember
         self.run = run
+        self.todayWay = todayWay
+        self.say = say
         self.now = now
         self.sleep = sleep
     }
@@ -93,6 +103,7 @@ public final class BestOffer {
 
     private(set) var subject: OfferSubject?
     private var offers: [RankedOffer] = []
+    private var habit: VoiceHabit?
     /// An answer may still come or grow.
     private var asking = false
     /// Home has a place in the title; nil while that is asked.
@@ -142,13 +153,29 @@ public final class BestOffer {
         var choice = deps.choice(subject.target)
         // a way picked once that no addon offers any more is no choice
         if case .way(let id) = choice, !ways.contains(where: { $0.id == id }) { choice = nil }
-        return OfferRules.plan(rows: runnable, asking: asking, choice: choice, started: subject.seen ? true : inContinue)
+        return OfferRules.plan(rows: runnable, asking: asking, choice: choice, started: subject.seen ? true : inContinue,
+                               today: todayWay)
+    }
+
+    /// The way today's run takes: the one remembered for the title, else the first.
+    private var todayWay: String? {
+        guard let subject else { return nil }
+        let remembered = deps.todayWay(subject.target)
+        return (ways.first { $0.id == remembered } ?? ways.first)?.id
     }
 
     /// The offer «Play» starts, as the button names it; nil when it does what it does without offers.
     public var shown: OfferRow? {
         guard let row = plan.row else { return nil }
         return rows.first { $0.id == row.id } ?? row
+    }
+
+    /// The line under «Play»: the picture and the sound of the offer it starts, and `missing`'s words for the
+    /// series' habitual voice in the sound's place, before it, when no offer has it; "" with nothing to say.
+    public func detail(sound: (RankedOffer) -> String, missing: (String) -> String) -> String {
+        let offer = shown?.offer
+        let lacking = habit.flatMap { $0.here ? nil : missing($0.voice) }
+        return [offer?.quality, lacking, offer.map(sound)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The way picked by hand for this title (`AddonWay.id`), for today's run; nil: none was.
@@ -169,6 +196,7 @@ public final class BestOffer {
         generation += 1
         subject = next
         offers = []
+        habit = nil
         inContinue = nil
         waiting = false
         asking = next != nil
@@ -233,6 +261,7 @@ public final class BestOffer {
             let key = "\(self.deps.owner())|\(target.kind)|\(target.tmdbId)|\(encoded)"
             if let kept = self.cache.answer(key, now: self.deps.now()) {
                 self.offers = kept.offers
+                self.habit = kept.habit
                 self.asking = kept.more && !self.over
                 self.settle()
                 if !kept.more { return }
@@ -258,6 +287,7 @@ public final class BestOffer {
                     let used = self.spent + self.deps.now().timeIntervalSince(self.since ?? self.deps.now())
                     self.over = !answer.more || used + 1.5 > Self.askFor
                     self.offers = answer.offers
+                    self.habit = answer.habit
                     self.asking = !self.over
                     self.settle()
                     if self.over { return }
@@ -308,24 +338,33 @@ public final class BestOffer {
         act(plan, today: today)
     }
 
+    /// Starts the plan's offer; while a start fails, the other streams, `maxStarts` in all. When every one failed:
+    /// today's run, or the failure's words where that run would be a long fetch.
     private func act(_ plan: OfferPlan, today: @escaping () -> Void) {
         guard let row = plan.row, let subject else { return today() }
         starting = true
         let mine = generation
         Task { [weak self] in
             guard let self else { return }
-            var end = await self.deps.run(row, subject, false)
-            if case .failed(false) = end, mine == self.generation, self.visible {
-                if let next = OfferRules.fallback(after: row, in: self.runnable) {
-                    end = await self.deps.run(next, subject, false)
-                }
-                if case .failed(false) = end, mine == self.generation, self.visible {
+            var tried: [OfferRow] = []
+            var why: String?
+            var next: OfferRow? = row
+            while let run = next {
+                let end = await self.deps.run(run, subject, false, OfferRules.voices(self.runnable))
+                guard case .failed(false, let words) = end, mine == self.generation, self.visible else {
                     self.starting = false
-                    today()
                     return
                 }
+                if tried.isEmpty { why = words }
+                tried.append(run)
+                next = tried.count < OfferRules.maxStarts ? OfferRules.next(after: tried, in: self.runnable) : nil
             }
             self.starting = false
+            if !row.offer.prepares, OfferRules.todayFetches(self.todayWay, rows: self.runnable, asking: self.asking) {
+                self.deps.say(why)
+            } else {
+                today()
+            }
         }
     }
 
@@ -335,9 +374,10 @@ public final class BestOffer {
         deps.remember(.offer(OfferChoice(row.offer)), subject.target)
         chosen += 1
         starting = true
+        let voices = OfferRules.voices(runnable)
         Task { [weak self] in
             guard let self else { return }
-            _ = await self.deps.run(row, subject, true)
+            _ = await self.deps.run(row, subject, true, voices)
             self.starting = false
         }
     }
