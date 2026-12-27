@@ -134,6 +134,8 @@ public final class BestOffer {
     public static let askEvery: Duration = .milliseconds(1500)
     public static let askFor: TimeInterval = 20
     public static let playWaits: Duration = .milliseconds(2500)
+    /// How often a press whose streams failed looks for one that has come since.
+    public static let lookAgain: Duration = .milliseconds(300)
 
     private(set) var subject: OfferSubject?
     private var offers: [RankedOffer] = []
@@ -148,6 +150,10 @@ public final class BestOffer {
     public private(set) var waiting = false
     public private(set) var starting = false
     public var busy: Bool { waiting || starting }
+    /// The streams failed and the next one is waited for.
+    private var looking = false
+    /// A start is on its way: nothing else can be picked.
+    public var locked: Bool { starting && !looking }
     /// The press waits on past `playWaits`, for a stream: the line under the button says so.
     public private(set) var searching = false
     /// The stream offered while the start now running is a slow one; nil with none.
@@ -236,7 +242,7 @@ public final class BestOffer {
     public func attach(_ next: OfferSubject?) {
         guard next != subject else { return }
         stopAsking()
-        pressTask?.cancel()
+        stopWaiting()
         continueTask?.cancel()
         generation += 1
         subject = next
@@ -244,8 +250,6 @@ public final class BestOffer {
         habit = nil
         instead = nil
         inContinue = nil
-        waiting = false
-        searching = false
         asking = next != nil
         spent = 0
         over = false
@@ -386,6 +390,11 @@ public final class BestOffer {
         waiting = false
         searching = false
         today = nil
+        if looking {
+            startTask?.cancel()
+            looking = false
+            starting = false
+        }
     }
 
     /// Something changed: a waiting press goes on once it knows what to do.
@@ -406,7 +415,7 @@ public final class BestOffer {
     }
 
     /// Starts the plan's offer; while a start fails, the other streams, `maxStarts` in all. When every one failed:
-    /// today's run, or the failure's words where that run would be a long fetch.
+    /// today's run, or the failure's words where that run would be a long fetch or find nothing.
     private func act(_ plan: OfferPlan, today: @escaping () -> Void) {
         guard let row = plan.row, let subject else { return today() }
         starting = true
@@ -416,6 +425,7 @@ public final class BestOffer {
             var tried: [OfferRow] = []
             var why: String?
             var next: OfferRow? = row
+            let until = self.deps.now().addingTimeInterval(Self.askFor)
             while let run = next {
                 let end = await self.run(run, subject, byHand: false)
                 // «Play online» took over
@@ -426,15 +436,35 @@ public final class BestOffer {
                 }
                 if tried.isEmpty { why = words }
                 tried.append(run)
-                next = tried.count < OfferRules.maxStarts ? OfferRules.next(after: tried, in: self.runnable) : nil
+                next = await self.nextStream(after: tried, until: until)
+                if Task.isCancelled { return }
             }
             self.starting = false
-            if !row.offer.prepares, OfferRules.todayFetches(self.todayWay, rows: self.runnable, asking: self.asking) {
+            // streams failed: a way that has offered nothing by now would only start a long search
+            if !row.offer.prepares, OfferRules.todayFetches(self.todayWay, rows: self.runnable, asking: false) {
                 self.deps.say(why)
             } else {
                 today()
             }
         }
+    }
+
+    /// The stream to try after `tried`. With none left one may still come: it is waited for while the server is
+    /// asked, until `until`.
+    private func nextStream(after tried: [OfferRow], until: Date) async -> OfferRow? {
+        while tried.count < OfferRules.maxStarts {
+            if let row = OfferRules.next(after: tried, in: runnable) {
+                looking = false
+                return row
+            }
+            guard asking, visible, deps.now() < until else { break }
+            looking = true
+            try? await deps.sleep(Self.lookAgain)
+            // something else was chosen meanwhile
+            if Task.isCancelled { return nil }
+        }
+        looking = false
+        return nil
     }
 
     /// One start. A live offer in the habit's voice takes a while: the best stream is offered beside it.
@@ -457,6 +487,7 @@ public final class BestOffer {
     private func takeInstead(_ row: OfferRow, _ subject: OfferSubject, _ voices: [String]) {
         let dropped = startTask
         dropped?.cancel()
+        looking = false
         instead = nil
         starting = true
         startTask = Task { [weak self] in
@@ -471,7 +502,7 @@ public final class BestOffer {
     /// A row of the list: it plays, and is the viewer's choice for the title from now on.
     public func pick(_ row: OfferRow) {
         // a press that only waits gives way to the row
-        guard !starting, let subject else { return }
+        guard !locked, let subject else { return }
         stopWaiting()
         deps.remember(.offer(OfferChoice(row.offer)), subject.target)
         chosen += 1

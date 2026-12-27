@@ -376,6 +376,104 @@ final class BestOfferTests: XCTestCase {
         XCTAssertEqual(line(model), "no Mine")
     }
 
+    func testStreamsThatFailWaitForTheNextOne() async {
+        let world = OfferWorld()
+        let first = offer("r2", addon: "beta")
+        world.answers = [OffersAnswer(offers: [first], more: true), OffersAnswer(offers: [first], more: true),
+                         OffersAnswer(offers: [first, offer("late", addon: "beta", voice: "Late")])]
+        world.failing = ["r2"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["r2"])
+        XCTAssertTrue(model.busy)
+        XCTAssertFalse(model.locked)
+        await world.clock.advance(5)
+        XCTAssertEqual(world.runs.map(\.ref), ["r2", "late"])
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertTrue(world.said.isEmpty)
+        XCTAssertFalse(model.busy)
+    }
+
+    func testWhenNoStreamComesTheFailureIsSaidAndTheWayThatOfferedNothingIsNotRun() async {
+        let world = OfferWorld()
+        let only = OffersAnswer(offers: [offer("r2", addon: "beta")], more: true)
+        world.answers = [only, OffersAnswer(offers: only.offers)]
+        world.failing = ["r2"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(5)
+        XCTAssertEqual(world.runs.map(\.ref), ["r2"])
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertEqual(world.said.count, 1)
+        XCTAssertFalse(model.busy)
+
+        // four streams failed while more may still come
+        let four = OfferWorld()
+        four.answers = [OffersAnswer(offers: (1...5).map { offer("s\($0)", addon: "beta") }, more: true)]
+        four.failing = ["s1", "s2", "s3", "s4", "s5"]
+        let tried = four.model()
+        await four.clock.advance(1)
+        four.press(tried)
+        await four.clock.settle()
+        XCTAssertEqual(four.runs.count, 4)
+        XCTAssertEqual(four.todays, 0)
+        XCTAssertEqual(four.said.count, 1)
+    }
+
+    func testLeavingThePageOrARowPickedEndsTheWaitForTheNextStream() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("r2", addon: "beta")], more: true)]
+        world.failing = ["r2"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(1)
+        model.setVisible(false)
+        XCTAssertFalse(model.busy)
+        model.setVisible(true)
+        await world.clock.advance(30)
+        XCTAssertEqual(world.runs.count, 1)
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertTrue(world.said.isEmpty)
+
+        let other = OfferWorld()
+        other.answers = [OffersAnswer(offers: [offer("r2", addon: "beta"), offer("fetch", addon: "beta", start: "prepare")], more: true)]
+        other.failing = ["r2"]
+        let picked = other.model()
+        await other.clock.advance(1)
+        other.press(picked)
+        await other.clock.advance(1)
+        picked.pick(picked.rows[1])
+        await other.clock.advance(30)
+        XCTAssertEqual(other.runs.map(\.ref), ["r2", "fetch"])
+        XCTAssertTrue(other.runs[1].byHand)
+        XCTAssertEqual(other.todays, 0)
+        XCTAssertTrue(other.said.isEmpty)
+        XCTAssertFalse(picked.busy)
+    }
+
+    func testPlayOnlineEndsTheWaitForTheNextStream() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [liveOffers(more: true)]
+        world.failing = ["live", "stream"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["live", "stream"])
+        world.insteads[0]?.start()
+        await world.clock.advance(30)
+        XCTAssertEqual(world.runs.map(\.ref), ["live", "stream", "stream"])
+        XCTAssertTrue(world.runs[2].byHand)
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertTrue(world.said.isEmpty)
+        XCTAssertFalse(model.busy)
+    }
+
     func testAPressHoldsOnForAStreamWhileMoreMayCome() async {
         let world = OfferWorld()
         let nothing = OffersAnswer(offers: [], more: true)
