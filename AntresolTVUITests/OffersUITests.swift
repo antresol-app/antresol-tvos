@@ -46,6 +46,24 @@ final class OffersUITests: XCTestCase {
         // a title the server knows: its page, with the offer under «Play»
         walk(to: cards.element(boundBy: 0))
         snapshot("02-catalog-focus")
+        // Up from the grid, along the switch and the pills, and Down back into the grid from each
+        let library = app.buttons[tr("Library")]
+        upToHeader()
+        walk(to: library)
+        XCTAssertTrue(app.buttons[provider].isSelected && !library.isSelected, "the switch does not say what it shows")
+        sleep(1)
+        snapshot("02b-switch-focus")
+        downToGrid(cards)
+        upToHeader()
+        walk(to: library)
+        remote.press(.right)
+        XCTAssertTrue(waitForFocus(app.buttons[provider], seconds: 5), "Right in the switch: \(focusedLabel)")
+        remote.press(.right)
+        sleep(1)
+        XCTAssertFalse(app.buttons[provider].hasFocus || library.hasFocus, "Right does not leave the switch: \(focusedLabel)")
+        downToGrid(cards)
+        upToHeader()
+        walk(to: cards.element(boundBy: 0))
         remote.press(.select)
         XCTAssertTrue(play.waitForExistence(timeout: 30), "no title page: \(focusedLabel)")
         XCTAssertTrue(waitForLabel(play, contains: "4K Dolby Vision"), "no offer under Play: \(play.label)")
@@ -179,6 +197,25 @@ final class OffersUITests: XCTestCase {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("AntresolTV/Resources/\(language).lproj/Localizable.strings").path
         return (NSDictionary(contentsOfFile: path) as? [String: String])?[key] ?? key
+    }
+
+    private var focusIsInHeader: Bool {
+        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        return focused.exists && focused.frame.midY < 230
+    }
+
+    private func upToHeader() {
+        remote.press(.up)
+        sleep(1)
+        XCTAssertTrue(focusIsInHeader, "Up from the grid does not reach the switch and pills: \(focusedLabel)")
+    }
+
+    /// One Down from the header lands on a card (the lifted one: the grid reports no focus).
+    private func downToGrid(_ cards: XCUIElementQuery) {
+        remote.press(.down)
+        sleep(1)
+        XCTAssertFalse(focusIsInHeader, "Down stays on the switch and pills: \(focusedLabel)")
+        XCTAssertEqual(cards.allElementsBoundByIndex.filter { $0.frame.width > 250 }.count, 1, "Down did not reach the grid")
     }
 
     private func chooseGenre(_ label: String) {

@@ -148,7 +148,8 @@ struct LibraryView: View {
                         sortChoice = nil
                         addons.catalogChoice[kind.rawValue] = picked.isEmpty ? nil : picked
                     }
-                )
+                ),
+                quiet: true
             )
         )
     }
