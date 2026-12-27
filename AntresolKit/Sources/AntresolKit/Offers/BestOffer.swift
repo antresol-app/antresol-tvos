@@ -381,7 +381,8 @@ public final class BestOffer {
     /// A press now would start a long fetch, or a way that may find nothing, while a stream may still come.
     private var holdOn: Bool {
         guard asking, case .wait(let row) = plan else { return false }
-        return row == nil || row != OfferRules.liveHabit(runnable)
+        guard let row else { return true }
+        return row.offer.prepares && row != OfferRules.liveHabit(runnable)
     }
 
     /// Drops a press that waits: something else was chosen.
@@ -417,7 +418,12 @@ public final class BestOffer {
     /// Starts the plan's offer; while a start fails, the other streams, `maxStarts` in all. When every one failed:
     /// today's run, or the failure's words where that run would be a long fetch or find nothing.
     private func act(_ plan: OfferPlan, today: @escaping () -> Void) {
-        guard let row = plan.row, let subject else { return today() }
+        // a wait that ended with nothing to start: today's run, unless that would only fetch while something streams
+        var stream: OfferRow?
+        if case .wait = plan, OfferRules.todayFetches(todayWay, rows: runnable, asking: false) {
+            stream = runnable.first { !$0.offer.prepares }
+        }
+        guard let row = plan.row ?? stream, let subject else { return today() }
         starting = true
         let mine = generation
         startTask = Task { [weak self] in

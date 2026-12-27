@@ -102,12 +102,11 @@ public enum OfferRules {
                 return asking && !rows.contains(where: { !$0.offer.prepares }) ? .wait(live) : .start(live)
             }
             if habitHere && asking && !rows.contains(where: { $0.offer.habit }) { return .wait(nil) }
-            if let stream = rows.first(where: { !$0.offer.prepares }), todayFetches(today, rows: rows, asking: asking) {
-                return .start(stream)
-            }
-            // its way may still offer a stream
+            let stream = rows.first { !$0.offer.prepares }
+            if let stream, todayFetches(today, rows: rows, asking: asking) { return .start(stream) }
+            // its way may still offer a stream; what streams already is not lost
             let unsure = asking && today != nil && !rows.contains { $0.way.id == today }
-            return unsure ? .wait(nil) : .today
+            return unsure ? .wait(stream) : .today
         }
         // nothing to rank and nothing more to come: nothing to wait for either
         guard let best = rows.first else { return asking ? .wait(nil) : .today }

@@ -339,12 +339,27 @@ final class BestOfferTests: XCTestCase {
         ]
         let model = world.model()
         await world.clock.advance(1)
-        // its way may still offer a stream: the press waits
-        XCTAssertNil(model.shown)
+        // its way may still offer a stream: the press waits, for a while
+        XCTAssertEqual(model.shown?.offer.ref, "a")
         world.press(model)
         await world.clock.settle()
         XCTAssertTrue(model.waiting)
         await world.clock.advance(1.5)
+        XCTAssertEqual(world.runs.map(\.ref), ["a"])
+        XCTAssertEqual(world.todays, 0)
+    }
+
+    func testABegunTitleTakesTheStreamThereIsWhileMoreMayCome() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.todayWay = "beta/view"
+        world.answers = [OffersAnswer(offers: [offer("a")], more: true)]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.advance(1)
+        XCTAssertTrue(world.runs.isEmpty)
+        await world.clock.advance(2)
         XCTAssertEqual(world.runs.map(\.ref), ["a"])
         XCTAssertEqual(world.todays, 0)
     }
