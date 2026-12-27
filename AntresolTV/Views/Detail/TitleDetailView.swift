@@ -17,6 +17,8 @@ final class TitleDetailModel {
     private(set) var state: State = .loading
     /// A show's seasons and episodes, nil without a list (a movie, or none known).
     private(set) var guide: EpisodeGuide?
+    /// A show's episodes as far as the offers need them; empty without a list.
+    private(set) var offerEpisodes: [OfferRules.Episode] = []
     /// A Family member's own mark in an addon's history of the title (`x/app/own`), to go back to; nil for none.
     private(set) var ownMark: OwnMarkReturn?
     /// «Вернуться к своей отметке» is under way.
@@ -80,6 +82,20 @@ final class TitleDetailModel {
         }
     }
 
+    /// The show's episodes; again after playback, so the next one is offered.
+    func loadGuide(using appState: AppState) async {
+        // Any failure (a title the age filter hides, an older server) leaves no episode list.
+        guard let client = appState.client, info?.kind == "series",
+              let tracking = try? await client.trackingEpisodes(kind: .series, tmdbId: ref.tmdbId), !Task.isCancelled else { return }
+        let guide = EpisodeGuide(library: [], tracking: tracking, today: EpisodeGuide.day(Date()))
+        self.guide = guide
+        offerEpisodes = tracking.episodes.map {
+            OfferRules.Episode(season: $0.season, number: $0.number, airDate: $0.airDate, watched: $0.watched,
+                               started: ($0.positionSec ?? 0) > 0)
+        }
+        place.update(guide, tmdbId: ref.tmdbId, preferredItemId: nil)
+    }
+
     func load(using appState: AppState) async {
         guard let client = appState.client else { return }
         if case .failed = state { state = .loading }
@@ -88,11 +104,7 @@ final class TitleDetailModel {
             guard !Task.isCancelled else { return }
             state = .loaded(info)
             guard info.kind == "series" else { return }
-            // Any failure (a title the age filter hides, an older server) leaves no episode list.
-            guard let tracking = try? await client.trackingEpisodes(kind: .series, tmdbId: ref.tmdbId), !Task.isCancelled else { return }
-            let guide = EpisodeGuide(library: [], tracking: tracking, today: EpisodeGuide.day(Date()))
-            self.guide = guide
-            place.update(guide, tmdbId: ref.tmdbId, preferredItemId: nil)
+            await loadGuide(using: appState)
         } catch {
             guard !Task.isCancelled else { return }
             let message = appState.message(for: error)
@@ -116,6 +128,12 @@ struct TitleDetailView: View {
     @State private var showsFamily = false
     @State private var familySheet = SheetWatch()
     @Environment(KidRequests.self) private var requests
+    /// What can start the title (the server's offers), and its list behind the arrow.
+    @State private var offers: BestOffer?
+    @State private var showsOffers = false
+    @State private var listChoice: OfferListChoice?
+    @State private var onScreen = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init(ref: TitleRef) {
         self.ref = ref
@@ -146,11 +164,82 @@ struct TitleDetailView: View {
             await model.loadOwnMark(addons: watchAddons, using: appState)
         }
         .task(id: playback.completedSessions) { await model.loadFamily(using: appState) }
+        .onChange(of: playback.completedSessions) { Task { await model.loadGuide(using: appState) } }
+        .onAppear {
+            onScreen = true
+            updateOffers()
+        }
+        .onDisappear { onScreen = false }
+        .onChange(of: offerSubject) { updateOffers() }
+        .onChange(of: addons.snapshot) { updateOffers() }
+        .onChange(of: offersVisible) { _, visible in offers?.setVisible(visible) }
+        // a way's own chooser run for this title is a choice by hand
+        .onChange(of: addons.chooserRun) { _, run in
+            guard let run, run.target.kind == model.target.kind, run.target.tmdbId == model.target.tmdbId else { return }
+            offers?.chose(way: run.wayId)
+        }
+        .sheet(isPresented: $showsOffers, onDismiss: offerListClosed) {
+            if let offers, let menu = addons.menu(for: model.target) {
+                OfferListView(title: card.title, offers: offers, menu: menu) {
+                    listChoice = $0
+                    showsOffers = false
+                }
+            }
+        }
         .sheet(isPresented: $showsFamily, onDismiss: familySheet.dismissed) {
             if let line = familyLine {
                 FamilySheetView(title: card.title, line: line, jump: continueFrom)
                     .onAppear { familySheet.appeared() }
             }
+        }
+    }
+
+    // MARK: offers
+
+    /// What offers are asked for: the movie, or the show's next episode; nil for a title the library has, a kid,
+    /// or without a way to watch.
+    private var offerSubject: OfferSubject? {
+        guard appState.currentUser?.isKid != true, let info = model.info, !info.inLibrary, info.kidRequest == nil else { return nil }
+        var subject = OfferSubject(target: model.target)
+        if info.kind == "series" {
+            guard let next = OfferRules.episode(of: model.offerEpisodes, today: EpisodeGuide.day(Date())) else { return nil }
+            subject = OfferSubject(
+                target: model.target.episode(season: next.episode.season, episode: next.episode.number, inLibrary: false),
+                seen: next.seen
+            )
+        }
+        return addons.ways(for: subject.target, role: .watch).isEmpty ? nil : subject
+    }
+
+    /// Offers are asked only while the page is the one on screen.
+    private var offersVisible: Bool {
+        (onScreen || showsOffers) && scenePhase == .active && playback.presented == nil && playback.presentedWay == nil
+            && playback.presentedChannel == nil && playback.presentedTrailer == nil
+    }
+
+    private func updateOffers() {
+        let subject = offerSubject
+        if offers == nil {
+            guard subject != nil else { return }
+            offers = BestOffer.page(card: { card }, appState: appState, addons: addons, playback: playback)
+        }
+        offers?.ways = subject.map { addons.ways(for: $0.target, role: .watch) } ?? []
+        offers?.attach(subject)
+        offers?.setVisible(offersVisible)
+    }
+
+    private func offerListClosed() {
+        guard let choice = listChoice else { return }
+        listChoice = nil
+        switch choice {
+        case .offer(let row):
+            offers?.pick(row)
+        case .way(let way):
+            addons.remember(way, for: model.target)
+            offers?.chose(way: way.id)
+            addons.start(WayLaunch(way: way, target: model.target, card: card), choose: false, appState: appState, playback: playback)
+        case .audioAndQuality(let way):
+            addons.start(WayLaunch(way: way, target: model.target, card: card), choose: true, appState: appState, playback: playback)
         }
     }
 
@@ -327,7 +416,7 @@ struct TitleDetailView: View {
             if let info = model.info, let state = info.kidRequest {
                 RequestActions(ask: KidRequestAsk(kind: info.kind, tmdbId: info.tmdbId, title: card.title), state: state)
             }
-            WayWatchButtons(target: model.target, card: card, hasPlay: false)
+            WayWatchButtons(target: model.target, card: card, hasPlay: false, offers: offers) { showsOffers = true }
             ownMarkButton
             WayKeepButtons(target: model.target, card: card, states: wayStates)
             // The library has it after all (added since the search): its own page plays it.

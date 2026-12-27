@@ -1,0 +1,450 @@
+import Foundation
+import XCTest
+@testable import AntresolKit
+
+/// A clock the test moves by hand: `sleep` waits until `advance` has passed its time.
+@MainActor
+final class TestClock {
+    private(set) var now = Date(timeIntervalSince1970: 1_000_000)
+    private var sleepers: [(id: UUID, at: Date, wake: CheckedContinuation<Void, Error>)] = []
+
+    func sleep(_ duration: Duration) async throws {
+        let id = UUID()
+        let parts = duration.components
+        let at = now.addingTimeInterval(Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (wake: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled { wake.resume(throwing: CancellationError()) } else { sleepers.append((id, at, wake)) }
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let i = sleepers.firstIndex(where: { $0.id == id }) else { return }
+        sleepers.remove(at: i).wake.resume(throwing: CancellationError())
+    }
+
+    /// Moves on by `seconds`, waking each sleeper at its own time and letting it run.
+    func advance(_ seconds: Double) async {
+        let end = now.addingTimeInterval(seconds)
+        await settle()
+        while let next = sleepers.filter({ $0.at <= end }).min(by: { $0.at < $1.at }) {
+            now = next.at
+            sleepers.removeAll { $0.id == next.id }
+            next.wake.resume()
+            await settle()
+        }
+        now = end
+        await settle()
+    }
+
+    func settle() async {
+        for _ in 0..<60 { await Task.yield() }
+    }
+}
+
+/// The offers' server and the app's side of them, scripted.
+@MainActor
+final class OfferWorld {
+    let clock = TestClock()
+    /// One answer for each question, the last one repeated; nil: the call fails (an older server).
+    var answers: [OffersAnswer?] = [OffersAnswer()]
+    var asked: [OffersRequest] = []
+    var askedAt: [Double] = []
+    var continueHas = false
+    var choices: [TitleChoice] = []
+    var runs: [(ref: String, byHand: Bool)] = []
+    var failing = Set<String>()
+    var stops = false
+    var todays = 0
+    let start: Date
+    let owner = UUID().uuidString
+
+    init() { start = clock.now }
+
+    func deps() -> OfferDependencies {
+        OfferDependencies(
+            owner: { self.owner },
+            caps: { OfferCaps(videoCodecs: ["h264", "hevc"], hevcTS: false) },
+            offers: { _, request in
+                self.asked.append(request)
+                self.askedAt.append((self.clock.now.timeIntervalSince(self.start) * 10).rounded() / 10)
+                let answer = self.answers.count > 1 ? self.answers.removeFirst() : self.answers[0]
+                guard let answer else { throw APIError.server(status: 404, message: nil, code: nil, retryAfter: nil) }
+                return answer
+            },
+            inContinue: { _ in self.continueHas },
+            choice: { _ in self.choices.last },
+            remember: { choice, _ in self.choices.append(choice) },
+            run: { row, _, byHand in
+                self.runs.append((row.offer.ref, byHand))
+                return self.failing.contains(row.offer.ref) ? .failed(stop: self.stops) : .started
+            },
+            now: { self.clock.now },
+            sleep: { try await self.clock.sleep($0) }
+        )
+    }
+
+    static let ways = [
+        AddonWay(addonId: "alpha", way: AppWay(id: "go", label: "Here", episodes: true)),
+        AddonWay(addonId: "beta", way: AppWay(id: "view", label: "Now", episodes: true)),
+    ]
+
+    func model(_ subject: OfferSubject? = OfferSubject(target: WayTarget(kind: "movie", tmdbId: 603, inLibrary: false)),
+               cache: OfferCache? = nil) -> BestOffer {
+        let model = BestOffer(deps: deps(), cache: cache ?? OfferCache())
+        model.ways = Self.ways
+        model.attach(subject)
+        return model
+    }
+
+    func press(_ model: BestOffer) {
+        model.press { self.todays += 1 }
+    }
+}
+
+private func offer(_ ref: String, addon: String = "alpha", resolution: Int = 1080, start: String = "now", voice: String = "Dub",
+                   label: String = "Source") -> RankedOffer {
+    RankedOffer(addonId: addon, label: label, way: addon == "alpha" ? "go" : "view", ref: ref, resolution: resolution, start: start,
+                voice: voice)
+}
+
+@MainActor
+final class BestOfferTests: XCTestCase {
+    func testAsksAfterPointEightThenEveryOneAndAHalfWhileMore() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a")], more: true)]
+        let model = world.model()
+        await world.clock.advance(0.7)
+        XCTAssertEqual(world.askedAt, [])
+        await world.clock.advance(3.2)
+        XCTAssertEqual(world.askedAt, [0.8, 2.3, 3.8])
+        await world.clock.advance(60)
+        // at most 20 s of asking, counted from the first question
+        XCTAssertEqual(world.askedAt.last!, 20.3, accuracy: 0.01)
+        XCTAssertEqual(world.asked.count, 14)
+        XCTAssertEqual(model.rows.map(\.offer.ref), ["a"])
+    }
+
+    func testAsksOnlyWhileOnScreen() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [], more: true)]
+        let model = world.model()
+        await world.clock.advance(1)
+        model.setVisible(false)
+        let before = world.asked.count
+        await world.clock.advance(30)
+        XCTAssertEqual(world.asked.count, before)
+        model.setVisible(true)
+        await world.clock.advance(1)
+        XCTAssertGreaterThan(world.asked.count, before)
+    }
+
+    func testAnAnswerIsKeptFiveMinutes() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a")])]
+        let cache = OfferCache()
+        let first = world.model(cache: cache)
+        await world.clock.advance(2)
+        XCTAssertEqual(first.rows.count, 1)
+        XCTAssertEqual(world.asked.count, 1)
+        let again = world.model(cache: cache)
+        await world.clock.advance(2)
+        XCTAssertEqual(world.asked.count, 1)
+        XCTAssertEqual(again.rows.count, 1)
+        await world.clock.advance(301)
+        let later = world.model(cache: cache)
+        await world.clock.advance(2)
+        XCTAssertEqual(later.rows.count, 1)
+        XCTAssertEqual(world.asked.count, 2)
+    }
+
+    func testPlayStartsTheBestOfferAndNamesIt() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a", resolution: 2160), offer("b")])]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(model.shown?.offer.ref, "a")
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["a"])
+        XCTAssertEqual(world.todays, 0)
+        // a start the ranking made is never stored
+        XCTAssertEqual(world.choices, [])
+    }
+
+    func testAnEarlyPressAsksAtOnceAndTakesTheAnswer() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a")])]
+        let model = world.model()
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.askedAt, [0])
+        XCTAssertEqual(world.runs.map(\.ref), ["a"])
+        XCTAssertFalse(model.busy)
+    }
+
+    func testAnEarlyPressWaitsAtMostTwoAndAHalfSeconds() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [], more: true)]
+        let model = world.model()
+        world.press(model)
+        await world.clock.advance(2.4)
+        XCTAssertTrue(model.waiting)
+        XCTAssertEqual(world.todays, 0)
+        await world.clock.advance(0.2)
+        XCTAssertFalse(model.waiting)
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertEqual(world.runs.count, 0)
+    }
+
+    func testAFetchIsNotStartedWhileOthersMayStillCome() async {
+        let world = OfferWorld()
+        world.answers = [
+            OffersAnswer(offers: [offer("slow", start: "prepare")], more: true),
+            OffersAnswer(offers: [offer("now"), offer("slow", start: "prepare")]),
+        ]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(model.shown?.offer.ref, "slow")
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.count, 0)
+        XCTAssertTrue(model.waiting)
+        await world.clock.advance(1.5)
+        XCTAssertEqual(world.runs.map(\.ref), ["now"])
+    }
+
+    func testAnOlderServerPlaysAsToday() async {
+        let world = OfferWorld()
+        world.answers = [nil]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertEqual(model.rows, [])
+        XCTAssertNil(model.shown)
+        world.press(model)
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertFalse(model.busy)
+        await world.clock.advance(30)
+        XCTAssertEqual(world.asked.count, 1)
+    }
+
+    func testAnEarlyPressOnAnOlderServerGoesOnAtOnce() async {
+        let world = OfferWorld()
+        world.answers = [nil]
+        let model = world.model()
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.todays, 1)
+    }
+
+    func testAnOlderAddonAnswersNothingAndPlaysAsToday() async {
+        let world = OfferWorld()
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertNil(model.shown)
+    }
+
+    func testATitleInProgressGoesOnAsToday() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.answers = [OffersAnswer(offers: [offer("a")])]
+        let model = world.model()
+        await world.clock.advance(1)
+        XCTAssertNil(model.shown)
+        world.press(model)
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertEqual(model.rows.count, 1)
+    }
+
+    func testAFailedAutomaticStartTriesTheNextStreamOnceThenToday() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a"), offer("fetch", start: "prepare"), offer("b", voice: "B"), offer("c", voice: "C")])]
+        world.failing = ["a"]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["a", "b"])
+        XCTAssertEqual(world.todays, 0)
+        world.runs = []
+        world.failing = ["a", "b"]
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["a", "b"])
+        XCTAssertEqual(world.todays, 1)
+        XCTAssertFalse(model.busy)
+    }
+
+    func testAnErrorTheWholeAppAnswersTriesNothingElse() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a"), offer("b", voice: "B")])]
+        world.failing = ["a"]
+        world.stops = true
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["a"])
+        XCTAssertEqual(world.todays, 0)
+    }
+
+    func testAPickedRowIsRememberedAndItsFailureTriesNothingElse() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a"), offer("b", voice: "B")])]
+        world.failing = ["b"]
+        let model = world.model()
+        await world.clock.advance(1)
+        model.pick(model.rows[1])
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["b"])
+        XCTAssertTrue(world.runs[0].byHand)
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertEqual(world.choices, [.offer(OfferChoice(offer("b", voice: "B")))])
+        XCTAssertEqual(model.shown?.offer.ref, "b")
+    }
+
+    func testARememberedRowWinsOverTheRankingAndAPlaceInTheTitle() async {
+        let world = OfferWorld()
+        world.continueHas = true
+        world.choices = [.offer(OfferChoice(offer("old-ref", voice: "B")))]
+        world.answers = [OffersAnswer(offers: [offer("a"), offer("b", voice: "B")])]
+        let model = world.model()
+        await world.clock.advance(1)
+        world.press(model)
+        await world.clock.settle()
+        XCTAssertEqual(world.runs.map(\.ref), ["b"])
+    }
+
+    func testAWayChosenByHandPlaysAsToday() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [offer("a")])]
+        let model = world.model()
+        await world.clock.advance(1)
+        model.chose(way: "beta/view")
+        XCTAssertNil(model.shown)
+        world.press(model)
+        XCTAssertEqual(world.todays, 1)
+    }
+
+    func testAChoiceIsNotStoredWhereThereAreNoOffers() async {
+        let world = OfferWorld()
+        world.answers = [nil]
+        let model = world.model()
+        await world.clock.advance(1)
+        model.chose(way: "beta/view")
+        XCTAssertEqual(world.choices, [])
+    }
+
+    func testAWaitingPressIsDroppedWhenThePageGoes() async {
+        let world = OfferWorld()
+        world.answers = [OffersAnswer(offers: [], more: true)]
+        let model = world.model()
+        world.press(model)
+        await world.clock.advance(1)
+        model.setVisible(false)
+        await world.clock.advance(5)
+        XCTAssertEqual(world.todays, 0)
+        XCTAssertFalse(model.busy)
+    }
+
+    func testAnEpisodesOffersAreAskedForIt() async {
+        let world = OfferWorld()
+        let title = WayTarget(kind: "series", tmdbId: 5555, inLibrary: false)
+        let model = world.model(OfferSubject(target: title.episode(season: 1, episode: 2, inLibrary: false)))
+        await world.clock.advance(1)
+        XCTAssertNotNil(model.subject)
+        XCTAssertEqual(world.asked.first?.season, 1)
+        XCTAssertEqual(world.asked.first?.episode, 2)
+    }
+}
+
+final class OfferRulesTests: XCTestCase {
+    private let ways = [
+        AddonWay(addonId: "alpha", way: AppWay(id: "go", label: "Here")),
+        AddonWay(addonId: "beta", way: AppWay(id: "view", label: "Now")),
+    ]
+
+    func testRowsKeepTheServersOrderAndReadOnce() {
+        let rows = OfferRules.rows([offer("a"), offer("a2"), offer("x", addon: "gone"), offer("b", addon: "beta")], ways: ways)
+        XCTAssertEqual(rows.map(\.offer.ref), ["a", "a2", "b"])
+        XCTAssertEqual(OfferRules.list(rows).map(\.offer.ref), ["a", "b"])
+        let many = OfferRules.rows((0..<9).map { offer("r\($0)", voice: "v\($0)") }, ways: ways)
+        XCTAssertEqual(OfferRules.list(many).count, 6)
+    }
+
+    func testNewRowsAreAddedBelowAndNeverReorder() {
+        let first = OfferRules.rows([offer("a", resolution: 720), offer("b", resolution: 480)], ways: ways)
+        let later = OfferRules.rows(
+            [offer("c", resolution: 2160), offer("b2", resolution: 480), offer("a", resolution: 720)], ways: ways)
+        XCTAssertEqual(OfferRules.addBelow(first, later).map(\.offer.ref), ["a", "b2", "c"])
+    }
+
+    func testTheChosenRowIsFoundByPictureThenBySound() {
+        let rows = OfferRules.rows([offer("hd", resolution: 1080), offer("uhd", resolution: 2160)], ways: ways)
+        XCTAssertEqual(OfferRules.find(OfferChoice(offer("x", resolution: 2160)), in: rows)?.offer.ref, "uhd")
+        XCTAssertEqual(OfferRules.find(OfferChoice(offer("x", resolution: 480)), in: rows)?.offer.ref, "hd")
+        XCTAssertNil(OfferRules.find(OfferChoice(offer("x", voice: "Other")), in: rows))
+    }
+
+    func testTheShowsEpisodeAndWhetherItWasWatched() {
+        func e(_ s: Int, _ n: Int, _ air: String, watched: Bool = false, started: Bool = false) -> OfferRules.Episode {
+            OfferRules.Episode(season: s, number: n, airDate: air, watched: watched, started: started)
+        }
+        let fresh = OfferRules.episode(of: [e(0, 1, "2020-01-01"), e(1, 2, "2020-01-08"), e(1, 1, "2020-01-01")], today: "2026-01-01")
+        XCTAssertEqual(fresh?.episode.number, 1)
+        XCTAssertEqual(fresh?.seen, false)
+        let going = OfferRules.episode(of: [e(1, 1, "2020-01-01", watched: true), e(1, 2, "2020-01-08")], today: "2026-01-01")
+        XCTAssertEqual(going?.episode.number, 2)
+        XCTAssertEqual(going?.seen, true)
+        XCTAssertEqual(OfferRules.episode(of: [e(1, 1, "2020-01-01", started: true)], today: "2026-01-01")?.seen, true)
+        XCTAssertNil(OfferRules.episode(of: [e(1, 1, "2030-01-01"), e(1, 2, "")], today: "2026-01-01"))
+    }
+
+    func testTheChoicesArePerProfileAndPerTitle() {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let mine = TitleChoices(defaults: defaults, scope: "1")
+        mine.remember(.way("alpha/go"), kind: "movie", tmdbId: 1)
+        mine.remember(.offer(OfferChoice(offer("a"))), kind: "movie", tmdbId: 1)
+        XCTAssertEqual(mine.choice(kind: "movie", tmdbId: 1), .offer(OfferChoice(offer("a"))))
+        XCTAssertNil(mine.choice(kind: "series", tmdbId: 1))
+        XCTAssertNil(TitleChoices(defaults: defaults, scope: "2").choice(kind: "movie", tmdbId: 1))
+        for id in 2...(TitleChoices.limit + 1) { mine.remember(.way("x"), kind: "movie", tmdbId: id) }
+        XCTAssertNil(mine.choice(kind: "movie", tmdbId: 1))
+    }
+
+    func testTheAnswerDropsOnlyBrokenOffers() throws {
+        let json = #"""
+        {"more": true, "offers": [
+          {"addonId":"alpha","label":"A","way":"go","ref":"r","class":2160,"start":"now","hdr":true,"voice":"Dub","plays":"yes"},
+          {"addonId":"alpha","way":"go","ref":"r2","start":"later"},
+          {"addonId":"../x","way":"go","ref":"r3","start":"now"},
+          {"addonId":"beta","way":"view","ref":"r4","start":"prepare","dv":true}
+        ]}
+        """#
+        let answer = try JSONDecoder().decode(OffersAnswer.self, from: Data(json.utf8))
+        XCTAssertTrue(answer.more)
+        XCTAssertEqual(answer.offers.map(\.ref), ["r", "r4"])
+        XCTAssertEqual(answer.offers.map(\.quality), ["4K HDR", "Dolby Vision"])
+        XCTAssertEqual(try JSONDecoder().decode(OffersAnswer.self, from: Data("{}".utf8)), OffersAnswer())
+    }
+
+    func testTheOffersCallSendsTheCaps() async throws {
+        let transport = MockTransport { _ in .json(#"{"offers":[],"more":false}"#) }
+        let client = APIClient(baseURL: URL(string: "http://server.test")!, token: "t", transport: transport)
+        let caps = OfferCaps(videoCodecs: ["h264"], maxHeight: 1080, hdr: false, dvProfiles: [], hevcTS: false)
+        _ = try await client.titleOffers(kind: "series", tmdbId: 7, OffersRequest(caps: caps, season: 1, episode: 2))
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.pathAndQuery, "/api/title/series/7/offers")
+        let body = try XCTUnwrap(request.bodyJSON)
+        XCTAssertEqual(body["season"] as? Int, 1)
+        let sent = try XCTUnwrap(body["caps"] as? [String: Any])
+        XCTAssertEqual(sent["hevcTS"] as? Bool, false)
+        XCTAssertEqual(sent["dvProfiles"] as? [Int], [])
+    }
+}

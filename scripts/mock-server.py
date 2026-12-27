@@ -102,6 +102,9 @@ With `--anime` the episode lists of the test show (1399, the library's series 2)
 come with `animeSeasons` (core 0.8.55): two seasons of the anime's own over TMDB's season 1, so a show's page offers
 «View» (As Released | As on TMDB) above the season pill; TMDB's season 2 is in none of them (Season 2 on TMDB).
 
+With `--offers` (and `--addons`) `POST /api/title/…/offers` answers with six ranked offers, long words among
+them; without it the call is 404, as on an older server.
+
 With `--logos` the film 19 (a wide logo), the series 2 (a stacked one) and the addons' sample film 603 carry a title logo
 (`logo`, on Home's cards, the item pages and the title page), a transparent PNG from `scripts/fixtures/logos`; the clip 22
 and every other title keep `logo: ""` and are drawn as words, as a title whose logo is in another language is. The hero
@@ -661,6 +664,27 @@ def addon_step(addon, body):
     return None
 
 
+def mock_offers(russian):
+    """With `--offers`: the ranked offers of any title, the longest words a row can carry among them. `way`
+    and `ref` run through the two addons above."""
+    def offer(addon, ref, resolution, label, start="now", **more):
+        way = "go" if addon == "alpha" else "view"
+        return dict({"addonId": addon, "label": label, "way": way, "ref": ref, "class": resolution, "plays": "yes",
+                     "start": start}, **more)
+    mine = "Моя библиотека провайдера" if russian else "My provider library"
+    far = "Watch now"
+    return [
+        offer("alpha", "mirror-3:1080", 2160, mine, dv=True, hdr=True, dub="dub",
+              voice="Дубляж (лицензия, расширенная версия)" if russian else "Dubbed (licensed, extended edition)"),
+        offer("alpha", "mirror-2:1080", 2160, mine, hdr=True, dub="dub", voice="Дубляж" if russian else "Dub"),
+        offer("beta", "rel-1", 1080, far, original=True, voiceLang="en"),
+        offer("alpha", "mirror-1:1080", 1080, mine, dub="multi",
+              studio="Студия с очень длинным названием" if russian else "A Studio With A Very Long Name"),
+        offer("beta", "rel-9", 1080, far, start="prepare", dub="multi"),
+        offer("alpha", "mirror-4:720", 720, mine, voiceLang="ru", dub="single"),
+    ]
+
+
 def addon_play(session):
     return {"mode": "alpha", "kind": "mp4", "url": f"/api/addons/alpha/x/media/{session}/clip.mp4", "startSec": 0,
             "durationMs": 0, "audio": [], "audioIndex": -1,
@@ -724,6 +748,9 @@ def addon_request(server, method, path, query, body):
         if method == "GET" and re.fullmatch(r"media/s\d+/subs/\d+\.vtt", rest):
             return 200, subtitles()
         return 404, {"error": "Not found"}
+    match = re.fullmatch(r"/api/title/(movie|series)/(\d+)/offers", path)
+    if match and method == "POST" and getattr(server, "offers", False):
+        return 200, {"offers": mock_offers(getattr(server, "russian", False)), "more": False}
     match = re.fullmatch(r"/api/title/(movie|series)/(\d+)", path)
     if match and method == "GET":
         info = ADDON_TITLE_INFO.get((match.group(1), int(match.group(2))))
@@ -1232,6 +1259,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         self.request_body = body
         path, _, query = self.path.partition("?")
+        self.server.russian = (self.headers.get("Accept-Language") or "").startswith("ru")
         if method == "PUT" and re.fullmatch(r"/api/progress/\d+", path):
             try:
                 self.progress_write = json.loads(body or b"{}").get("positionMs")
@@ -1771,6 +1799,7 @@ def main():
     parser.add_argument("--family", action="store_true", help="the other profiles of the family have places in some titles (and adopting one works)")
     parser.add_argument("--anime", action="store_true", help="the test shows' episode lists come with an anime's own seasons (animeSeasons)")
     parser.add_argument("--logos", action="store_true", help="the film 19, the series 2 and the addons' sample film carry a title logo; every other title none")
+    parser.add_argument("--offers", action="store_true", help="with --addons: POST /api/title/…/offers answers with ranked offers (else 404, an older server)")
     parser.add_argument("--channels", type=int, default=0, help="the main port's channel list has this many channels (for screenshots)")
     args = parser.parse_args()
     pairing = ThreadingHTTPServer(("127.0.0.1", args.port + 1), Handler)
@@ -1786,6 +1815,7 @@ def main():
     pairing.requests, pairing.request_state = args.requests, new_request_state()
     pairing.family, pairing.family_state = args.family, new_family_state()
     pairing.anime = args.anime
+    pairing.offers = args.offers
     pairing.logos = args.logos
     # «Вход на ТВ»: `MOCK_TV_REMEMBER` unset is an older core (404), "0" «Спрашивать», "1" «Помнить всех».
     remember = os.environ.get("MOCK_TV_REMEMBER")
@@ -1800,6 +1830,7 @@ def main():
     main_server.requests, main_server.request_state = args.requests, new_request_state()
     main_server.family, main_server.family_state = args.family, new_family_state()
     main_server.anime = args.anime
+    main_server.offers = args.offers
     main_server.logos = args.logos
     main_server.history = new_history_state()
     main_server.serve_forever()

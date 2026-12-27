@@ -49,12 +49,16 @@ struct WayWatchButtons: View {
     let card: Card
     /// The page has its own Play button.
     let hasPlay: Bool
+    /// What can start the title, best first, when the server says (a title the library lacks).
+    var offers: BestOffer?
+    /// Opens the list of them.
+    var showOffers: () -> Void = {}
 
     @Environment(AddonWays.self) private var addons
 
     var body: some View {
         if let menu = addons.menu(for: target) {
-            WayPlayButtons(menu: menu, target: target, card: card, isPlay: !hasPlay)
+            WayPlayButtons(menu: menu, target: target, card: card, isPlay: !hasPlay, offers: offers, showOffers: showOffers)
         }
     }
 }
@@ -66,6 +70,13 @@ private struct WayPlayButtons: View {
     let card: Card
     /// The pill is the page's Play («Play», the primary pill); else the way's own label on a glass pill.
     let isPlay: Bool
+    var offers: BestOffer?
+    var showOffers: () -> Void = {}
+
+    /// The arrow opens the list of offers instead of the menu of the ways. It changes only while the arrow is not
+    /// focused: a button swapped under the focus engine loses it.
+    @State private var listsOffers = false
+    @FocusState private var arrowFocused: Bool
 
     @Environment(AppState.self) private var appState
     @Environment(AddonWays.self) private var addons
@@ -76,16 +87,31 @@ private struct WayPlayButtons: View {
         let kind: PillButtonStyle.Kind = isPlay ? .primary : .glass
         HStack(spacing: 10) {
             Button {
-                addons.start(WayLaunch(way: way, target: target, card: card), choose: false, appState: appState, playback: playback)
+                let today = {
+                    // a way picked by hand for this title, else the one «Play» runs
+                    let chosen = offers?.chosenWay.flatMap { id in menu.rows.first { $0.id == id }?.way } ?? way
+                    addons.start(WayLaunch(way: chosen, target: target, card: card), choose: false, appState: appState, playback: playback)
+                }
+                if let offers { offers.press(today: today) } else { today() }
             } label: {
                 Label {
                     if isPlay {
-                        Text("Play")
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Play")
+                            if let line = offers?.shown?.offer.summaryLine, !line.isEmpty {
+                                Text(verbatim: line)
+                                    .font(Theme.Typography.eyebrow)
+                                    .opacity(Theme.Colors.pillDetail)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: Theme.Layout.pillDetailWidth, alignment: .leading)
+                                    .accessibilityIdentifier("way-play.detail")
+                            }
+                        }
                     } else {
                         Text(verbatim: way.label)
                     }
                 } icon: {
-                    if addons.isRunning(way, for: target) {
+                    if addons.isRunning(way, for: target) || offers?.busy == true {
                         ProgressView()
                     } else {
                         Image(systemName: isPlay ? "play.fill" : way.icon.symbolName)
@@ -97,18 +123,38 @@ private struct WayPlayButtons: View {
             // engine stops reporting its focus. `AddonWays.start` ignores a second press meanwhile.
             .accessibilityIdentifier("way-play")
 
-            Menu {
-                WayMenuItems(menu: menu, target: target, card: card)
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(Theme.Typography.glyphXLarge)
-            }
-            .buttonStyle(PillButtonStyle(kind: kind, segment: .trailing))
-            .accessibilityLabel(Text("Ways to Watch"))
-            .accessibilityIdentifier("way-menu")
+            arrow
+                .buttonStyle(PillButtonStyle(kind: kind, segment: .trailing))
+                .focused($arrowFocused)
+                .accessibilityLabel(Text("Ways to Watch"))
+                .accessibilityIdentifier("way-menu")
         }
         // The pills keep their own width: a stack in the action row's scroll view would squeeze the label.
         .fixedSize(horizontal: true, vertical: false)
+        .onChange(of: offers?.rows.isEmpty == false, initial: true) { _, has in
+            if !arrowFocused { listsOffers = has }
+        }
+        .onChange(of: arrowFocused) { _, focused in
+            if !focused { listsOffers = offers?.rows.isEmpty == false }
+        }
+    }
+
+    @ViewBuilder
+    private var arrow: some View {
+        if listsOffers {
+            Button(action: showOffers) { chevron }
+        } else {
+            Menu {
+                WayMenuItems(menu: menu, target: target, card: card, picked: { offers?.chose(way: $0.id) })
+            } label: {
+                chevron
+            }
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down")
+            .font(Theme.Typography.glyphXLarge)
     }
 }
 
@@ -120,6 +166,8 @@ struct WayMenuItems: View {
     let target: WayTarget
     let card: Card
     var includesPlay = false
+    /// A row of the menu was picked: a way chosen by hand.
+    var picked: (AddonWay) -> Void = { _ in }
 
     @Environment(AppState.self) private var appState
     @Environment(AddonWays.self) private var addons
@@ -150,6 +198,7 @@ struct WayMenuItems: View {
     /// Makes `way` the title's way and runs it.
     private func pick(_ way: AddonWay) {
         addons.remember(way, for: target)
+        picked(way)
         start(way, choose: false)
     }
 

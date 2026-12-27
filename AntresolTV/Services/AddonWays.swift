@@ -79,12 +79,26 @@ final class AddonWays {
     @ObservationIgnored private weak var catalogClient: APIClient?
     @ObservationIgnored private var lastLoad: Date?
 
+    /// The last run made from the chooser: a way chosen by hand, which a title page's offers take note of.
+    private(set) var chooserRun: ChooserRun?
+
+    struct ChooserRun: Equatable {
+        let id = UUID()
+        let wayId: String
+        let target: WayTarget
+    }
+
     /// A refresh asked for sooner than this after the last load does nothing.
     private static let refreshGap: TimeInterval = 30
 
     /// The ways offered for `target`, in order.
     func ways(for target: WayTarget, role: WayRole? = nil) -> [AddonWay] {
         snapshot.ways(for: target, role: role)
+    }
+
+    func ranFromChooser(_ launch: WayLaunch) {
+        guard launch.way.role == .watch else { return }
+        chooserRun = ChooserRun(wayId: launch.way.id, target: launch.target)
     }
 
     /// The ways that watch `target`, as «Play» and its menu show them: the way remembered for the
@@ -198,6 +212,31 @@ final class AddonWays {
                 report(error, appState: appState)
                 if opensPage { fallback() }
             }
+        }
+    }
+
+    /// Runs an offer's `ref`, holding the one run slot. A row picked `byHand` shows why it did not start, or opens
+    /// the chooser when the addon asks; a start made by itself leaves both to the next try.
+    func runOffer(_ launch: WayLaunch, ref: String, byHand: Bool, appState: AppState, playback: PlaybackCoordinator) async -> OfferStartEnd {
+        let key = WayRunKey(wayId: launch.way.id, target: launch.target)
+        guard runs.begin(key) else { return .failed(stop: true) }
+        defer { runs.end(key) }
+        do {
+            let (result, request) = try await perform(launch, ref: ref, quick: false, appState: appState)
+            if case .pick = result {
+                guard byHand else { return .failed(stop: false) }
+                sheet = launch
+                return .started
+            }
+            finish(result, request: request, launch: launch, appState: appState, playback: playback)
+            return .started
+        } catch {
+            let status = (error as? APIError)?.statusCode
+            // the way is gone from the addon: look at what it offers again
+            if status == 404 { Task { await load(using: appState, refresh: true) } }
+            let stop = (error as? APIError)?.isAppWide ?? (error is CancellationError)
+            if byHand || stop { report(error, appState: appState) }
+            return .failed(stop: stop)
         }
     }
 

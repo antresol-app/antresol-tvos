@@ -1,0 +1,362 @@
+import Foundation
+import Observation
+
+/// A title off the library whose offers are wanted: the movie, or the show's episode «Play» starts.
+public struct OfferSubject: Hashable, Sendable {
+    /// The movie, or the episode (season and episode set).
+    public var target: WayTarget
+    /// The profile has watched in this title already.
+    public var seen: Bool
+
+    public init(target: WayTarget, seen: Bool = false) {
+        self.target = target
+        self.seen = seen
+    }
+}
+
+/// How a start ended.
+public enum OfferStartEnd: Sendable {
+    case started
+    /// It did not start. `stop`: nothing else is tried (the whole app answers this one, or the page is gone).
+    case failed(stop: Bool)
+}
+
+/// What the offers of a page need of the app. Everything that leaves the device is here, so the rules can be
+/// tried without a server.
+public struct OfferDependencies {
+    /// Who asks (the server and the profile's session): what one was told is not shown to another.
+    public var owner: () -> String
+    public var caps: () -> OfferCaps
+    public var offers: (_ target: WayTarget, _ request: OffersRequest) async throws -> OffersAnswer
+    /// Whether Home's «Continue Watching» has a place of this profile in the title.
+    public var inContinue: (_ target: WayTarget) async throws -> Bool
+    public var choice: (_ target: WayTarget) -> TitleChoice?
+    public var remember: (_ choice: TitleChoice, _ target: WayTarget) -> Void
+    /// Runs an offer. `byHand`: a row the viewer picked, whose failure is shown.
+    public var run: (_ row: OfferRow, _ subject: OfferSubject, _ byHand: Bool) async -> OfferStartEnd
+    public var now: () -> Date
+    public var sleep: (Duration) async throws -> Void
+
+    public init(
+        owner: @escaping () -> String, caps: @escaping () -> OfferCaps,
+        offers: @escaping (WayTarget, OffersRequest) async throws -> OffersAnswer,
+        inContinue: @escaping (WayTarget) async throws -> Bool,
+        choice: @escaping (WayTarget) -> TitleChoice?, remember: @escaping (TitleChoice, WayTarget) -> Void,
+        run: @escaping (OfferRow, OfferSubject, Bool) async -> OfferStartEnd,
+        now: @escaping () -> Date = { Date() },
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.owner = owner
+        self.caps = caps
+        self.offers = offers
+        self.inContinue = inContinue
+        self.choice = choice
+        self.remember = remember
+        self.run = run
+        self.now = now
+        self.sleep = sleep
+    }
+}
+
+/// The answers of the offers call, kept five minutes by who asked and what.
+@MainActor
+public final class OfferCache {
+    public static let keep: TimeInterval = 5 * 60
+    static let limit = 50
+    public static let shared = OfferCache()
+
+    private var kept: [(key: String, answer: OffersAnswer, at: Date)] = []
+
+    public init() {}
+
+    func answer(_ key: String, now: Date) -> OffersAnswer? {
+        kept.first { $0.key == key && now.timeIntervalSince($0.at) < Self.keep }?.answer
+    }
+
+    func put(_ key: String, _ answer: OffersAnswer, now: Date) {
+        kept.removeAll { $0.key == key }
+        kept.append((key, answer, now))
+        if kept.count > Self.limit { kept.removeFirst() }
+    }
+}
+
+/// The offers of one title's page: asked 0.8 s after the page is there and again every 1.5 s while the server says
+/// more may come, for at most 20 s and only while the page is on screen. `press` is the page's «Play», `pick` a row
+/// of the list. Without offers (an older server or addon, a failure) `press` is the page's own «Play» at once.
+@MainActor
+@Observable
+public final class BestOffer {
+    public static let askAfter: Duration = .milliseconds(800)
+    public static let askEvery: Duration = .milliseconds(1500)
+    public static let askFor: TimeInterval = 20
+    public static let playWaits: Duration = .milliseconds(2500)
+
+    private(set) var subject: OfferSubject?
+    private var offers: [RankedOffer] = []
+    /// An answer may still come or grow.
+    private var asking = false
+    /// Home has a place in the title; nil while that is asked.
+    private var inContinue: Bool?
+    /// Bumped when the stored choice changed.
+    private var chosen = 0
+    /// A press waits for the offers, or an offer is being started.
+    public private(set) var waiting = false
+    public private(set) var starting = false
+    public var busy: Bool { waiting || starting }
+
+    /// The ways that watch the subject now: the app keeps them current.
+    public var ways: [AddonWay] = [] {
+        didSet { if ways != oldValue { settle() } }
+    }
+
+    @ObservationIgnored public var deps: OfferDependencies
+    @ObservationIgnored private let cache: OfferCache
+    @ObservationIgnored private var visible = true
+    @ObservationIgnored private var askTask: Task<Void, Never>?
+    @ObservationIgnored private var continueTask: Task<Void, Never>?
+    @ObservationIgnored private var pressTask: Task<Void, Never>?
+    @ObservationIgnored private var today: (() -> Void)?
+    /// Time spent asking while on screen, before the current stretch (`since`).
+    @ObservationIgnored private var spent: TimeInterval = 0
+    @ObservationIgnored private var since: Date?
+    @ObservationIgnored private var openedAt = Date.distantPast
+    @ObservationIgnored private var over = false
+    @ObservationIgnored private var generation = 0
+
+    public init(deps: OfferDependencies, cache: OfferCache? = nil) {
+        self.deps = deps
+        self.cache = cache ?? .shared
+    }
+
+    // MARK: what the page draws
+
+    /// Every offer some way here runs, best first.
+    private var runnable: [OfferRow] { OfferRules.rows(offers, ways: ways) }
+
+    /// The rows of the list.
+    public var rows: [OfferRow] { OfferRules.list(runnable) }
+
+    private var plan: OfferPlan {
+        _ = chosen
+        guard let subject else { return .today }
+        var choice = deps.choice(subject.target)
+        // a way picked once that no addon offers any more is no choice
+        if case .way(let id) = choice, !ways.contains(where: { $0.id == id }) { choice = nil }
+        return OfferRules.plan(rows: runnable, asking: asking, choice: choice, started: subject.seen ? true : inContinue)
+    }
+
+    /// The offer «Play» starts, as the button names it; nil when it does what it does without offers.
+    public var shown: OfferRow? {
+        guard let row = plan.row else { return nil }
+        return rows.first { $0.id == row.id } ?? row
+    }
+
+    /// The way picked by hand for this title (`AddonWay.id`), for today's run; nil: none was.
+    public var chosenWay: String? {
+        _ = chosen
+        guard let subject, case .way(let id) = deps.choice(subject.target) else { return nil }
+        return id
+    }
+
+    // MARK: the page
+
+    /// The page shows `subject` (nil: nothing here has offers).
+    public func attach(_ next: OfferSubject?) {
+        guard next != subject else { return }
+        stopAsking()
+        pressTask?.cancel()
+        continueTask?.cancel()
+        generation += 1
+        subject = next
+        offers = []
+        inContinue = nil
+        waiting = false
+        asking = next != nil
+        spent = 0
+        over = false
+        openedAt = deps.now()
+        guard next != nil else { return }
+        askContinue()
+        ask()
+    }
+
+    /// The page is on screen, or is not (another page or a player covers it, the app is in the background).
+    public func setVisible(_ on: Bool) {
+        guard on != visible else { return }
+        visible = on
+        if on {
+            guard subject != nil else { return }
+            // back from the player the title is watched in: asked again
+            askContinue()
+            ask()
+        } else {
+            stopAsking()
+            pressTask?.cancel()
+            waiting = false
+        }
+    }
+
+    private func stopAsking() {
+        askTask?.cancel()
+        askTask = nil
+        if let since { spent += deps.now().timeIntervalSince(since) }
+        since = nil
+    }
+
+    private func askContinue() {
+        continueTask?.cancel()
+        guard let subject, !subject.seen else { return }
+        continueTask = Task { [weak self] in
+            guard let self else { return }
+            let found: Bool
+            do {
+                found = try await self.deps.inContinue(subject.target)
+            } catch {
+                // not known: an earlier answer stands, else the title counts as not started
+                found = self.inContinue ?? false
+            }
+            guard !Task.isCancelled else { return }
+            self.inContinue = found
+            self.settle()
+        }
+    }
+
+    /// Asks now and while there is more to come; `atOnce`: without the wait after the page opened.
+    private func ask(atOnce: Bool = false) {
+        guard let subject, visible else { return }
+        askTask?.cancel()
+        askTask = Task { [weak self] in
+            guard let self else { return }
+            let target = subject.target
+            let request = OffersRequest(caps: self.deps.caps(), season: target.season, episode: target.episode)
+            let encoded = (try? JSONEncoder.sorted.encode(request)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let key = "\(self.deps.owner())|\(target.kind)|\(target.tmdbId)|\(encoded)"
+            if let kept = self.cache.answer(key, now: self.deps.now()) {
+                self.offers = kept.offers
+                self.asking = kept.more && !self.over
+                self.settle()
+                if !kept.more { return }
+            } else if self.over {
+                // a page shown again after its answer went stale asks anew
+                self.over = false
+                self.spent = 0
+                self.asking = true
+            }
+            if self.over { return }
+            if !atOnce {
+                let waited = self.deps.now().timeIntervalSince(self.openedAt)
+                let left = Self.askAfter - .seconds(waited)
+                if left > .zero { try? await self.deps.sleep(left) }
+            }
+            guard !Task.isCancelled else { return }
+            self.since = self.deps.now()
+            while !Task.isCancelled {
+                do {
+                    let answer = try await self.deps.offers(target, request)
+                    guard !Task.isCancelled else { return }
+                    self.cache.put(key, answer, now: self.deps.now())
+                    let used = self.spent + self.deps.now().timeIntervalSince(self.since ?? self.deps.now())
+                    self.over = !answer.more || used + 1.5 > Self.askFor
+                    self.offers = answer.offers
+                    self.asking = !self.over
+                    self.settle()
+                    if self.over { return }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    // an older server (404, 405), or one that cannot answer: what is here stays
+                    self.over = true
+                    self.asking = false
+                    self.settle()
+                    return
+                }
+                try? await self.deps.sleep(Self.askEvery)
+            }
+        }
+    }
+
+    // MARK: presses
+
+    /// «Play»: starts the offer the button shows, else `today`. Pressed before the answer, it waits for it at most
+    /// 2.5 s, then does what it would do with what is there.
+    public func press(today: @escaping () -> Void) {
+        guard !busy else { return }
+        guard case .wait = plan else { return act(plan, today: today) }
+        waiting = true
+        self.today = today
+        // not asked yet: now
+        if since == nil { ask(atOnce: true) }
+        pressTask = Task { [weak self] in
+            guard let self else { return }
+            try? await self.deps.sleep(Self.playWaits)
+            guard !Task.isCancelled, self.waiting else { return }
+            self.release()
+        }
+    }
+
+    /// Something changed: a waiting press goes on once it knows what to do.
+    private func settle() {
+        guard waiting else { return }
+        if case .wait = plan { return }
+        pressTask?.cancel()
+        release()
+    }
+
+    private func release() {
+        waiting = false
+        guard let today else { return }
+        self.today = nil
+        act(plan, today: today)
+    }
+
+    private func act(_ plan: OfferPlan, today: @escaping () -> Void) {
+        guard let row = plan.row, let subject else { return today() }
+        starting = true
+        let mine = generation
+        Task { [weak self] in
+            guard let self else { return }
+            var end = await self.deps.run(row, subject, false)
+            if case .failed(false) = end, mine == self.generation, self.visible {
+                if let next = OfferRules.fallback(after: row, in: self.runnable) {
+                    end = await self.deps.run(next, subject, false)
+                }
+                if case .failed(false) = end, mine == self.generation, self.visible {
+                    self.starting = false
+                    today()
+                    return
+                }
+            }
+            self.starting = false
+        }
+    }
+
+    /// A row of the list: it plays, and is the viewer's choice for the title from now on.
+    public func pick(_ row: OfferRow) {
+        guard !busy, let subject else { return }
+        deps.remember(.offer(OfferChoice(row.offer)), subject.target)
+        chosen += 1
+        starting = true
+        Task { [weak self] in
+            guard let self else { return }
+            _ = await self.deps.run(row, subject, true)
+            self.starting = false
+        }
+    }
+
+    /// The viewer chose a way of the menu (or finished its own sheet): that is the title's choice now. Where the
+    /// offers have nothing to say (an older server or addon) nothing is stored: «Play» is as it was.
+    public func chose(way id: String) {
+        guard let subject, !offers.isEmpty || deps.choice(subject.target) != nil else { return }
+        deps.remember(.way(id), subject.target)
+        chosen += 1
+        settle()
+    }
+}
+
+extension JSONEncoder {
+    /// Stable bytes of equal values, for a cache key.
+    static var sorted: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return encoder
+    }
+}

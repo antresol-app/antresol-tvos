@@ -119,6 +119,7 @@ final class WaySheetModel {
                     launch, ref: row.ref, quick: false, startSec: player?.position, appState: appState
                 )
                 guard !Task.isCancelled else { return }
+                addons.ranFromChooser(launch)
                 if let player {
                     // The old stream stays paused while the chooser goes, then the new one takes its place.
                     player.beginReplacing()

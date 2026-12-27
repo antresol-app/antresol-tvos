@@ -45,6 +45,8 @@ enum Theme {
         static let watchedMarkFill = Color.black.opacity(0.62)
         static let watchedDim: Double = 0.5
         static let watchedDimFocused: Double = 0.15
+        /// The small second line under a pill's words (what «Play» starts), against the words.
+        static let pillDetail: Double = 0.66
         /// A control that cannot be used now (a pill, a tile of someone without a password).
         static let disabled: Double = 0.45
         /// A dark plate behind text laid over video or artwork (the live player's panels, the
@@ -297,6 +299,12 @@ enum Theme {
         /// Inner padding of list rows (tracks, queue); lists are outdented by it
         /// so the row text lines up with the page's headings.
         static let listRowInset: CGFloat = 28
+        /// The list of a title's offers: its width, the tick's column and the picture's («4K Dolby Vision»).
+        static let offerListWidth: CGFloat = 1300
+        static let offerCheck: CGFloat = 40
+        static let offerQuality: CGFloat = 280
+        /// The widest the second line under «Play» is set.
+        static let pillDetailWidth: CGFloat = 520
         /// The watched mark in the middle of a card's artwork: a disc a quarter of the tile's width,
         /// 52 to 88 pt, with the eye at about half of it.
         static let watchedMarkShare: CGFloat = 0.24

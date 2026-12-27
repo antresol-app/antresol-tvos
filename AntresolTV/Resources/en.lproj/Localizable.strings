@@ -447,3 +447,9 @@
 "Who is entering the password?" = "Who is entering the password?";
 "%@ has no password — confirm on the phone" = "%@ has no password — confirm on the phone";
 "The phone approved another profile. Try again." = "The phone approved another profile. Try again.";
+
+// A title's offers
+"Dubbed" = "Dubbed";
+"Multi-voice" = "Multi-voice";
+"Single voice" = "Single voice";
+"needs preparing" = "needs preparing";
