@@ -86,7 +86,7 @@ private struct CircleButtonBody: View {
             }
             .scaleEffect(configuration.isPressed ? Theme.Motion.Press.circle : (isFocused ? Theme.Motion.Focus.pill : 1))
             .focusShadow(Theme.Shadow.circle, isFocused: isFocused)
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled ? 1 : Theme.Colors.disabled)
             .animation(Theme.Motion.easeOut, value: isFocused)
     }
 
