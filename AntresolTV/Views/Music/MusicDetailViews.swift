@@ -27,7 +27,7 @@ struct AlbumDetailView: View {
                 Button {
                     if let album { audio.play(tracks: album.tracks) }
                 } label: {
-                    Label("Play", systemImage: "play.fill")
+                    Label("Listen", systemImage: "play.fill")
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
                 .primaryDetailAction()
@@ -42,7 +42,7 @@ struct AlbumDetailView: View {
                 .disabled(album?.tracks.isEmpty == true)
 
                 if let album {
-                    // Icon-only, so the row still fits next to the cover.
+                    // The rest is icon-only, so the row still fits next to the cover.
                     FavoriteButton(isStarred: album.starred, compact: true) {
                         await toggleStar(album)
                     }
@@ -57,6 +57,7 @@ struct AlbumDetailView: View {
                     if let artist = album.artist, artist.id > 0 {
                         NavigationLink(value: Route.item(Card(id: artist.id, kind: .artist, title: artist.name, poster: album.card.poster))) {
                             Label("Go to Artist", systemImage: "music.mic")
+                                .labelStyle(.iconOnly)
                         }
                         .buttonStyle(PillButtonStyle(kind: .glass))
                     }
@@ -237,7 +238,7 @@ struct ArtistDetailView: View {
                 Button {
                     if let artist { audio.play(tracks: artist.topTracks) }
                 } label: {
-                    Label("Play", systemImage: "play.fill")
+                    Label("Listen", systemImage: "play.fill")
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
                 .primaryDetailAction()
@@ -390,7 +391,7 @@ struct PlaylistDetailView: View {
                 Button {
                     audio.play(tracks: tracks)
                 } label: {
-                    Label("Play", systemImage: "play.fill")
+                    Label("Listen", systemImage: "play.fill")
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
                 .primaryDetailAction()
