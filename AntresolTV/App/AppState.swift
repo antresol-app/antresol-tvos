@@ -476,6 +476,7 @@ final class AppState {
     /// Makes `connection` this TV's server for a sign-in by phone: whoever the phone
     /// approves signs in, so the previous profile is left.
     private func adopt(_ connection: ServerConnection, url: URL) {
+        cancelConnect()
         settings.serverURL = url
         settings.serverId = connection.serverId
         settings.lastUserId = nil
@@ -485,7 +486,6 @@ final class AppState {
         supportsPairing = true
         signInMethod = .phone
         phaseBeforeServerChange = nil
-        cancelConnect()
     }
 
     /// The code a phone setup started, for the sign-in screen to poll (once).
@@ -642,7 +642,7 @@ final class AppState {
     /// the same token, and only its `401`, from the address still being that server, signs the
     /// profile out (the token was revoked).
     func handleUnauthorized() {
-        guard sessionCheck == nil, let client = profileClient, shellUser != nil else { return }
+        guard sessionCheck == nil, let client = profileClient, let serverId = server?.serverId, shellUser != nil else { return }
         sessionCheck = Task { [weak self] in
             let expired = await client.sessionExpired(serverId: serverId)
             guard let self else { return }
@@ -715,8 +715,9 @@ final class AppState {
                 client: client,
                 // Every (re)connection: an offer sent while the stream was down was missed.
                 onConnected: {
-                    Task { @MainActor in
+                    Task { @MainActor [weak self] in
                         refusals.connected()
+                        self?.onAddonsChanged?(true)
                         await offers.check(.event)
                     }
                 },
@@ -724,7 +725,7 @@ final class AppState {
                 onUnauthorized: { Task { @MainActor in offers.onUnauthorized?() } }
             )
             for await event in events {
-                offers.onEvent(event)
+                self?.handle(event)
             }
             // The stream ended by itself (a `401`): `handleUnauthorized` asks `/api/me`; a profile that
             // is still signed in after it gets a new stream, after the stream's usual wait (1, 2, 4 … 60 s;
@@ -739,6 +740,15 @@ final class AppState {
             self.eventClient = nil
             self.syncEventStream()
         }
+    }
+
+    /// Set by the shell's `AddonWays`: the server's addons may be others now. `missed`: the
+    /// event stream was down, so it may have missed that (the usual refresh gap applies).
+    @ObservationIgnored var onAddonsChanged: ((_ missed: Bool) -> Void)?
+    /// An event of the server's stream.
+    func handle(_ event: ServerEvent) {
+        offers.onEvent(event)
+        if event.type == ServerEvent.addonsChanged { onAddonsChanged?(false) }
     }
 
     /// Streams of `eventClient` that ended by itself (a `401`) since its last connection: the wait before the

@@ -4,6 +4,8 @@ import Foundation
 /// the session: `GET /api/addons/web` names the open addons, and each one's `GET x/app` says what it
 /// offers. An addon that answers `404`, `403`, an unreadable body or another protocol version
 /// offers nothing; so does a server without addons or a kid's profile (`403`), silently.
+/// An addon that did not answer at all (a timeout, a server error) keeps its last good answer
+/// as long as the list names it.
 ///
 /// One catalog serves one signed-in client; a new profile or server gets a new one, and
 /// `invalidate()` makes the next `snapshot()` look again (the Home tab's refresh).
@@ -18,6 +20,15 @@ public actor AddonCatalog {
         var complete: Bool
     }
 
+    /// What one look at the server said.
+    private struct Answers: Sendable {
+        /// The addons the list names; nil when the list itself did not answer.
+        var listed: Set<String>?
+        var outcomes: [String: Outcome]
+        /// Every answer was a definite one (not a timeout or a server error).
+        var complete: Bool
+    }
+
     private enum Outcome: Sendable {
         case info(AppInfo)
         case none
@@ -27,6 +38,8 @@ public actor AddonCatalog {
     private let client: APIClient
     private let now: @Sendable () -> Date
     private var cached: (discovery: Discovery, at: Date)?
+    /// The last good answer of each addon still listed: it outlives `invalidate()`.
+    private var known: [String: AppInfo] = [:]
     private var loading: Task<Discovery, Never>?
     /// Bumped by `invalidate()`: a load that started before it must not fill the cache.
     private var epoch = 0
@@ -45,8 +58,7 @@ public actor AddonCatalog {
             return await loading.value.snapshot
         }
         let started = epoch
-        let client = self.client
-        let task = Task { await Self.discover(client) }
+        let task = Task { await discover(since: started) }
         loading = task
         let discovery = await task.value
         if epoch == started {
@@ -64,19 +76,36 @@ public actor AddonCatalog {
         loading = nil
     }
 
-    private static func discover(_ client: APIClient) async -> Discovery {
+    /// Asks the server and puts the answer over what is known; a look that `invalidate()`
+    /// overtook is not kept.
+    private func discover(since started: Int) async -> Discovery {
+        let answers = await Self.ask(client)
+        var found = known
+        if let listed = answers.listed { found = found.filter { listed.contains($0.key) } }
+        for (id, outcome) in answers.outcomes {
+            switch outcome {
+            case .info(let info): found[id] = info
+            case .none: found[id] = nil
+            case .transient: break
+            }
+        }
+        if epoch == started { known = found }
+        let snapshot = AddonCatalogSnapshot.merging(found.map { (addonId: $0.key, info: $0.value) })
+        return Discovery(snapshot: snapshot, complete: answers.complete)
+    }
+
+    private static func ask(_ client: APIClient) async -> Answers {
         let ids: [String]
         do {
             ids = try await client.openAddonIds()
         } catch {
-            return Discovery(snapshot: .empty, complete: isDefinite(error))
+            let definite = isDefinite(error)
+            return Answers(listed: definite ? [] : nil, outcomes: [:], complete: definite)
         }
-        var unique = Set<String>()
-        let addons = ids.filter { unique.insert($0).inserted }
-        var infos: [(addonId: String, info: AppInfo)] = []
-        var complete = true
+        let listed = Set(ids)
+        var outcomes: [String: Outcome] = [:]
         await withTaskGroup(of: (String, Outcome).self) { group in
-            for id in addons {
+            for id in listed {
                 group.addTask {
                     do {
                         return (id, .info(try await client.appInfo(addon: id)))
@@ -86,14 +115,11 @@ public actor AddonCatalog {
                 }
             }
             for await (id, outcome) in group {
-                switch outcome {
-                case .info(let info): infos.append((id, info))
-                case .none: break
-                case .transient: complete = false
-                }
+                outcomes[id] = outcome
             }
         }
-        return Discovery(snapshot: AddonCatalogSnapshot.merging(infos), complete: complete)
+        let complete = !outcomes.values.contains { if case .transient = $0 { true } else { false } }
+        return Answers(listed: listed, outcomes: outcomes, complete: complete)
     }
 
     /// A refusal or an unreadable answer will not change by asking again; a timeout, a dropped

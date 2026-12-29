@@ -88,6 +88,8 @@ final class AddonWays {
     @ObservationIgnored private var catalog: AddonCatalog?
     @ObservationIgnored private weak var catalogClient: APIClient?
     @ObservationIgnored private var lastLoad: Date?
+    /// Counts `invalidate()`s: a look that one overtook is not shown.
+    @ObservationIgnored private var invalidations = 0
 
     /// The catalogue picked beside a page's title (`movie`, `series`), by addon; none: the library. Kept while the
     /// app runs.
@@ -157,8 +159,13 @@ final class AddonWays {
     }
 
     /// Finds what the addons offer (from the session's cache when it has it). `refresh` looks
-    /// again: Home's counterpart of pull-to-refresh, which tvOS has no gesture for.
-    func load(using appState: AppState, refresh: Bool = false) async {
+    /// again: Home's counterpart of pull-to-refresh, which tvOS has no gesture for. `changed`:
+    /// the server said the addons changed, so a look made a moment ago is out of date.
+    func load(using appState: AppState, refresh: Bool = false, changed: Bool = false) async {
+        appState.onAddonsChanged = { [weak self, weak appState] missed in
+            guard let self, let appState else { return }
+            Task { await self.load(using: appState, refresh: true, changed: !missed) }
+        }
         if let user = appState.currentUser, defaultsScope != String(user.id) {
             defaultsScope = String(user.id)
             defaults = WayDefaults(scope: defaultsScope)
@@ -177,13 +184,15 @@ final class AddonWays {
             lastLoad = Date()
         } else if refresh {
             // A look that began a moment ago (the shell's own, at launch) is as good.
-            if let lastLoad, Date().timeIntervalSince(lastLoad) < Self.refreshGap { return }
+            if !changed, let lastLoad, Date().timeIntervalSince(lastLoad) < Self.refreshGap { return }
             lastLoad = Date()
+            invalidations += 1
             await catalog?.invalidate()
         }
         guard let catalog else { return }
+        let asked = invalidations
         let found = await catalog.snapshot()
-        guard catalogClient === client, !Task.isCancelled else { return }
+        guard catalogClient === client, asked == invalidations, !Task.isCancelled else { return }
         if found != snapshot { snapshot = found }
     }
 

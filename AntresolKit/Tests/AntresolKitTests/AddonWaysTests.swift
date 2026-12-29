@@ -365,6 +365,44 @@ final class AddonWaysTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 8)
     }
 
+    /// The server restarts an addon while Home is looked at again: the way it had stays; it goes when the addon
+    /// says no, or the list no longer names it.
+    func testAnAddonThatDidNotAnswerKeepsItsLastAnswer() async {
+        let list = Locked(#"[{"id":"alpha","entry":"/a"}]"#)
+        let listStatus = Locked(200)
+        let info = Locked((200, #"{"v":1,"ways":[{"id":"a1","label":"A1","role":"watch","kinds":["movie"]}]}"#))
+        let transport = MockTransport { request in
+            if request.pathAndQuery == "/api/addons/web" { return .json(list.current, status: listStatus.current) }
+            return .json(info.current.1, status: info.current.0)
+        }
+        let catalog = AddonCatalog(client: client(transport))
+        func look() async -> [String] {
+            await catalog.invalidate()
+            return await catalog.snapshot().ways.map(\.id)
+        }
+        let good = await look()
+        XCTAssertEqual(good, ["alpha/a1"])
+
+        info.withLock { $0 = (503, #"{"error":"starting"}"#) }
+        let busy = await look()
+        XCTAssertEqual(busy, ["alpha/a1"], "the addon is busy")
+        listStatus.withLock { $0 = 503 }
+        let listless = await look()
+        XCTAssertEqual(listless, ["alpha/a1"], "the server is busy")
+
+        listStatus.withLock { $0 = 200 }
+        info.withLock { $0 = (404, #"{"error":"no"}"#) }
+        let refused = await look()
+        XCTAssertEqual(refused, [], "a definite no")
+
+        info.withLock { $0 = (200, #"{"v":1,"ways":[{"id":"a1","label":"A1","role":"watch","kinds":["movie"]}]}"#) }
+        let again = await look()
+        XCTAssertEqual(again, ["alpha/a1"])
+        list.withLock { $0 = "[]" }
+        let stopped = await look()
+        XCTAssertEqual(stopped, [], "the list no longer names it")
+    }
+
     func testNoAddonsIsSilentAndKept() async {
         for status in [403, 404] {
             let transport = MockTransport { _ in .json(#"{"error":"no"}"#, status: status) }

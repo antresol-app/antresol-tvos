@@ -11,6 +11,9 @@ public struct ServerEvent: Equatable, Sendable {
         self.data = data
     }
 
+    /// An addon started, stopped or restarted: what the addons offer is to be asked again.
+    /// Never sent to kids.
+    public static let addonsChanged = "addons.changed"
     /// A place was sent to this TV («Continue on TV»): `data` is `SendtoEventData`. Only the sessions
     /// of the TV it names get it.
     public static let sendtoOffered = "sendto.offered"
