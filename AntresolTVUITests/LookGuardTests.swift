@@ -33,7 +33,8 @@ final class LookGuardTests: XCTestCase {
         XCTAssertTrue(app.buttons[tr("Add to Playlist")].waitForNonExistence(timeout: 20), "no artist page")
         look("artist")
         XCTAssertTrue(app.buttons[tr("Listen")].exists, "the artist's main button does not say «\(tr("Listen"))»")
-        assertInsideMargins([tr("Shuffle"), tr("Add to Favorites")])
+        // the artist of the sample is a favourite already or not: the button says which
+        assertInsideMargins([tr("Shuffle"), app.buttons[tr("Favorite")].exists ? tr("Favorite") : tr("Add to Favorites")])
     }
 
     /// Under the system sidebar the pages do not repeat the section's name, and the open sidebar names the
@@ -79,7 +80,7 @@ final class LookGuardTests: XCTestCase {
         waitForStillScreen()
         look("music")
         XCTAssertEqual(largeTitles(tr("Music")), 0, "Music names itself under the sidebar's chip")
-        openPlaylists()
+        openPane("Playlists")
         look("playlists")
 
         XCTAssertTrue(openSection(tr("Search"), showing: app.searchFields.firstMatch), "no Search: \(focusedLabel)")
@@ -94,7 +95,7 @@ final class LookGuardTests: XCTestCase {
     func testPlaylistHeader() {
         signIn()
         openMusic()
-        openPlaylists()
+        openPane("Playlists")
         remote.press(.down)
         waitForStillScreen()
         // «New Playlist» comes first where the profile may make one; the sample one follows
@@ -124,6 +125,12 @@ final class LookGuardTests: XCTestCase {
             waitForStillScreen()
         }
         look("series-episodes")
+        // an episode's card is named by its title, once
+        let episode = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Episode 1", tr("Downloaded"))).firstMatch
+        XCTAssertTrue(episode.exists, "no card that reads «Episode 1» first")
+        if episode.exists {
+            XCTAssertEqual(episode.label.components(separatedBy: "Episode 1").count - 1, 1, "read as «\(episode.label)»")
+        }
     }
 
     /// The top tab bar (tvOS 17) names no section under it: the pages keep their large titles.
@@ -143,8 +150,7 @@ final class LookGuardTests: XCTestCase {
     /// A fresh session as the mock's kid (no password), with the page of item `id` opened by its link.
     private func signIn(opening id: Int? = nil, arguments: [String] = []) {
         app.launchArguments = ["-AntresolResetSession", "YES", "-AntresolServerURL", server, "-AntresolNoDiscovery", "YES",
-                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all",
-                               "-music.section", "listenNow"] + arguments
+                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all"] + arguments
         if let id { app.launchArguments += ["-AntresolOpenURL", "antresol://item/\(id)"] }
         app.launch()
         XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30), "no profile picker")
@@ -162,7 +168,8 @@ final class LookGuardTests: XCTestCase {
     private func openMusic() {
         XCTAssertTrue(openSection(tr("Music"), showing: app.buttons[tr("Listen Now")]), "no Music: \(focusedLabel)")
         waitForStillScreen()
-        intoPage()
+        // the pane is kept from the last run
+        openPane("Listen Now")
     }
 
     /// The focus may stay in the sidebar after a section is chosen.
@@ -173,12 +180,13 @@ final class LookGuardTests: XCTestCase {
         }
     }
 
-    /// From the Music page's first button up to the section pill, and along it to «Playlists».
-    private func openPlaylists() {
+    /// From the Music page's first button up to the section pill, and along it to the pane `key`.
+    private func openPane(_ key: String) {
         intoPage()
+        let pane = app.buttons[tr(key)]
         remote.press(.up)
         waitForStillScreen(timeout: 1)
-        XCTAssertTrue(moveFocus(.right, to: app.buttons[tr("Playlists")], limit: 7), "focus: \(focusedLabel)")
+        XCTAssertTrue(moveFocus(.left, to: pane, limit: 7) || moveFocus(.right, to: pane, limit: 7), "focus: \(focusedLabel)")
         remote.press(.select)
         waitForStillScreen()
     }
