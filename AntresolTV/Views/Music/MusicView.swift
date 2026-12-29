@@ -47,23 +47,38 @@ struct MusicView: View {
     }
 }
 
-/// A tab's large title with a control (section or sort pill) on the right.
+extension EnvironmentValues {
+    /// Whether a section's page says its own name: not under the system sidebar, which already does
+    /// (`MainShellView`); the top tab bar's shell does.
+    @Entry var showsSectionTitle = true
+}
+
+/// The head of a section's page: its large title (see `showsSectionTitle`), how much it holds, and a
+/// control (section or sort pill) on the right; on the left when nothing else is there.
 struct PageHeader<Accessory: View>: View {
     let title: LocalizedStringKey
-    var count: String = ""
+    /// nil: the page has no count; empty: not known yet.
+    var count: String?
     /// A switch beside the title (the library or a catalogue).
     var switcher: AnyView?
     @ViewBuilder let accessory: () -> Accessory
 
+    @Environment(\.showsSectionTitle) private var showsTitle
+
+    /// Something stands left of the control.
+    private var hasLead: Bool { showsTitle || count != nil || switcher != nil }
+
     var body: some View {
         HStack(alignment: .center) {
             HStack(alignment: .firstTextBaseline, spacing: 28) {
-                Text(title)
-                    .font(Theme.Typography.pageTitle)
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                if !count.isEmpty {
+                if showsTitle {
+                    Text(title)
+                        .font(Theme.Typography.pageTitle)
+                        .foregroundStyle(Theme.Colors.label)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if let count, !count.isEmpty {
                     Text(verbatim: count)
                         .font(Theme.Typography.meta)
                         .foregroundStyle(Theme.Colors.label3)
@@ -72,10 +87,15 @@ struct PageHeader<Accessory: View>: View {
             }
             if let switcher {
                 switcher
-                    .padding(.leading, 16)
+                    .padding(.leading, showsTitle || count?.isEmpty == false ? 16 : 0)
             }
-            Spacer(minLength: 40)
+            if hasLead {
+                Spacer(minLength: 40)
+            }
             accessory()
+            if !hasLead {
+                Spacer(minLength: 0)
+            }
         }
         // The pill sits top right: moving up from the left edge of the page should
         // still reach it rather than skip to the tab bar.

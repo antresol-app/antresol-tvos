@@ -39,6 +39,8 @@ struct MainShellView: View {
 
     var body: some View {
         tabs
+        // the system sidebar names the current section itself: the pages under it do not repeat it
+        .environment(\.showsSectionTitle, usesTopTabBar)
         // «Продолжить на TV» over the tabs (a playing video has its own, `VideoPlayerView`); inside the
         // environment below, which its «Watch» plays with.
         .offerBanner(topBar: usesTopTabBar)
@@ -203,7 +205,7 @@ struct MainShellView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .modifier(SidebarProfileHeader(user: user))
+        .modifier(SidebarClockHeader())
     }
 
     /// The top tab bar selects a tab when focus reaches it, so the avatar cannot be one of its tabs: it
@@ -470,27 +472,18 @@ struct RoutePage: View {
     }
 }
 
-/// The sidebar's header on tvOS 27 and later: the profile's avatar and name with the time,
-/// like the TV app. Earlier systems have no sidebar header; the avatar entry shows the
-/// profile there.
-private struct SidebarProfileHeader: ViewModifier {
-    let user: User
-
+/// The sidebar's header on tvOS 27 and later: the time, like the TV app. Who is watching is the
+/// sidebar's last entry, which opens «Who's watching?».
+private struct SidebarClockHeader: ViewModifier {
     func body(content: Content) -> some View {
         if #available(tvOS 27.0, *) {
             content.tabViewSidebarHeader {
-                HStack(spacing: 16) {
-                    AvatarView(user: user, size: 52)
-                    Text(verbatim: user.name)
-                        .font(Theme.Typography.headline)
-                        .lineLimit(1)
-                    Spacer(minLength: 12)
-                    TimelineView(.everyMinute) { context in
-                        Text(context.date, style: .time)
-                            .font(Theme.Typography.cardMeta)
-                            .foregroundStyle(Theme.Colors.label2)
-                    }
+                TimelineView(.everyMinute) { context in
+                    Text(context.date, style: .time)
+                        .font(Theme.Typography.cardMeta)
+                        .foregroundStyle(Theme.Colors.label2)
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.vertical, 8)
             }
         } else {

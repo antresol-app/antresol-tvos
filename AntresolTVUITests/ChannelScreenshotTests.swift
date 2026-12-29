@@ -421,7 +421,7 @@ final class ChannelScreenshotTests: XCTestCase {
         launch()
         // Movies, newest first: the film is the first card.
         let film = ProcessInfo.processInfo.environment["CHANNELS_FILM"] ?? "Тихий дом"
-        XCTAssertTrue(openSection(t("Movies", "Фильмы"), showing: app.staticTexts[t("Movies", "Фильмы")]), "no Movies tab")
+        XCTAssertTrue(openSection(t("Movies", "Фильмы"), showing: app.buttons[t("Recently Added", "Недавно добавленные")]), "no Movies tab")
         sleep(2)
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", film)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "no \(film)")

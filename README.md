@@ -8,9 +8,10 @@ your own server only. SwiftUI, tvOS 17+, English and Russian.
 
 - **Look**: Liquid Glass on tvOS 26 and later (the app's own pills, round controls, segmented
   pills and settings rows use the system glass, lit white when focused), and the system
-  sidebar on tvOS 18 and later: profile and time at the top, Search, Home, Movies, Shows,
-  TV and Music, collapsing to a chip naming the section. Earlier systems keep the top tab
-  bar and flat dark-glass fills.
+  sidebar on tvOS 18 and later: the time at the top (tvOS 27), Search, Home, Movies, Shows,
+  TV, Music, Settings and the profile, collapsing to a chip naming the section, so the pages
+  do not repeat it in a title of their own. Earlier systems keep the top tab bar, the pages'
+  large titles and flat dark-glass fills.
 - **Onboarding**: "Set up with your phone" first: a QR code of a small setup endpoint the Apple
   TV opens on its home-network address while the screen is up (`/setup`, one-time key, home
   network clients only). The Antresol app on a signed-in phone sends its server there and

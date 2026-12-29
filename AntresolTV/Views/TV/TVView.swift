@@ -240,7 +240,7 @@ struct ProgramDetails: Hashable {
 
 // MARK: - Header
 
-/// The page title, the view switch («Каналы | Телегид»), the category button and the number
+/// The page title (see `showsSectionTitle`), the view switch («Каналы | Телегид»), the category button and the number
 /// pad, together on the left. A playlist can bring dozens of categories: a button that opens
 /// the list, not a row of pills.
 private struct TVHeader: View {
@@ -248,13 +248,17 @@ private struct TVHeader: View {
     let openCategories: () -> Void
     let openNumberPad: () -> Void
 
+    @Environment(\.showsSectionTitle) private var showsTitle
+
     var body: some View {
         HStack(alignment: .center, spacing: 32) {
-            Text("TV")
-                .font(Theme.Typography.pageTitle)
-                .foregroundStyle(Theme.Colors.label)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.trailing, 8)
+            if showsTitle {
+                Text("TV")
+                    .font(Theme.Typography.pageTitle)
+                    .foregroundStyle(Theme.Colors.label)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.trailing, 8)
+            }
             // (no «Back to …» pill: the list opens on the last channel, tinted)
             SegmentedPill(
                 options: [
