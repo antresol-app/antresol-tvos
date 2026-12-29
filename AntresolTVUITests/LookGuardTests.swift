@@ -17,15 +17,20 @@ final class LookGuardTests: XCTestCase {
 
     /// Music is listened to, and the header's buttons fit beside the cover in either language.
     func testAlbumAndArtistHeaders() {
-        signIn(opening: 14)
-        XCTAssertTrue(app.buttons[tr("Shuffle")].waitForExistence(timeout: 20), "no album page")
+        signIn()
+        openMusic()
+        // from «Shuffle All» down to the newest album
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Record")).firstMatch
+        XCTAssertTrue(moveFocus(.down, to: album, limit: 3), "focus: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Shuffle")].waitForExistence(timeout: 20), "no album page: \(focusedLabel)")
         look("album")
         XCTAssertTrue(app.buttons[tr("Listen")].exists, "the album's main button does not say «\(tr("Listen"))»")
         assertInsideMargins([tr("Shuffle"), tr("Add to Favorites"), tr("Add to Playlist"), tr("Go to Artist")])
-        app.terminate()
 
-        signIn(opening: 13)
-        XCTAssertTrue(app.buttons[tr("Shuffle")].waitForExistence(timeout: 20), "no artist page")
+        XCTAssertTrue(moveFocus(.right, to: app.buttons[tr("Go to Artist")], limit: 6), "focus: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons[tr("Add to Playlist")].waitForNonExistence(timeout: 20), "no artist page")
         look("artist")
         XCTAssertTrue(app.buttons[tr("Listen")].exists, "the artist's main button does not say «\(tr("Listen"))»")
         assertInsideMargins([tr("Shuffle"), tr("Add to Favorites")])
@@ -74,10 +79,7 @@ final class LookGuardTests: XCTestCase {
         waitForStillScreen()
         look("music")
         XCTAssertEqual(largeTitles(tr("Music")), 0, "Music names itself under the sidebar's chip")
-        let playlists = app.buttons[tr("Playlists")]
-        XCTAssertTrue(moveFocus(.right, to: playlists, limit: 7) || moveFocus(.left, to: playlists, limit: 7), "focus: \(focusedLabel)")
-        remote.press(.select)
-        waitForStillScreen()
+        openPlaylists()
         look("playlists")
 
         XCTAssertTrue(openSection(tr("Search"), showing: app.searchFields.firstMatch), "no Search: \(focusedLabel)")
@@ -91,11 +93,8 @@ final class LookGuardTests: XCTestCase {
     /// A playlist's header buttons fit, and its main one says «Listen».
     func testPlaylistHeader() {
         signIn()
-        XCTAssertTrue(openSection(tr("Music"), showing: app.buttons[tr("Listen Now")]), "no Music: \(focusedLabel)")
-        let playlists = app.buttons[tr("Playlists")]
-        XCTAssertTrue(moveFocus(.right, to: playlists, limit: 7) || moveFocus(.left, to: playlists, limit: 7), "focus: \(focusedLabel)")
-        remote.press(.select)
-        waitForStillScreen()
+        openMusic()
+        openPlaylists()
         remote.press(.down)
         waitForStillScreen()
         // «New Playlist» comes first where the profile may make one; the sample one follows
@@ -117,8 +116,9 @@ final class LookGuardTests: XCTestCase {
     /// A show's page: its episodes.
     func testSeriesPage() {
         signIn(opening: 2)
-        XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons[tr("Watchlist")].waitForExistence(timeout: 20), "no show page")
         waitForStillScreen()
+        intoPage()
         for _ in 0..<2 {
             remote.press(.down)
             waitForStillScreen()
@@ -155,6 +155,31 @@ final class LookGuardTests: XCTestCase {
         if id == nil {
             XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "no Home")
         }
+        waitForStillScreen()
+    }
+
+    /// The Music section, with the focus on the page («Shuffle All»).
+    private func openMusic() {
+        XCTAssertTrue(openSection(tr("Music"), showing: app.buttons[tr("Listen Now")]), "no Music: \(focusedLabel)")
+        waitForStillScreen()
+        intoPage()
+    }
+
+    /// The focus may stay in the sidebar after a section is chosen.
+    private func intoPage() {
+        if focused.exists && focused.frame.minX < 1 {
+            remote.press(.right)
+            waitForStillScreen(timeout: 2)
+        }
+    }
+
+    /// From the Music page's first button up to the section pill, and along it to «Playlists».
+    private func openPlaylists() {
+        intoPage()
+        remote.press(.up)
+        waitForStillScreen(timeout: 1)
+        XCTAssertTrue(moveFocus(.right, to: app.buttons[tr("Playlists")], limit: 7), "focus: \(focusedLabel)")
+        remote.press(.select)
         waitForStillScreen()
     }
 
