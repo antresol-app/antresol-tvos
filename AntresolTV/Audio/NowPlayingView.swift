@@ -187,7 +187,7 @@ private struct NowPlayingContent: View {
         Button {
             audio.togglePlayPause()
         } label: {
-            RoundGlyph(audio.isPlaying ? "Pause" : "Play", systemImage: audio.isPlaying ? "pause.fill" : "play.fill")
+            RoundGlyph(audio.isPlaying ? "Pause" : "Listen", systemImage: audio.isPlaying ? "pause.fill" : "play.fill")
         }
         .buttonStyle(CircleButtonStyle(diameter: 112))
         .focused($focusedControl, equals: .playPause)
@@ -276,9 +276,10 @@ private struct AudioScrubBar: View {
         ScrubBar(
             position: audio.position,
             duration: audio.durationSec,
+            song: audio.queue.current?.id,
             step: 10,
             isBuffering: audio.isBuffering,
-            seek: audio.seek(to:),
+            seek: { audio.seek(to: $0, in: $1) },
             select: audio.togglePlayPause
         )
     }
@@ -289,16 +290,18 @@ private struct AudioScrubBar: View {
 private struct ScrubBar: View {
     let position: Double
     let duration: Double
+    /// The queue entry the bar stands for: what is pressed on it is for that song only.
+    let song: UUID?
     let step: Double
     let isBuffering: Bool
-    let seek: (Double) -> Void
+    let seek: (Double, UUID) -> Void
     let select: () -> Void
 
     @FocusState private var isFocused: Bool
-    @State private var target: Double?
+    @State private var target = ScrubTarget()
     @State private var commitTask: Task<Void, Never>?
 
-    private var shown: Double { target ?? position }
+    private var shown: Double { target.value(for: song) ?? position }
 
     private var fraction: Double {
         duration > 0 ? min(max(shown / duration, 0), 1) : 0
@@ -334,23 +337,24 @@ private struct ScrubBar: View {
             }
         }
         .onTapGesture(perform: select)
+        .onDisappear { commitTask?.cancel() }
         .accessibilityElement()
         .accessibilityLabel(Text("Playback Position"))
         .accessibilityValue(Text(verbatim: PlaybackTime.clock(shown)))
     }
 
     private func nudge(_ delta: Double) {
-        guard duration > 0 else { return }
-        target = min(max(0, (target ?? position) + delta), max(0, duration - 1))
+        guard duration > 0, let song else { return }
+        let value = target.nudge(by: delta, song: song, position: position, duration: duration)
         commitTask?.cancel()
         commitTask = Task {
             try? await Task.sleep(nanoseconds: 450_000_000)
-            guard !Task.isCancelled, let value = target else { return }
-            seek(value)
+            guard !Task.isCancelled else { return }
+            seek(value, song)
             // Keep showing the target until the player catches up.
             try? await Task.sleep(nanoseconds: 600_000_000)
             guard !Task.isCancelled else { return }
-            target = nil
+            target = ScrubTarget()
         }
     }
 }
