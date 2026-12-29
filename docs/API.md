@@ -1205,9 +1205,9 @@ is not in this document.
 | `GET /api/channels`, `GET /api/channels/{id}/guide`, `GET /api/channels/epg` | live channels and their guide (§12) |
 | `GET`/`PUT /api/channels/prefs`, `PUT`/`DELETE /api/channels/{id}/favorite`, `PUT /api/channels/last`, `POST /api/channels/opened` | favourites, the last channel, «a channel was opened» |
 | `GET /api/channels/live/{id}/index.m3u8`, `GET /api/channels/live/quality` | a channel's stream |
-| `GET /api/music/home`, `albums`, `albums/{id}`, `artists`, `artists/{id}`, `songs`, `tracks/{id}`, `tracks/{id}/lyrics`, `genres`, `shuffle` (all under `/api/music/`) | music (§7) |
+| `GET /api/music/home`, `GET /api/music/albums`, `GET /api/music/albums/{id}`, `GET /api/music/artists`, `GET /api/music/artists/{id}`, `GET /api/music/songs`, `GET /api/music/tracks/{id}`, `GET /api/music/tracks/{id}/lyrics`, `GET /api/music/genres`, `GET /api/music/shuffle` | music (§7) |
 | `GET`/`POST /api/music/playlists`, `GET`/`PATCH`/`DELETE /api/music/playlists/{id}`, `POST /api/music/plays`, `POST`/`DELETE /api/music/star/{id}`, `GET /api/tracks/{id}/stream` | playlists, plays, stars, the song itself |
 | `GET /api/requests/search`, `POST /api/requests`, `GET /api/requests/mine` | a kid asks a parent |
 | `GET /api/sendto/pending`, `POST /api/sendto/{id}/accept`, `POST /api/sendto/{id}/decline` | «Continue on TV» |
 | `GET /api/events` | the server's event stream (§9) |
-| `GET /api/addons/web`, `/api/addons/{id}/x/…` | the addons, and each one's `app`, `app/search`, `app/step`, `app/run`, `app/state`, `app/cancel`, `app/progress`, `app/play/{session}`, `app/own`, `app/catalog`, `app/catalog/items`, `app/catalog/open` (§14) |
+| `GET /api/addons/web`, `/api/addons/{id}/x/{path}` | the addons, and each one's `app`, `app/search`, `app/step`, `app/run`, `app/state`, `app/cancel`, `app/progress`, `app/play/{session}`, `app/own`, `app/catalog`, `app/catalog/items`, `app/catalog/open` (§14) |
