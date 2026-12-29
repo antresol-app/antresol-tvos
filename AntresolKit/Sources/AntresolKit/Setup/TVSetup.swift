@@ -107,7 +107,7 @@ public enum LocalAddress {
     }
 }
 
-/// At most `limit` requests in any `window` seconds (all clients together).
+/// At most `limit` requests in any `window` seconds (one bucket of `TVSetupLimits`).
 public struct TVSetupRateLimiter: Sendable {
     public let limit: Int
     public let window: TimeInterval
@@ -133,6 +133,30 @@ public struct TVSetupRateLimiter: Sendable {
     }
 }
 
+/// The `/setup` requests a minute, so that one device without the QR code cannot keep
+/// the phone out (the same numbers as on Android TV): requests that carry the live nonce
+/// have their own bucket; the others are limited per address and in total.
+public struct TVSetupLimits: Sendable {
+    private var live = TVSetupRateLimiter(limit: 10)
+    private var strangers = TVSetupRateLimiter(limit: 40)
+    private var addresses: [String: TVSetupRateLimiter] = [:]
+
+    public init() {}
+
+    /// Counts a request; nil when it may go on, else the seconds to wait.
+    public mutating func refusal(live carriesNonce: Bool, from address: String, at now: Date) -> Int? {
+        if carriesNonce {
+            return live.allow(at: now) ? nil : live.retryAfter(at: now)
+        }
+        var own = addresses[address] ?? TVSetupRateLimiter(limit: 10)
+        guard own.allow(at: now) else { return own.retryAfter(at: now) }
+        // Refused in total: not kept, so the map only holds addresses that were let in.
+        guard strangers.allow(at: now) else { return strangers.retryAfter(at: now) }
+        addresses[address] = own
+        return nil
+    }
+}
+
 /// What the phone asked: the server to use (as typed or as the app uses it) and, from
 /// the app, the server id it must have.
 public struct TVSetupSubmission: Equatable, Sendable {
@@ -147,8 +171,11 @@ public struct TVSetupSubmission: Equatable, Sendable {
     public var server: String
     public var serverId: String?
     public var kind: Kind
+    /// The address the page said is not encrypted, sent back by «Connect anyway».
+    public var confirmed: String?
 
-    public init(nonce: String, server: String, serverId: String?, kind: Kind) {
+    public init(nonce: String, server: String, serverId: String?, kind: Kind, confirmed: String? = nil) {
+        self.confirmed = confirmed
         self.nonce = nonce
         self.server = server
         self.serverId = serverId
@@ -174,7 +201,8 @@ public struct TVSetupSubmission: Equatable, Sendable {
                   let server = fields["server"]?.trimmingCharacters(in: .whitespacesAndNewlines), !server.isEmpty
             else { return nil }
             let id = fields["serverId"]?.trimmingCharacters(in: .whitespaces).lowercased()
-            return TVSetupSubmission(nonce: n, server: server, serverId: id?.isEmpty == false ? id : nil, kind: .form)
+            let confirmed = fields["unencrypted"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return TVSetupSubmission(nonce: n, server: server, serverId: id?.isEmpty == false ? id : nil, kind: .form, confirmed: confirmed)
         default:
             return nil
         }
@@ -236,6 +264,8 @@ public enum TVSetupFailure: Error, Equatable, Sendable {
     case unreachable
     /// 409: the server's id is not the `serverId` the phone sent.
     case serverMismatch
+    /// 422: plain http to a host away from the home network; the form page asks again.
+    case unencrypted
     /// 429: too many requests (or another setup is in progress).
     case rateLimited(retryAfter: Int)
 
@@ -243,7 +273,7 @@ public enum TVSetupFailure: Error, Equatable, Sendable {
         switch self {
         case .badRequest: return 400
         case .expiredNonce: return 404
-        case .notAntresol, .notSetUp, .pairingUnsupported: return 422
+        case .notAntresol, .notSetUp, .pairingUnsupported, .unencrypted: return 422
         case .unreachable: return 502
         case .serverMismatch: return 409
         case .rateLimited: return 429
@@ -259,6 +289,7 @@ public enum TVSetupFailure: Error, Equatable, Sendable {
         case .notAntresol, .notSetUp, .pairingUnsupported: return "not_antresol"
         case .unreachable: return "unreachable"
         case .serverMismatch: return "server_mismatch"
+        case .unencrypted: return "unencrypted"
         case .rateLimited: return "rate_limited"
         }
     }
@@ -266,6 +297,7 @@ public enum TVSetupFailure: Error, Equatable, Sendable {
     /// What checking the server address with `/api/health` failing means.
     public static func classify(_ error: Error) -> TVSetupFailure {
         if let failure = error as? TVSetupFailure { return failure }
+        if error is UnencryptedConnection { return .unencrypted }
         switch error as? APIError {
         case .invalidURL?: return .badRequest
         case .transport?: return .unreachable
@@ -289,6 +321,8 @@ public enum TVSetupFailure: Error, Equatable, Sendable {
             return russian ? "Этот сервер не поддерживает вход с телефона. Обновите его или войдите пультом на телевизоре." : "This server can't sign in with a phone. Update it, or sign in with the remote on the TV."
         case .unreachable:
             return russian ? "Телевизор не может связаться с сервером. Проверьте адрес и что сервер работает." : "The TV can't reach the server. Check the address and that the server is running."
+        case .unencrypted:
+            return russian ? "Соединение не зашифровано: пароль пойдёт через интернет открытым текстом." : "This connection isn't encrypted: your password would cross the internet in the clear."
         case .serverMismatch:
             return russian ? "По этому адресу другой сервер." : "A different server answers at this address."
         case .rateLimited:

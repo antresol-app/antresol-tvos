@@ -2,21 +2,23 @@ import Foundation
 
 /// Answers the TV setup endpoint: `GET /setup?n=` (the page for a phone's camera) and
 /// `POST /setup` (that page's form, or JSON from the Antresol app). Checks the client's
-/// address, the rate limit and the nonce; the actual setup (check the server, save it,
+/// address, the rate limits and the nonce; the actual setup (check the server, save it,
 /// start QR sign-in) is `perform`, which the app supplies.
 ///
 /// The nonce is single use: a setup that succeeded uses it up; one that failed (a typo
 /// in the address) leaves it for another try. While a setup runs, others are refused.
 public actor TVSetupHandler {
-    /// Checks and saves `server` (already normalised), verifies `serverId` when given,
-    /// starts QR sign-in and returns its code. Throws `TVSetupFailure` (other errors are
-    /// classified with `TVSetupFailure.classify`).
-    public typealias Perform = @Sendable (_ server: URL, _ serverId: String?) async throws -> TVSetupAnswer
+    /// Checks and saves `server` (the address as sent: resolve it with
+    /// `ServerAddress.connect`, as a typed one, so https is tried first and
+    /// `UnencryptedConnection` is thrown unless `allowUnencrypted`), verifies `serverId`
+    /// when given, starts QR sign-in and returns its code. Throws `TVSetupFailure` (other
+    /// errors are classified with `TVSetupFailure.classify`).
+    public typealias Perform = @Sendable (_ server: String, _ serverId: String?, _ allowUnencrypted: Bool) async throws -> TVSetupAnswer
 
     private var nonce: TVSetupNonce
     private var used = false
     private var busy = false
-    private var limiter: TVSetupRateLimiter
+    private var limits = TVSetupLimits()
     private let now: @Sendable () -> Date
     private let perform: Perform
     /// Called once after a successful setup (the listener can close then).
@@ -24,13 +26,11 @@ public actor TVSetupHandler {
 
     public init(
         nonce: TVSetupNonce,
-        limiter: TVSetupRateLimiter = TVSetupRateLimiter(),
         now: @escaping @Sendable () -> Date = { Date() },
         perform: @escaping Perform,
         finished: (@Sendable () async -> Void)? = nil
     ) {
         self.nonce = nonce
-        self.limiter = limiter
         self.now = now
         self.perform = perform
         self.finished = finished
@@ -55,8 +55,11 @@ public actor TVSetupHandler {
         let wantsJSON = request.method == "POST" && (request.header("content-type") ?? "").lowercased().hasPrefix("application/json")
         // Only /setup counts towards the limit (a browser's favicon request does not).
         guard request.path == TVSetupLink.path || request.path == TVSetupLink.path + "/" else { return .plain(404) }
-        guard limiter.allow(at: now()) else {
-            return failure(.rateLimited(retryAfter: limiter.retryAfter(at: now())), json: wantsJSON, russian: ru, nonce: nil)
+        let sent = request.method == "POST"
+            ? TVSetupSubmission.parse(contentType: request.header("content-type"), body: request.body)?.nonce
+            : request.query["n"]
+        if let wait = limits.refusal(live: accepts(sent), from: remoteAddress, at: now()) {
+            return failure(.rateLimited(retryAfter: wait), json: wantsJSON, russian: ru, nonce: nil)
         }
         switch request.method {
         case "GET":
@@ -82,16 +85,19 @@ public actor TVSetupHandler {
         guard !busy else {
             return failure(.rateLimited(retryAfter: 5), json: json, russian: ru, nonce: nonce.value)
         }
-        guard let server = ServerAddress.normalize(submission.server) else {
+        guard ServerAddress.normalize(submission.server) != nil else {
             return failure(.badRequest, json: json, russian: ru, nonce: nonce.value)
         }
+        // The app sends the address it already uses, scheme and all: that was agreed to
+        // on the phone. A typed one needs «Connect anyway» on the page for that address.
+        let allowUnencrypted = json ? submission.server.contains("://") : submission.confirmed == submission.server
         busy = true
         let answer: TVSetupAnswer
         do {
-            answer = try await perform(server, submission.serverId)
+            answer = try await perform(submission.server, submission.serverId, allowUnencrypted)
         } catch {
             busy = false
-            return failure(TVSetupFailure.classify(error), json: json, russian: ru, nonce: nonce.value)
+            return failure(TVSetupFailure.classify(error), json: json, russian: ru, nonce: nonce.value, address: submission.server)
         }
         busy = false
         used = true
@@ -111,7 +117,7 @@ public actor TVSetupHandler {
         return base + "/pair" + (components.url?.absoluteString ?? "")
     }
 
-    private func failure(_ failure: TVSetupFailure, json: Bool, russian: Bool, nonce: String?) -> HTTPResponse {
+    private func failure(_ failure: TVSetupFailure, json: Bool, russian: Bool, nonce: String?, address: String = "") -> HTTPResponse {
         var headers: [(String, String)] = []
         if case .rateLimited(let wait) = failure { headers.append(("Retry-After", String(wait))) }
         if json {
@@ -121,7 +127,8 @@ public actor TVSetupHandler {
         if failure == .expiredNonce {
             page = TVSetupPage.expired(russian: russian)
         } else if let nonce, !used {
-            page = TVSetupPage.form(nonce: nonce, error: failure.message(russian: russian), russian: russian)
+            page = TVSetupPage.form(nonce: nonce, error: failure.message(russian: russian), russian: russian,
+                                    confirm: failure == .unencrypted ? address : nil)
         } else {
             page = TVSetupPage.message(failure.message(russian: russian), russian: russian)
         }
@@ -143,20 +150,24 @@ public actor TVSetupHandler {
 
 /// The setup page a phone's browser shows: self-contained HTML, Antresol's dark colours.
 public enum TVSetupPage {
-    public static func form(nonce: String, error: String?, russian ru: Bool) -> String {
+    /// `confirm`: the address just typed is not encrypted; the field keeps it and the
+    /// button sends it again as agreed to.
+    public static func form(nonce: String, error: String?, russian ru: Bool, confirm: String? = nil) -> String {
         let title = ru ? "Настройка телевизора" : "Set up the TV"
         let label = ru ? "Адрес сервера Antresol" : "Antresol server address"
         let hint = ru
             ? "Введите адрес вашего сервера Antresol."
             : "Enter your Antresol server's address."
-        let button = ru ? "Продолжить" : "Continue"
+        let button = confirm == nil ? (ru ? "Продолжить" : "Continue") : (ru ? "Всё равно подключить" : "Connect anyway")
+        let value = confirm.map { #" value="\#(escape($0))""# } ?? ""
+        let agreed = confirm.map { #"<input type="hidden" name="unencrypted" value="\#(escape($0))">"# } ?? ""
         let errorLine = error.map { #"<p class="error" role="alert">\#(escape($0))</p>"# } ?? ""
         let body = """
         <h1>\(escape(title))</h1>
         <form method="post" action="/setup">
-        <input type="hidden" name="n" value="\(escape(nonce))">
+        <input type="hidden" name="n" value="\(escape(nonce))">\(agreed)
         <label for="server">\(escape(label))</label>
-        <input id="server" name="server" type="text" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="192.168.1.10:8420" required autofocus>
+        <input id="server" name="server" type="text" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="192.168.1.10:8420"\(value) required autofocus>
         <p class="hint">\(escape(hint))</p>
         \(errorLine)
         <button type="submit">\(escape(button))</button>

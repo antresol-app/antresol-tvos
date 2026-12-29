@@ -425,15 +425,20 @@ final class AppState {
         }
     }
 
-    /// Set up from a phone (`POST /setup` on this TV): checks `url` with `/api/health`
-    /// (and that it is the server `serverId` names, when the phone sent one), starts QR
-    /// sign-in on it, then saves it as this TV's server, as a typed address would be, and
-    /// shows the sign-in screen with that code; the phone approves it next. Throws
-    /// `TVSetupFailure`; nothing changes on a failure.
-    func setUpFromPhone(server url: URL, serverId: String?) async throws -> TVSetupAnswer {
+    /// Set up from a phone (`POST /setup` on this TV): resolves `address` as a typed one
+    /// (`ServerAddress.connect`: https first, plain http to a host away from home only with
+    /// `allowUnencrypted`) and checks it with `/api/health` (and that it is the server
+    /// `serverId` names, when the phone sent one), starts QR sign-in on it, then saves it as
+    /// this TV's server and shows the sign-in screen with that code; the phone approves it
+    /// next. Throws `TVSetupFailure`; nothing changes on a failure.
+    func setUpFromPhone(server address: String, serverId: String?, allowUnencrypted: Bool) async throws -> TVSetupAnswer {
+        let code = language.serverCode
+        let url: URL
         let connection: ServerConnection
         do {
-            connection = try await ServerConnection.connect(to: url, language: language.serverCode)
+            (url, connection) = try await ServerAddress.connect(to: address, allowUnencrypted: allowUnencrypted) {
+                try await ServerConnection.connect(to: $0, language: code)
+            }
         } catch {
             throw TVSetupFailure.classify(error)
         }

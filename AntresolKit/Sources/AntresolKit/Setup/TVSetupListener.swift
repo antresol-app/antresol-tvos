@@ -9,7 +9,14 @@ import Network
 public final class TVSetupListener: @unchecked Sendable {
     /// A connection that has not sent a whole request by then is closed.
     public static let connectionTimeout: TimeInterval = 15
+    /// How long the answer may take once the request is whole: the setup asks the server
+    /// up to three things (four with https tried first), 30 s each at most.
+    public static let answerTimeout: TimeInterval = 130
+    /// Open connections one address may have; further ones are closed unanswered.
+    public static let connectionsPerAddress = 3
 
+    private let readTimeout: TimeInterval
+    private let open = Locked<[String: Int]>([:])
     private let handler: TVSetupHandler
     private let host: String?
     private let queue = DispatchQueue(label: "antresol.tv-setup")
@@ -17,7 +24,8 @@ public final class TVSetupListener: @unchecked Sendable {
 
     /// `host`: the local IPv4 to listen on (the TV's LAN address, or `127.0.0.1` in
     /// tests); nil listens on every interface.
-    public init(handler: TVSetupHandler, host: String?) {
+    public init(handler: TVSetupHandler, host: String?, readTimeout: TimeInterval = TVSetupListener.connectionTimeout) {
+        self.readTimeout = readTimeout
         self.handler = handler
         self.host = host
     }
@@ -71,14 +79,43 @@ public final class TVSetupListener: @unchecked Sendable {
     }
 
     private func serve(_ connection: NWConnection) {
-        connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + Self.connectionTimeout) { [weak connection] in
-            connection?.cancel()
+        let address = Self.address(of: connection.endpoint)
+        let admitted = open.withLock { open -> Bool in
+            guard open[address, default: 0] < Self.connectionsPerAddress else { return false }
+            open[address, default: 0] += 1
+            return true
         }
-        receive(on: connection, buffer: Data())
+        guard admitted else {
+            connection.cancel()
+            return
+        }
+        let open = self.open
+        connection.stateUpdateHandler = { [weak connection] state in
+            switch state {
+            case .failed:
+                connection?.cancel()
+            case .cancelled:
+                open.withLock { open in
+                    open[address, default: 1] -= 1
+                    if open[address] == 0 { open[address] = nil }
+                }
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+        let reading = Self.closing(connection, after: readTimeout, on: queue)
+        receive(on: connection, buffer: Data(), reading: reading)
     }
 
-    private func receive(on connection: NWConnection, buffer: Data) {
+    /// Cancels `connection` after `delay` unless the returned item is cancelled first.
+    private static func closing(_ connection: NWConnection, after delay: TimeInterval, on queue: DispatchQueue) -> DispatchWorkItem {
+        let item = DispatchWorkItem { [weak connection] in connection?.cancel() }
+        queue.asyncAfter(deadline: .now() + delay, execute: item)
+        return item
+    }
+
+    private func receive(on connection: NWConnection, buffer: Data, reading: DispatchWorkItem) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { connection.cancel(); return }
             var buffer = buffer
@@ -88,15 +125,19 @@ public final class TVSetupListener: @unchecked Sendable {
                 if isComplete || error != nil {
                     connection.cancel()
                 } else {
-                    self.receive(on: connection, buffer: buffer)
+                    self.receive(on: connection, buffer: buffer, reading: reading)
                 }
             case .invalid(let status):
                 self.send(HTTPResponse.plain(status), on: connection)
             case .complete(let request):
+                // The request is whole: from here the wait is for the server, not the client.
+                reading.cancel()
+                let answering = Self.closing(connection, after: Self.answerTimeout, on: self.queue)
                 let address = Self.address(of: connection.endpoint)
                 let handler = self.handler
                 Task {
                     let response = await handler.respond(to: request, from: address)
+                    answering.cancel()
                     self.send(response, on: connection)
                 }
             }

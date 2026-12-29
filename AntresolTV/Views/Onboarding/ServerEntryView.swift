@@ -98,8 +98,8 @@ struct ServerEntryView: View {
 
     private func startSetup() {
         let appState = appState
-        setup.start { server, serverId in
-            try await appState.setUpFromPhone(server: server, serverId: serverId)
+        setup.start { server, serverId, allowUnencrypted in
+            try await appState.setUpFromPhone(server: server, serverId: serverId, allowUnencrypted: allowUnencrypted)
         }
     }
 

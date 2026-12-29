@@ -4,6 +4,9 @@ import XCTest
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Network)
+import Network
+#endif
 
 final class TVSetupTests: XCTestCase {
     let sid = "0123456789abcdef0123456789abcdef"
@@ -133,7 +136,7 @@ final class TVSetupTests: XCTestCase {
         XCTAssertEqual(response.status, 200)
         XCTAssertEqual(try JSONDecoder().decode(TVSetupAnswer.self, from: response.body),
                        TVSetupAnswer(code: "ABC234", sid: sid, server: "http://192.168.1.10:8420", device: "Apple TV"))
-        XCTAssertEqual(calls.current.map(\.0), [URL(string: "http://192.168.1.10:8420")!], "normalised as a typed address")
+        XCTAssertEqual(calls.current.map(\.0), ["192.168.1.10"], "resolved by the app, as a typed address")
         XCTAssertEqual(calls.current.map(\.1), [sid])
 
         let again = await handler.respond(to: postJSON(#"{"n":"live-nonce","server":"192.168.1.10"}"#), from: phone)
@@ -202,6 +205,68 @@ final class TVSetupTests: XCTestCase {
         XCTAssertEqual(limited.status, 429)
         XCTAssertEqual(try errorCode(limited), "rate_limited")
         XCTAssertNotNil(limited.header("Retry-After"))
+    }
+
+    /// A scanner or a looping client on the home network must not keep the phone out.
+    func testRequestsWithoutTheCodeDoNotBlockThePhone() async throws {
+        let (handler, _) = makeHandler()
+        let stranger = "192.168.1.66"
+        for _ in 0..<10 {
+            let page = await handler.respond(to: get("/setup", n: "", ru: false), from: stranger)
+            XCTAssertEqual(page.status, 404)
+        }
+        let limited = await handler.respond(to: get("/setup", n: "wrong", ru: false), from: stranger)
+        XCTAssertEqual(limited.status, 429, "the stranger is over its own limit")
+        // many addresses together have a limit too
+        for i in 0..<50 {
+            _ = await handler.respond(to: get("/setup", n: "wrong", ru: false), from: "10.0.0.\(i)")
+        }
+        let total = await handler.respond(to: get("/setup", n: "wrong", ru: false), from: "10.0.1.1")
+        XCTAssertEqual(total.status, 429)
+        let ok = await handler.respond(to: postJSON(#"{"n":"live-nonce","server":"nas.local"}"#), from: phone)
+        XCTAssertEqual(ok.status, 200, "the phone that scanned the code gets in")
+    }
+
+    /// The form's typed address is resolved as one typed with the remote: https first, and plain http to a host
+    /// away from home only after «Connect anyway».
+    func testAFormAskedForARemoteHostTriesHTTPSAndAsksBeforeHTTP() async throws {
+        let tried = Locked<[String]>([])
+        let handler = TVSetupHandler(nonce: TVSetupNonce(value: "live-nonce", issuedAt: Date())) { address, _, allowUnencrypted in
+            let (url, _) = try await ServerAddress.connect(to: address, allowUnencrypted: allowUnencrypted) { url in
+                tried.withLock { $0.append(url.absoluteString) }
+                if url.scheme == "https" { throw APIError.transport("refused") }
+            }
+            return TVSetupAnswer(code: "ABC234", sid: "s", server: url.absoluteString, device: "Apple TV")
+        }
+        let first = await handler.respond(to: postForm("n=live-nonce&server=media.example.com"), from: phone)
+        XCTAssertEqual(first.status, 422)
+        XCTAssertEqual(tried.current, ["https://media.example.com"], "no http request before the viewer agrees")
+        let html = String(decoding: first.body, as: UTF8.self)
+        XCTAssertTrue(html.contains("isn&#39;t encrypted"), html)
+        XCTAssertTrue(html.contains(#"name="unencrypted" value="media.example.com""#))
+        XCTAssertTrue(html.contains(#"value="media.example.com" required"#), "the field keeps the address")
+        XCTAssertTrue(html.contains("Connect anyway"))
+
+        // another address is not agreed to by the confirmation of the first
+        let other = await handler.respond(to: postForm("n=live-nonce&server=other.example.com&unencrypted=media.example.com"), from: phone)
+        XCTAssertEqual(other.status, 422)
+        XCTAssertFalse(tried.current.contains { $0.hasPrefix("http://") })
+
+        let agreed = await handler.respond(to: postForm("n=live-nonce&server=media.example.com&unencrypted=media.example.com"), from: phone)
+        XCTAssertEqual(agreed.status, 303)
+        XCTAssertEqual(tried.current.last, "http://media.example.com:8420")
+    }
+
+    /// The phone app sends the address it is signed in at, scheme and all: agreed to there.
+    func testTheAppsOwnAddressNeedsNoSecondConfirmation() async {
+        let allowed = Locked<[Bool]>([])
+        let handler = TVSetupHandler(nonce: TVSetupNonce(value: "live-nonce", issuedAt: Date())) { _, _, allowUnencrypted in
+            allowed.withLock { $0.append(allowUnencrypted) }
+            throw TVSetupFailure.unreachable
+        }
+        _ = await handler.respond(to: postJSON(#"{"n":"live-nonce","server":"http://media.example.com:8420"}"#), from: phone)
+        _ = await handler.respond(to: postJSON(#"{"n":"live-nonce","server":"media.example.com"}"#), from: phone)
+        XCTAssertEqual(allowed.current, [true, false])
     }
 
     func testOnlySetupRequestsCount() async {
@@ -279,19 +344,74 @@ final class TVSetupTests: XCTestCase {
         let (_, again) = try await URLSession.shared.data(for: post)
         XCTAssertEqual((again as? HTTPURLResponse)?.statusCode, 404)
     }
+
+    /// The time limit is for sending the request: an answer that waits for a slow server still reaches the phone.
+    func testListenerWaitsForASlowSetup() async throws {
+        let handler = TVSetupHandler(nonce: TVSetupNonce(value: "live-nonce", issuedAt: Date())) { _, _, _ in
+            try await Task.sleep(for: .seconds(2))
+            return TVSetupAnswer(code: "ABC234", sid: "s", server: "http://192.168.1.10:8420", device: "Apple TV")
+        }
+        let listener = TVSetupListener(handler: handler, host: "127.0.0.1", readTimeout: 0.5)
+        let port = try await listener.start()
+        defer { listener.stop() }
+        var post = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/setup")!)
+        post.httpMethod = "POST"
+        post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        post.httpBody = Data(#"{"n":"live-nonce","server":"192.168.1.10"}"#.utf8)
+        let (_, response) = try await URLSession.shared.data(for: post)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    /// One address holds at most three connections open; it gets another once one is closed.
+    func testListenerCapsConnectionsPerAddress() async throws {
+        let (handler, _) = makeHandler()
+        let listener = TVSetupListener(handler: handler, host: "127.0.0.1", readTimeout: 30)
+        let port = try await listener.start()
+        defer { listener.stop() }
+        var idle: [NWConnection] = []
+        for _ in 0..<3 { idle.append(try await openConnection(port)) }
+        defer { idle.forEach { $0.cancel() } }
+        try await Task.sleep(for: .milliseconds(200))
+        let url = URL(string: TVSetupLink.url(host: "127.0.0.1", port: port, nonce: "live-nonce"))!
+        let refused = try? await URLSession(configuration: .ephemeral).data(from: url)
+        XCTAssertNil(refused, "a fourth connection is closed unanswered")
+
+        idle.removeFirst().cancel()
+        try await Task.sleep(for: .milliseconds(500))
+        let (_, response) = try await URLSession(configuration: .ephemeral).data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    private func openConnection(_ port: UInt16) async throws -> NWConnection {
+        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        let resumed = Locked(false)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.stateUpdateHandler = { state in
+                let result: Result<Void, Error>
+                switch state {
+                case .ready: result = .success(())
+                case .failed(let error): result = .failure(error)
+                default: return
+                }
+                if resumed.withLock({ done in defer { done = true }; return !done }) { continuation.resume(with: result) }
+            }
+            connection.start(queue: .global())
+        }
+        return connection
+    }
     #endif
 
     // MARK: helpers
 
-    private func makeHandler(clock: FakeClock = FakeClock(), results: [Result<Void, Error>] = []) -> (TVSetupHandler, Locked<[(URL, String?)]>) {
-        let calls = Locked<[(URL, String?)]>([])
+    private func makeHandler(clock: FakeClock = FakeClock(), results: [Result<Void, Error>] = []) -> (TVSetupHandler, Locked<[(String, String?)]>) {
+        let calls = Locked<[(String, String?)]>([])
         let queue = Locked(results)
         let sid = self.sid
-        let handler = TVSetupHandler(nonce: TVSetupNonce(value: "live-nonce", issuedAt: clock.now), now: { clock.now }) { server, serverId in
+        let handler = TVSetupHandler(nonce: TVSetupNonce(value: "live-nonce", issuedAt: clock.now), now: { clock.now }) { server, serverId, _ in
             calls.withLock { $0.append((server, serverId)) }
             let next = queue.withLock { $0.isEmpty ? Result<Void, Error>.success(()) : $0.removeFirst() }
             try next.get()
-            return TVSetupAnswer(code: "ABC234", sid: sid, server: server.absoluteString, device: "Apple TV")
+            return TVSetupAnswer(code: "ABC234", sid: sid, server: ServerAddress.normalize(server)!.absoluteString, device: "Apple TV")
         }
         return (handler, calls)
     }
@@ -302,6 +422,10 @@ final class TVSetupTests: XCTestCase {
 
     private func postJSON(_ json: String) -> HTTPRequest {
         HTTPRequest(method: "POST", path: "/setup", headers: ["content-type": "application/json"], body: Data(json.utf8))
+    }
+
+    private func postForm(_ fields: String) -> HTTPRequest {
+        HTTPRequest(method: "POST", path: "/setup", headers: ["content-type": "application/x-www-form-urlencoded"], body: Data(fields.utf8))
     }
 
     private func errorCode(_ response: HTTPResponse) throws -> String? {
