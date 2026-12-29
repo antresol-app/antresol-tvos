@@ -26,13 +26,15 @@ public struct ProfileSwitch: Hashable, Sendable {
 
 extension APIClient {
     /// A `401` from any endpoint only means «ask `/api/me`»: true only when `/api/me` answers
-    /// `401` too. Any other answer, or no answer, keeps the session.
-    public func sessionExpired() async -> Bool {
+    /// `401` too and the address is still server `serverId` (`isServer`). Any other answer,
+    /// or no answer, keeps the session.
+    public func sessionExpired(serverId: String) async -> Bool {
         do {
             _ = try await me()
             return false
         } catch let error as APIError {
-            return error.statusCode == 401
+            guard error.statusCode == 401 else { return false }
+            return await isServer(serverId)
         } catch {
             return false
         }

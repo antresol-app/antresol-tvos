@@ -19,6 +19,9 @@ final class ContentProvider: TVTopShelfContentProvider {
     private static func makeContent() async -> TVTopShelfContent? {
         guard let stored = SharedSessionStore.load() else { return nil }
         let client = APIClient(baseURL: stored.session.serverURL, token: stored.token, language: stored.session.language)
+        // The extension runs on its own, the app closed: over plain http another device may
+        // hold the address by now, and it must not be handed the token.
+        guard await client.isServer(stored.session.serverId, timeout: 4) else { return nil }
         // A server without channels (or a failed list) just leaves the section out.
         async let channelList = try? ChannelService(client: client).list()
         guard let home = try? await client.home(online: false) else { return nil }

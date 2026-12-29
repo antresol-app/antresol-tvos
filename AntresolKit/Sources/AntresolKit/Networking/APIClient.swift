@@ -75,6 +75,23 @@ public final class APIClient: Sendable {
         language.lowercased().hasPrefix("ru") ? "ru" : "en"
     }
 
+    /// Whether this address may still be taken for server `serverId`, before a token is
+    /// sent there or its `401` is believed. https proves itself by its certificate; over
+    /// plain http `/api/health`, asked without the token, must name that server. This is
+    /// against accidents (another device took the address), not an impostor: the id is no
+    /// secret.
+    public func isServer(_ serverId: String?, timeout: TimeInterval = 5) async -> Bool {
+        if baseURL.scheme?.lowercased() == "https" { return true }
+        guard let serverId, !serverId.isEmpty else { return false }
+        let anonymous = APIClient(baseURL: baseURL, language: language, transport: transport)
+        guard var request = try? anonymous.makeRequest(.get, "/api/health") else { return false }
+        request.timeoutInterval = timeout
+        guard let (data, _) = try? await anonymous.perform(request),
+              let health = try? Self.decoder.decode(ServerHealth.self, from: data)
+        else { return false }
+        return health.serverId.lowercased() == serverId.lowercased()
+    }
+
     // MARK: - Request plumbing
 
     /// What this app understands beyond the first App Store build (`X-Vault-Caps`):
@@ -133,6 +150,8 @@ public final class APIClient: Sendable {
     }
 
     static func error(status: Int, data: Data, response: HTTPURLResponse) -> APIError {
+        // Only the server's own `{"error": …}` is a message: any other body (a proxy's HTML
+        // page, a router's "404 page not found") is never shown to the viewer.
         let body = try? decoder.decode(ErrorBody.self, from: data)
         let message = (body?.error).flatMap { $0.isEmpty ? nil : $0 }
         if status == 401 {
@@ -147,8 +166,6 @@ public final class APIClient: Sendable {
         as type: Response.Type = Response.self
     ) async throws -> Response {
         let request = try makeRequest(method, path, query: query, body: body)
-        // Only the server's own `{"error": …}` is a message: any other body (a proxy's HTML
-        // page, a router's "404 page not found") is never shown to the viewer.
         let (data, _) = try await perform(request)
         do {
             return try APIClient.decoder.decode(Response.self, from: data)

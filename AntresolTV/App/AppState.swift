@@ -310,6 +310,10 @@ final class AppState {
                 enter(user, client: candidate)
                 return .signedIn
             } catch let error as APIError where error.statusCode == 401 {
+                // Only the server the token is for may refuse it.
+                guard await candidate.isServer(server.serverId) else {
+                    throw APIError.transport("another server answers at this address")
+                }
                 try? tokens.removeToken(for: key)
                 memory.forget(profile.id, serverId: server.serverId)
             }
@@ -635,11 +639,12 @@ final class AppState {
     }
 
     /// Called when any request reports `401`. That alone ends nothing: `/api/me` is asked with
-    /// the same token, and only its `401` signs the profile out (the token was revoked).
+    /// the same token, and only its `401`, from the address still being that server, signs the
+    /// profile out (the token was revoked).
     func handleUnauthorized() {
         guard sessionCheck == nil, let client = profileClient, shellUser != nil else { return }
         sessionCheck = Task { [weak self] in
-            let expired = await client.sessionExpired()
+            let expired = await client.sessionExpired(serverId: serverId)
             guard let self else { return }
             self.sessionCheck = nil
             // Another profile signed in meanwhile: its session is not the one checked.
@@ -869,19 +874,21 @@ final class AppState {
     }
 
     /// Shares the signed-in session with the Top Shelf extension (or clears it) and asks
-    /// the system to reload the Top Shelf when that changed. While the app only decides who is watching
-    /// (starting up, or «Who's watching?» over a live session) the last profile's shelf stays
-    /// (`TopShelfSessionAction`); picking another profile replaces it.
+    /// the system to reload the Top Shelf when that changed. While nobody signed out (starting up,
+    /// «Who's watching?» over a live session, the server away or being changed) the last profile's
+    /// shelf stays (`TopShelfSessionAction`); picking another profile replaces it.
     private func publishSharedSession() {
         let action = TopShelfSessionAction.after(
             signedIn: currentUser != nil,
             launching: phase == .launching,
-            pickerOverSession: phase == .needsProfile && profileSwitch != nil
+            pickerOverSession: phase == .needsProfile && profileSwitch != nil,
+            serverUnreachable: isUnreachable,
+            changingServer: phase == .needsServer && phaseBeforeServerChange != nil
         )
         guard action != .keep else { return }
         let changed: Bool
         if action == .publish, case .signedIn(let user) = phase, let server, let token = profileClient?.token {
-            let session = SharedSession(serverURL: server.url, userId: user.id, language: language.serverCode)
+            let session = SharedSession(serverURL: server.url, userId: user.id, language: language.serverCode, serverId: server.serverId)
             changed = SharedSessionStore.save(session, token: token)
         } else {
             changed = SharedSessionStore.clear()

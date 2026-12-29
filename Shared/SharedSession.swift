@@ -10,6 +10,9 @@ struct SharedSession: Codable, Equatable {
     var userId: Int
     /// `en` or `ru`, sent as `Accept-Language`.
     var language: String
+    /// `/api/health`'s id of the server the token is for; nil in a session an older version
+    /// saved (the app writes it again at its next start).
+    var serverId: String?
 }
 
 enum SharedSessionStore {
