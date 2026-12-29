@@ -218,6 +218,8 @@ struct EpisodeCardView: View {
                     .font(Theme.Typography.cardTitle)
                     .foregroundStyle(Theme.Colors.label)
                     .lineLimit(1)
+                    // read first, as the card is named by it
+                    .accessibilitySortPriority(1)
                 if let overview, !overview.isEmpty {
                     Text(verbatim: overview)
                         .font(Theme.Typography.cardMeta)

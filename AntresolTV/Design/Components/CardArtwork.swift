@@ -24,6 +24,9 @@ struct CardArtwork: View {
                     .minimumScaleFactor(0.7)
                     .padding(22)
                     .softShadow(Theme.Shadow.onArtwork)
+                    // It stays under a loaded image; every card has its title in a line of its own, so
+                    // VoiceOver would read the name twice.
+                    .accessibilityHidden(true)
             }
             let available = paths.filter { !$0.isEmpty }
             if let path = available.first {

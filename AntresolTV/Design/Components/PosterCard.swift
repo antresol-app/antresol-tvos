@@ -158,6 +158,8 @@ struct CardCaption: View {
                 .font(Theme.Typography.cardTitle)
                 .foregroundStyle(Theme.Colors.label)
                 .lineLimit(1)
+                // read first, before the marks on the artwork above it
+                .accessibilitySortPriority(1)
             if let secondary {
                 Text(verbatim: secondary)
                     .font(Theme.Typography.cardMeta)
