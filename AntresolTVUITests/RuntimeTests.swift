@@ -807,7 +807,7 @@ final class RuntimeTests: XCTestCase {
     private func playFilmFromItsSavedPosition() {
         if !focusedLabel.contains("Big Buck Demo") {
             remote.press(.right)
-            sleep(2)
+            waitForStillScreen(timeout: 2)
             let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Big Buck Demo")).firstMatch
             XCTAssertTrue(moveFocus(.down, to: card, limit: 2), "focus: \(focusedLabel)")
         }
@@ -822,10 +822,10 @@ final class RuntimeTests: XCTestCase {
     private func leavePlayer(_ clock: XCUIElement) {
         for _ in 0..<5 where clock.exists {
             remote.press(.menu)
-            sleep(2)
+            waitForStillScreen(timeout: 2)
         }
         XCTAssertFalse(clock.exists, "Menu did not leave the player")
-        sleep(2)
+        waitForStillScreen(timeout: 2)
     }
 
     /// The player's file position in whole seconds (debug builds).
@@ -1486,11 +1486,11 @@ final class RuntimeTests: XCTestCase {
         XCTAssertTrue(waitForFocus(app.buttons[tr("Sign In with the Remote")]), "focus: \(focusedLabel)")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30))
-        sleep(2)
+        waitForStillScreen(timeout: 2)
         remote.press(.right)
         remote.press(.select)
         XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30))
-        sleep(3)
+        waitForStillScreen(timeout: 3)
     }
 
     /// A request to the mock's second port (its `/mock/…` hooks); the answer's body, nil

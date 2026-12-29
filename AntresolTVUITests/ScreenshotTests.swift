@@ -21,51 +21,51 @@ final class ScreenshotTests: XCTestCase {
     func test02OnboardingAndHome() {
         let app = launch(arguments: ["-AntresolResetSession", "YES", "-AntresolServerURL", server])
         XCTAssertTrue(app.staticTexts["Who's watching?"].waitForExistence(timeout: 30))
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "02-profiles")
 
         // The first profile (Admin) is protected.
         remote.press(.select)
         XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 10))
-        pause(1)
+        waitForStillScreen(timeout: 1)
         snapshot(app, "03-password")
         remote.press(.menu)
-        pause(1)
+        waitForStillScreen(timeout: 1)
 
         // The second profile signs in without a password.
         remote.press(.right)
         remote.press(.select)
         XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 30))
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "04-home-hero")
 
         // Focus starts in the sidebar on Home; Right enters the hero, then on to Details.
         remote.press(.right)
-        pause(2)
+        waitForStillScreen(timeout: 2)
         XCTAssertTrue(moveFocus(.right, to: app.buttons["Details"], limit: 3))
         remote.press(.select)
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "05-movie-detail")
         remote.press(.menu)
-        pause(2)
+        waitForStillScreen(timeout: 2)
 
         // Back on Details; move into the shelves.
         for _ in 0..<2 {
             remote.press(.down)
-            pause(1)
+            waitForStillScreen(timeout: 1)
         }
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "06-home-shelves")
 
         remote.press(.select)
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "07-album-detail")
         remote.press(.menu)
-        pause(2)
+        waitForStillScreen(timeout: 2)
 
         XCTAssertTrue(openSection(app, "Settings", showing: app.buttons["Switch Profile"]))
         XCTAssertTrue(app.buttons["Switch Profile"].waitForExistence(timeout: 20))
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "08-account")
     }
 
@@ -73,54 +73,54 @@ final class ScreenshotTests: XCTestCase {
         let app = signInAsKid()
 
         XCTAssertTrue(openSection(app, "Movies", showing: app.buttons["Recently Added"]))
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "09-movies")
 
         // Focus starts on the sort pill: down into the grid, left to the first poster.
         remote.press(.down)
-        pause(1)
+        waitForStillScreen(timeout: 1)
         XCTAssertTrue(moveFocus(.left, to: card(app, "Big Buck Demo"), limit: 6))
         remote.press(.select)
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "10-movie-detail")
         for _ in 0..<3 {
             remote.press(.down)
-            pause(1)
+            waitForStillScreen(timeout: 1)
         }
-        pause(1)
+        waitForStillScreen(timeout: 1)
         snapshot(app, "11-movie-about")
         remote.press(.menu)
-        pause(2)
+        waitForStillScreen(timeout: 2)
 
         // TV Shows, then the show's page.
         XCTAssertTrue(openSection(app, "Shows", showing: card(app, "Test Show")))
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "12-shows")
         XCTAssertTrue(moveFocus(.down, to: card(app, "Test Show"), limit: 3))
         remote.press(.select)
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "13-series-detail")
         remote.press(.down)
-        pause(1)
+        waitForStillScreen(timeout: 1)
         remote.press(.down)
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "14-series-episodes")
         remote.press(.select)
-        pause(4)
+        waitForStillScreen(timeout: 4)
         snapshot(app, "15-episode-detail")
         remote.press(.menu)
-        pause(1)
+        waitForStillScreen(timeout: 1)
         remote.press(.menu)
-        pause(2)
+        waitForStillScreen(timeout: 2)
 
         // Search: Browse tiles, then results. Selecting it moves focus into the keyboard.
         XCTAssertTrue(openSection(app, "Search", showing: app.searchFields.firstMatch))
-        pause(3)
+        waitForStillScreen(timeout: 3)
         snapshot(app, "16-search")
         app.searchFields.firstMatch.typeText("test")
-        pause(4)
+        waitForStillScreen(timeout: 4)
         remote.press(.down)
-        pause(2)
+        waitForStillScreen(timeout: 2)
         snapshot(app, "17-search-results")
     }
 
@@ -857,11 +857,11 @@ final class ScreenshotTests: XCTestCase {
     private func signInAsKid(extraArguments: [String] = []) -> XCUIApplication {
         let app = launch(arguments: ["-AntresolResetSession", "YES", "-AntresolServerURL", server] + extraArguments)
         XCTAssertTrue(app.staticTexts["Who's watching?"].waitForExistence(timeout: 30))
-        pause(2)
+        waitForStillScreen(timeout: 2)
         remote.press(.right)
         remote.press(.select)
         XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 30))
-        pause(3)
+        waitForStillScreen(timeout: 3)
         return app
     }
 

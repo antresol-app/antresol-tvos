@@ -72,25 +72,25 @@ final class SettingsScreensTests: XCTestCase {
         let new = setting(tr("New History…"))
         if moveFocus(.down, to: new, limit: 6) {
             remote.press(.select)
-            sleep(2)
+            waitForStillScreen(timeout: 2)
             look("history-new", settle: 1)
             remote.press(.menu)
-            sleep(1)
+            waitForStillScreen(timeout: 1)
         }
         remote.press(.menu)
-        sleep(1)
+        waitForStillScreen(timeout: 1)
         // Sign Out asks first
         openSettings()
         remote.press(.left)
-        sleep(1)
+        waitForStillScreen(timeout: 1)
         let signOut = app.buttons[tr("Sign Out")]
         for _ in 0..<3 where !(signOut.exists && signOut.hasFocus) {
             remote.press(.down)
-            sleep(1)
+            waitForStillScreen(timeout: 1)
         }
         if signOut.exists && signOut.hasFocus {
             remote.press(.select)
-            sleep(2)
+            waitForStillScreen(timeout: 2)
             look("sign-out-confirm", settle: 1)
             remote.press(.menu)
         } else {
@@ -129,19 +129,19 @@ final class SettingsScreensTests: XCTestCase {
         if !alreadyAtPicker {
             XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30))
         }
-        sleep(2)
+        waitForStillScreen(timeout: 2)
         for _ in 0..<profilesToTheRight { remote.press(.right) }
         remote.press(.select)
         XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "no Home")
-        sleep(3)
+        waitForStillScreen(timeout: 3)
     }
 
     /// The Settings entry of the sidebar, then the settings page.
     private func openSettings() {
         XCTAssertTrue(openSection(tr("Settings"), showing: app.buttons[tr("Switch Profile")]), "no Settings: \(focusedLabel)")
-        sleep(2)
+        waitForStillScreen(timeout: 2)
         remote.press(.down)
-        sleep(1)
+        waitForStillScreen(timeout: 1)
         moveFocus(.right, to: setting(tr("Video Quality")), limit: 3)
     }
 
@@ -151,7 +151,7 @@ final class SettingsScreensTests: XCTestCase {
         if !(row.exists && row.hasFocus) {
             if !moveFocus(.down, to: row, limit: 10) { _ = moveFocus(.up, to: row, limit: 10) }
         }
-        sleep(1)
+        waitForStillScreen(timeout: 1)
     }
 
     private func openSection(_ title: String, showing marker: XCUIElement) -> Bool {
@@ -223,7 +223,7 @@ final class SettingsScreensTests: XCTestCase {
     // MARK: looking
 
     private func look(_ name: String, settle: UInt32) {
-        sleep(settle)
+        waitForStillScreen(timeout: TimeInterval(settle))
         if !shotsDir.isEmpty {
             try? FileManager.default.createDirectory(atPath: shotsDir, withIntermediateDirectories: true)
             let png = XCUIScreen.main.screenshot().pngRepresentation
