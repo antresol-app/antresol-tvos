@@ -6,8 +6,6 @@ public enum OfferCheckReason: String, Sendable {
     case launch
     /// The app came back on screen.
     case resume
-    /// The TV started the app by itself (Android TV's autostart).
-    case autostart
     /// `sendto.offered`, or the event stream (re)connected: an offer sent while it was down was missed.
     case event
     /// A profile was picked on «Кто смотрит?».
@@ -40,8 +38,7 @@ public protocol OfferPlayer {
 }
 
 /// The TV's «Продолжить на TV» offers: asks the server for the pending one (at launch, on return, after
-/// autostart, after a profile was picked, on `sendto.offered` and after every connection of the event
-/// stream), holds the one the banner shows, and answers it.
+/// a profile was picked, on `sendto.offered` and after every connection of the event stream), holds the one the banner shows, and answers it.
 ///
 /// - One request at a time: a check asked for while one runs makes that one ask once more after it.
 /// - An offer is shown once: asked again (by the launch and by the event of the same send), the same id
