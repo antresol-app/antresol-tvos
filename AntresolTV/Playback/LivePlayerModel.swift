@@ -130,7 +130,7 @@ final class LivePlayerModel {
     @ObservationIgnored private var audioCheck: Task<Void, Never>?
     @ObservationIgnored private var stallWatch: Task<Void, Never>?
     /// Reopenings after a stall on this channel (bounded, so a dead stream does not loop).
-    @ObservationIgnored private var stallRecoveries = 0
+    @ObservationIgnored private var stalls = StallRecoveries()
     @ObservationIgnored private let preferences = PlayerPreferences()
 
     /// «Качество» of our own channels: the film player's choice (saved, shared with it).
@@ -147,7 +147,6 @@ final class LivePlayerModel {
     static let stallTimeout: Duration = .seconds(8)
     /// How long after the first frame the audio tracks are looked at.
     private static let audioCheckDelay: Duration = .seconds(3)
-    private static let maxStallRecoveries = 2
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Antresol", category: "live")
 
@@ -235,6 +234,7 @@ final class LivePlayerModel {
 
     /// Starts the current channel again (Try Again).
     func retry() {
+        stalls = StallRecoveries()
         open()
     }
 
@@ -259,7 +259,7 @@ final class LivePlayerModel {
             return
         }
         previousChannel = channel
-        stallRecoveries = 0
+        stalls = StallRecoveries()
         channel = channels.first { $0.id == target.id } ?? target
         pausedAt = nil
         isBehindLive = false
@@ -656,7 +656,8 @@ final class LivePlayerModel {
     static let behindLiveThreshold: TimeInterval = 10
     /// More than `behindLiveThreshold` behind the live edge (after a pause).
     private(set) var isBehindLive = false
-    @ObservationIgnored private var pausedAt: Date?
+    /// When the viewer paused; a stream opened meanwhile is not paused.
+    @ObservationIgnored private(set) var pausedAt: Date?
 
     /// The seekable range of a live stream (nil for one with a duration: a VOD loop).
     private var liveRange: ClosedRange<Double>? {
@@ -719,6 +720,7 @@ final class LivePlayerModel {
         // The old channel's cue does not belong to the new one, nor does its pause.
         subtitleText = nil
         isPaused = false
+        pausedAt = nil
         if isHoldingFrame || (state == .playing && player.currentItem != nil && layers[front].isReadyForDisplay) {
             holdFrame()
         } else {
@@ -1095,6 +1097,8 @@ final class LivePlayerModel {
         }
         if let item = players[slot].currentItem { select(in: item, slot: slot) }
         inspectTracks(slot: slot)
+        // It may have started (or stuck) before it was on screen, when its player was not listened to.
+        watchStall(players[slot].timeControlStatus)
         nowPlaying.update(channel: channel, program: onAir(at: Date()).now, isPlaying: true)
         scheduleHide()
     }
@@ -1168,6 +1172,8 @@ final class LivePlayerModel {
 
     /// A started stream waiting for data: after `stallTimeout` it is stuck.
     private func watchStall(_ status: AVPlayer.TimeControlStatus) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if status == .playing { stalls.playing(at: now) } else { stalls.interrupted(at: now) }
         guard status == .waitingToPlayAtSpecifiedRate else {
             cancelStallWatch()
             return
@@ -1189,14 +1195,15 @@ final class LivePlayerModel {
     }
 
     /// Stuck for `stallTimeout`: an external channel's next source; else the stream again at the
-    /// live edge, a couple of times per channel.
-    private func stalled() {
+    /// live edge (`StallRecoveries`), and after that the error with Try Again.
+    func stalled() {
         Self.log.error("live: stalled for \(Self.stallTimeout.components.seconds) s")
         if channel.external, acceptedSilent == nil, externalAttempt + 1 < externalSources.count {
             externalFailed()
-        } else if stallRecoveries < Self.maxStallRecoveries {
-            stallRecoveries += 1
+        } else if stalls.reopen() {
             open()
+        } else {
+            itemFailed()
         }
     }
 
