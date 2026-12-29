@@ -68,6 +68,8 @@ public enum ServerAddress {
                 return (url, try await attempt(url))
             } catch let error as APIError where error.isHostUnreachable {
                 throw error
+            } catch let error as CancellationError {
+                throw error
             } catch {
                 failure = error
             }

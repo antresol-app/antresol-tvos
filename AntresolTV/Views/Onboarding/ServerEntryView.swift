@@ -61,6 +61,7 @@ struct ServerEntryView: View {
             if !entersAddress { startSetup() }
         }
         .onDisappear {
+            appState.cancelConnect()
             browser.stop()
             setup.stop()
         }
@@ -85,6 +86,7 @@ struct ServerEntryView: View {
                 setup.stop()
                 focus = address.isEmpty ? .address : .connect
             } else {
+                appState.cancelConnect()
                 startSetup()
                 focus = .enterAddress
             }
@@ -319,6 +321,8 @@ struct ServerEntryView: View {
         Task {
             do {
                 try await appState.connect(to: address, allowUnencrypted: allowUnencrypted)
+            } catch is CancellationError {
+                // Cancelled by the viewer: nothing to say.
             } catch {
                 if error is UnencryptedConnection { unencryptedAddress = address }
                 errorMessage = Self.describe(error)

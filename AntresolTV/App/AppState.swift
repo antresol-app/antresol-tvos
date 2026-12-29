@@ -101,6 +101,8 @@ final class AppState {
     /// so requests still in flight when the profile changes (final progress writes,
     /// scrobbles) finish with the token they started with and never leak into the next one.
     private var profileClient: APIClient?
+    /// The connection to a typed or found server now being tried (`cancelConnect`).
+    @ObservationIgnored private var connecting: Task<Void, Error>?
     /// Where "Cancel" on the server screen returns to.
     private var phaseBeforeServerChange: Phase?
     /// «Switch Profile» opened the picker over this live session: its client, its stored
@@ -203,11 +205,29 @@ final class AppState {
     /// http to such a host (typed, or after https failed) needs `allowUnencrypted`: without
     /// it the call throws `UnencryptedConnection` before anything is sent or kept, unless https
     /// already showed the host cannot be reached at all (`ServerAddress.connect`).
+    /// `cancelConnect` (and cancelling the calling task) ends it with `CancellationError`,
+    /// with nothing changed.
     func connect(to address: String, allowUnencrypted: Bool = false) async throws {
+        cancelConnect()
+        let task = Task { try await resolveAndConnect(to: address, allowUnencrypted: allowUnencrypted) }
+        connecting = task
+        try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    /// The viewer left the server screen or chose Cancel: a connection still being tried
+    /// must not change the server under them later.
+    func cancelConnect() {
+        connecting?.cancel()
+        connecting = nil
+    }
+
+    private func resolveAndConnect(to address: String, allowUnencrypted: Bool) async throws {
         let code = language.serverCode
         let (url, connection) = try await ServerAddress.connect(to: address, allowUnencrypted: allowUnencrypted) {
             try await ServerConnection.connect(to: $0, language: code)
         }
+        // The answer may have come just before the Cancel.
+        try Task.checkCancellation()
         if connection.serverId != server?.serverId {
             settings.lastUserId = nil
         }
@@ -217,7 +237,8 @@ final class AppState {
         supportsPairing = true
         signInMethod = .phone
         phaseBeforeServerChange = nil
-        await restoreProfile(on: connection)
+        // The switch is made: a late Cancel must not break the profile's restore halfway.
+        await Task { await restoreProfile(on: connection) }.value
     }
 
     /// Shows the server address screen. The current session stays as it is until another
@@ -234,6 +255,7 @@ final class AppState {
 
     /// Leaves the server screen without changing anything.
     func cancelServerChange() {
+        cancelConnect()
         guard let previous = phaseBeforeServerChange else { return }
         phaseBeforeServerChange = nil
         phase = previous
@@ -454,6 +476,7 @@ final class AppState {
         supportsPairing = true
         signInMethod = .phone
         phaseBeforeServerChange = nil
+        cancelConnect()
     }
 
     /// The code a phone setup started, for the sign-in screen to poll (once).

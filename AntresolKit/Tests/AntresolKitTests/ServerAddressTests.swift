@@ -195,4 +195,19 @@ final class ServerAddressTests: XCTestCase {
             XCTAssertFalse(marked, "\(code)")
         }
     }
+
+    /// A cancelled try ends the tries: the plain-http address is not asked after it.
+    func testACancelledTryIsNotFollowedByAnother() async {
+        var tried: [String] = []
+        do {
+            _ = try await ServerAddress.connect(to: "media.example.com", allowUnencrypted: true) { url -> Int in
+                tried.append(url.absoluteString)
+                throw CancellationError()
+            }
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertEqual(tried, ["https://media.example.com"])
+    }
 }
