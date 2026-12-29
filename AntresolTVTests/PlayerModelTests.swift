@@ -7,15 +7,19 @@ import XCTest
 /// `--addons` and named by `ANTRESOL_UNIT_MOCK` (`127.0.0.1:8442` for `--port 8441`). The players are muted.
 @MainActor
 final class PlayerModelTests: XCTestCase {
-    private var server = ""
-    private var appState: AppState!
-    private let coordinator = PlaybackCoordinator()
+    var server = ""
+    var appState: AppState!
+    let coordinator = PlaybackCoordinator()
 
     override func setUp() async throws {
         let named = ProcessInfo.processInfo.environment["ANTRESOL_UNIT_MOCK"]
         try XCTSkipUnless(named != nil, "needs scripts/mock-server.py --addons and ANTRESOL_UNIT_MOCK")
         server = named ?? ""
         _ = try await mock("POST", "/mock/reset")
+        // the picks a player remembers: each test starts without them
+        for key in ["player.quality", "player.subtitleLanguage", "player.audioLanguage"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.antresol.tv.unit-tests"))
         defaults.removePersistentDomain(forName: "app.antresol.tv.unit-tests")
         appState = AppState(settings: AppSettings(defaults: defaults, keychain: Keychain(service: "app.antresol.tv.unit-tests")))
@@ -97,7 +101,7 @@ final class PlayerModelTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func wayRequest(_ source: PlaybackCoordinator.WayRequest.Source, run: WayRunRequest? = nil) -> PlaybackCoordinator.WayRequest {
+    func wayRequest(_ source: PlaybackCoordinator.WayRequest.Source, run: WayRunRequest? = nil) -> PlaybackCoordinator.WayRequest {
         let way = AddonWay(addonId: "alpha", way: AppWay(id: "go", label: "Watch here"))
         let target = WayTarget(kind: "movie", tmdbId: 603, inLibrary: false)
         let launch = WayLaunch(way: way, target: target, card: Card(id: 0, kind: .movie, title: "Sample Film"))
@@ -105,7 +109,7 @@ final class PlayerModelTests: XCTestCase {
     }
 
     /// The addon's own stream `s1`, playing.
-    private func startStreamWay() async throws -> WayPlayerModel {
+    func startStreamWay() async throws -> WayPlayerModel {
         let target = WayTarget(kind: "movie", tmdbId: 603, inLibrary: false)
         let run = WayRunRequest(way: "go", target: target, ref: "mirror-1:1080")
         let client = try XCTUnwrap(appState.client)
@@ -121,7 +125,7 @@ final class PlayerModelTests: XCTestCase {
         return model
     }
 
-    private func wait(_ what: String, seconds: Double = 30, until done: () async throws -> Bool) async throws {
+    func wait(_ what: String, seconds: Double = 30, until done: () async throws -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while try await !done() {
             guard Date() < end else {
@@ -132,12 +136,17 @@ final class PlayerModelTests: XCTestCase {
         }
     }
 
-    private func count(_ method: String, _ path: String) async throws -> Int {
+    /// The requests the mock has had so far.
+    func events() async throws -> [[String: Any]] {
+        try JSONSerialization.jsonObject(with: try await mock("GET", "/mock/events")) as? [[String: Any]] ?? []
+    }
+
+    func count(_ method: String, _ path: String) async throws -> Int {
         let events = try JSONSerialization.jsonObject(with: try await mock("GET", "/mock/events")) as? [[String: Any]]
         return (events ?? []).filter { $0["method"] as? String == method && $0["path"] as? String == path }.count
     }
 
-    private func mock(_ method: String, _ path: String) async throws -> Data {
+    func mock(_ method: String, _ path: String) async throws -> Data {
         var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(server)\(path)")))
         request.httpMethod = method
         let (data, response) = try await URLSession.shared.data(for: request)

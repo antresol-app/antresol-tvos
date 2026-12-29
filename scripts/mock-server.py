@@ -39,6 +39,14 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
     POST /mock/slow-run/<seconds>  an addon's `x/app/run` answers that much later (until the next reset)
     POST /mock/input-hls           the input player answers HLS (`/api/hls/mockinput/…`) instead of direct play
     POST /mock/stall-provider/<seconds>  an external channel's `/provider/…` playlists answer that much later
+    POST /mock/broken-track/<id>   the song <id> answers 500, whatever is asked for
+    POST /mock/bad-original/<id>   the song <id> as it is is not audio; with `format=aac` it is
+    POST /mock/silent-track/<id>   the song <id> is a transcode that sends its first seconds and then nothing
+    POST /mock/slow-play/<seconds>  `POST /api/play/<id>` answers that much later
+    POST /mock/play-hls            a library file plays as a growing HLS stream (`/api/hls/mockinput/…`) that
+                                   starts where it was asked for
+    POST /mock/fail-input-info     the next `GET /api/play/input/{id}` answers 503, once
+    POST /mock/fail-subtitles      a library file's subtitles (`/api/subs/…`) answer 404
 
 «Отдельная история на этом устройстве»: `GET`/`POST /api/me/managed` and
 `PUT /api/me/devices/current/history` answer as the server does on both ports, kept per port for
@@ -1347,6 +1355,10 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(getattr(self.server, "slow_run", 0))
         if method == "GET" and path.startswith("/provider/"):
             time.sleep(getattr(self.server, "stall_provider", 0))
+        if method == "POST" and re.fullmatch(r"/api/play/\d+", path):
+            time.sleep(getattr(self.server, "slow_play", 0))
+        if self.broken(method, path, query):
+            return
         hls = re.fullmatch(r"/api/hls/mockinput/(index|video|audio)(-\d+)?\.(m3u8|ts)", path)
         if method == "GET" and hls:
             kind, number, extension = hls.groups()
@@ -1459,6 +1471,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(204, b"", "application/json")
         if method == "POST" and re.fullmatch(r"/api/play/\d+", path):
             answer = play_response(int(path.rsplit("/", 1)[1]), segments=getattr(self.server, "pairing", False))
+            if getattr(self.server, "play_hls", False):
+                answer.update({"mode": "transcode", "url": "/api/hls/mockinput/index.m3u8", "hlsComplete": False,
+                               "startSec": json.loads(body or b"{}").get("startSec") or 0})
             return self.send(200, json.dumps(answer).encode(), "application/json")
         if method == "GET" and re.fullmatch(r"/api/stream/\d+", path):
             return self.send_file(VIDEO, "video/mp4")
@@ -1585,6 +1600,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, (SAMPLES / sample).read_bytes(), "application/json")
         self.send(404, json.dumps({"error": "Not found"}).encode(), "application/json")
 
+    def broken(self, method, path, query):
+        """The failures armed by `/mock/…`; True when the request was answered with one."""
+        server = self.server
+        track = re.fullmatch(r"/api/tracks/(\d+)/stream", path)
+        if method == "GET" and track and int(track.group(1)) in getattr(server, "broken_tracks", ()):
+            self.send(500, b"", "audio/mp4")
+        elif method == "GET" and track and int(track.group(1)) in getattr(server, "bad_originals", ()) \
+                and "format=aac" not in query:
+            self.send(200, b"not audio at all" * 200, "audio/mp4")
+        elif method == "GET" and track and int(track.group(1)) in getattr(server, "silent_tracks", ()):
+            self.send_silent()
+        elif method == "GET" and getattr(server, "fail_input_info", False) and re.fullmatch(r"/api/play/input/[0-9a-f]+", path):
+            server.fail_input_info = False
+            self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
+        elif method == "GET" and getattr(server, "fail_subtitles", False) and path.startswith("/api/subs/"):
+            self.send(404, b"", "text/vtt")
+        else:
+            return False
+        return True
+
     def test_hooks(self, method, path, query):
         """The second port's record of its requests and its one-off failures; True when
         the request was answered here."""
@@ -1606,6 +1641,9 @@ class Handler(BaseHTTPRequestHandler):
                     server.slow_run = 0
                     server.input_hls = False
                     server.stall_provider = 0
+                    server.broken_tracks, server.bad_originals, server.silent_tracks = set(), set(), set()
+                    server.slow_play, server.play_hls = 0, False
+                    server.fail_input_info, server.fail_subtitles = False, False
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
                     server.sendto = None
@@ -1656,7 +1694,15 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and path == "/mock/external-audio":
                     server.channels["externalAudio"] = True
                     payload = b"{}"
-                elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider)/\d+", path):
+                elif method == "POST" and re.fullmatch(r"/mock/(broken-track|bad-original|silent-track)/\d+", path):
+                    hook, number = path.split("/")[2:4]
+                    name = hook.replace("-", "_") + "s"
+                    setattr(server, name, getattr(server, name, set()) | {int(number)})
+                    payload = b"{}"
+                elif method == "POST" and path in ("/mock/play-hls", "/mock/fail-input-info", "/mock/fail-subtitles"):
+                    setattr(server, path.rsplit("/", 1)[1].replace("-", "_"), True)
+                    payload = b"{}"
+                elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider|slow-play)/\d+", path):
                     hook, seconds = path.split("/")[2:4]
                     setattr(server, hook.replace("-", "_"), int(seconds))
                     payload = b"{}"
@@ -1693,7 +1739,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "PATCH" and path == "/api/me/device":
             self.event["body"] = self.request_body.decode("utf-8", "replace")
         if method in ("POST", "PUT") and ("/x/app/" in path or path.startswith("/api/play/input/") or path == "/api/requests"
-                                          or path.endswith("/adopt")):
+                                          or path.endswith("/adopt") or re.fullmatch(r"/api/play/\d+", path)):
             self.event["body"] = self.request_body.decode("utf-8", "replace")
         if method == "POST" and path in ("/api/auth/pair/start", "/api/auth/token"):
             self.event["body"] = self.request_body.decode("utf-8", "replace")
@@ -1824,6 +1870,23 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             self.wfile.write(TRANSCODED.read_bytes())
+        except OSError:
+            pass
+
+    def send_silent(self):
+        """The head of a transcoded song, then silence on an open connection."""
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/aac")
+        self.send_header("Accept-Ranges", "none")
+        self.send_header("X-Vault-Transcode", "1")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            self.wfile.write(TRANSCODED.read_bytes()[:25_000])
+            self.wfile.flush()
+            # until the client leaves
+            select.select([self.connection], [], [], 120)
         except OSError:
             pass
 
