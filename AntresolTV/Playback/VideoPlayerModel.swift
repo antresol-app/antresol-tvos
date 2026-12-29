@@ -41,7 +41,7 @@ final class VideoPlayerModel {
     /// A new stream is being prepared (track, quality or episode change).
     private(set) var isSwitching = false
     /// A short message about a failed track or quality change.
-    private(set) var notice: String?
+    var notice: String? { timedNotice.message }
     /// What the transport-bar menus show.
     private(set) var menus = PlayerMenuState()
     /// The subtitle cue on screen, if any.
@@ -111,11 +111,24 @@ final class VideoPlayerModel {
     private var pendingSeek: (item: ObjectIdentifier, playerTime: Double, autoplay: Bool)?
     /// Track and quality choices not yet applied; menu picks made during a switch add up here.
     private var pendingOptions: PlaybackOptions?
-    private var isApplyingOptions = false
-    /// A recovery (new server session after an error or expiry) is in flight.
-    private var isRecovering = false
-    /// Where the viewer scrubbed to while a new stream was on its way: asked for once that one is in.
-    private var seekAfterRestart: Double?
+    /// A new server session is needed whatever the options say.
+    private var pendingRestart: PendingRestart?
+    /// Where the next stream is to stand: a seek made while it is on its way, or the one that asked for it.
+    /// It is what is saved until that stream is in.
+    private var wantedPosition: Double?
+    /// `reload` is at work: a request for a new stream is on its way.
+    private var isReloading = false
+    /// Play (true) or pause (false) pressed while a stream was on its way.
+    private var playPressed: Bool?
+    /// Bumped when another file takes the player: what was asked for the old one is dropped.
+    private var streamGeneration = 0
+
+    private struct PendingRestart {
+        /// Playing once the new stream is in, unless the viewer presses otherwise meanwhile; nil: as it is then.
+        var play: Bool?
+        /// The player failed: the new stream plays.
+        var failed = false
+    }
     /// The app is in the background and the HLS session was released.
     private var isSuspended = false
 
@@ -123,6 +136,7 @@ final class VideoPlayerModel {
     private var notificationObservers: [NSObjectProtocol] = []
     private var keyValueObservers: [NSKeyValueObservation] = []
     private var subtitleTask: Task<Void, Never>?
+    @ObservationIgnored private let timedNotice = TimedNotice()
     private var sideTasks: [Task<Void, Never>] = []
 
     init(request: PlaybackCoordinator.Request) {
@@ -246,7 +260,7 @@ final class VideoPlayerModel {
         flushProgress()
         guard !isStopped, !isSuspended, state == .playing, source?.hlsSessionID != nil, let session else { return }
         isSuspended = true
-        requestedPosition = currentFilePosition ?? requestedPosition
+        requestedPosition = wantedPosition ?? currentFilePosition ?? requestedPosition
         player.pause()
         await session.stop()
     }
@@ -255,7 +269,7 @@ final class VideoPlayerModel {
     func resumeFromBackground() async {
         guard isSuspended else { return }
         isSuspended = false
-        await restart(reason: nil, at: requestedPosition, autoplay: false)
+        restart(reason: nil, at: requestedPosition, play: false)
     }
 
     /// Saves the position now (pause, app going to the background).
@@ -324,6 +338,7 @@ final class VideoPlayerModel {
         // The old file keeps playing its credits until the switch has its answer: its skip
         // state must not step meanwhile («Skip Credits» there would end the player).
         isSwitching = true
+        dropStreamRequests()
         resetSkip(SkipTracker(segments: []))
         // The next episode follows the one just watched: it starts by itself, with no prompt.
         familyOffer = .none
@@ -523,8 +538,10 @@ final class VideoPlayerModel {
         requestedPosition = position
         startResolved = true
         if state != .playing { state = .preparing }
-        pendingOptions = nil
-        await session?.stop()
+        dropStreamRequests()
+        let previous = self.session
+        self.session = nil
+        await previous?.stop()
         await reporter?.stop()
         let audioIndex = preferences.audioIndex(for: file.audio)
         options = PlaybackOptions(
@@ -544,7 +561,7 @@ final class VideoPlayerModel {
             Task { @MainActor in
                 switch end {
                 case .expired:
-                    await self?.restart(reason: nil)
+                    self?.restart(reason: nil)
                 case .unauthorized:
                     self?.fail(APIError.unauthorized(message: nil))
                 }
@@ -564,7 +581,7 @@ final class VideoPlayerModel {
             upNext = nil
             upNextDeclined = false
             lastRecovery = nil
-            notice = nil
+            timedNotice.clear()
             resetSkip(SkipTracker(segments: source.response.segments))
             apply(source)
             load(source)
@@ -594,90 +611,115 @@ final class VideoPlayerModel {
 
     // MARK: - Stream changes
 
-    /// Queues a track or quality change. Changes run one at a time and each request is
-    /// built from every pick so far, so a quick audio pick then quality pick keeps both.
+    /// Queues a track or quality change. Each request is built from every pick so far, so a
+    /// quick audio pick then quality pick keeps both.
     private func requestOptions(_ change: (inout PlaybackOptions) -> Void) {
         var next = pendingOptions ?? options
         change(&next)
         pendingOptions = next
-        guard !isApplyingOptions else { return }
-        isApplyingOptions = true
-        isSwitching = true
-        notice = nil
-        Task {
-            while !isStopped, let target = pendingOptions {
-                if target == options {
-                    pendingOptions = nil
-                    break
-                }
-                await switchStream(target)
-                if pendingOptions == target { pendingOptions = nil }
-            }
-            pendingOptions = nil
-            isApplyingOptions = false
-            isSwitching = isRecovering
-        }
+        timedNotice.clear()
+        reload()
     }
 
-    /// Re-requests the stream at the current position with new options (audio track,
-    /// quality, burned-in subtitle); the server replaces the HLS session.
-    private func switchStream(_ newOptions: PlaybackOptions) async {
-        guard let session, state == .playing, !isSuspended, let position = currentFilePosition else { return }
-        let wasPlaying = player.rate > 0 || pendingSeek?.autoplay == true
-        do {
-            let fresh = try await session.start(at: position, options: newOptions)
-            guard !isStopped, state == .playing else { return }
-            options = newOptions
-            apply(fresh)
-            load(fresh, autoplay: wasPlaying)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard !isStopped else { return }
-            if let message = appState?.message(for: error) {
-                notice = message
-            }
-        }
-    }
-
-    /// Starts a new server session: after the HLS session expired (`reason == nil`), the
-    /// player failed, the app came back from the background, or the user scrubbed outside
-    /// the produced part of a growing playlist (`position`). A second failure within 30 s
-    /// is shown as an error instead. Duplicate failure signals are ignored while one
-    /// recovery is in flight.
-    private func restart(reason: Error?, at position: Double? = nil, autoplay: Bool? = nil) async {
-        guard !isStopped, !isSuspended, !isRecovering, state == .playing, let session else { return }
-        seekAfterRestart = nil
+    /// Asks for a new server session: after the HLS session expired (`reason == nil`), the player
+    /// failed, the app came back from the background, or the user scrubbed outside the produced part
+    /// of a growing playlist (`position`). A second failure within 30 s is shown as an error instead.
+    private func restart(reason: Error?, at position: Double? = nil, play: Bool? = nil) {
+        guard !isStopped, !isSuspended, state == .playing, session != nil else { return }
         if let reason {
+            // The item and its notification report one failure.
+            guard pendingRestart?.failed != true else { return }
             if let lastRecovery, Date().timeIntervalSince(lastRecovery) < 30 {
                 fail(reason)
                 return
             }
             lastRecovery = Date()
         }
-        let position = position ?? currentFilePosition ?? requestedPosition
-        // A failed item has stopped by itself; otherwise keep the user's play/pause state.
-        let play = autoplay ?? (reason != nil || player.timeControlStatus != .paused || pendingSeek?.autoplay == true)
-        isRecovering = true
+        if let position { wantedPosition = position }
+        pendingRestart = PendingRestart(play: play, failed: reason != nil || pendingRestart?.failed == true)
+        reload()
+    }
+
+    /// The one way a stream on screen is replaced: a single request at a time for what was asked
+    /// for last. Where to stand and whether to play are read when its answer is in, so what the
+    /// viewer does while it loads is kept.
+    private func reload() {
         isSwitching = true
-        defer {
-            isRecovering = false
-            isSwitching = isApplyingOptions
-            if let next = seekAfterRestart {
-                seekAfterRestart = nil
-                Task { await restart(reason: nil, at: next, autoplay: true) }
+        guard !isReloading else { return }
+        isReloading = true
+        playPressed = nil
+        Task {
+            let generation = await runReloads()
+            isReloading = false
+            // another file opened meanwhile looks after its own spinner
+            if generation == streamGeneration { isSwitching = false }
+        }
+    }
+
+    /// Replaces the stream (§5.4: the server drops the old HLS session) until nothing more is asked
+    /// for. Returns the generation it last worked for.
+    private func runReloads() async -> Int {
+        var generation = streamGeneration
+        while !isStopped, !isSuspended, state == .playing, let session {
+            generation = streamGeneration
+            if pendingOptions == options { pendingOptions = nil }
+            guard pendingOptions != nil || pendingRestart != nil else { break }
+            let wanted = pendingOptions ?? options
+            let position = wantedPosition ?? currentFilePosition ?? requestedPosition
+            do {
+                let fresh = try await session.start(at: position, options: wanted)
+                guard generation == streamGeneration else { continue }
+                guard !isStopped, !isSuspended, state == .playing else { break }
+                options = wanted
+                var target = wantedPosition ?? currentFilePosition ?? position
+                if !fresh.canSeekInPlayer(toFilePosition: target) {
+                    // A growing stream begins where it was asked for: a seek made since asks once more.
+                    if let seek = wantedPosition, seek != position {
+                        pendingRestart = pendingRestart ?? PendingRestart()
+                        continue
+                    }
+                    target = position
+                }
+                let playing = player.timeControlStatus != .paused || pendingSeek?.autoplay == true
+                let play = pendingRestart?.failed == true || (playPressed ?? pendingRestart?.play ?? playing)
+                wantedPosition = nil
+                pendingRestart = nil
+                playPressed = nil
+                apply(fresh)
+                load(PlaybackSource(response: fresh.response, url: fresh.url, startPosition: target), autoplay: play)
+            } catch is CancellationError {
+                // The session was stopped (closing, the background, another file): the loop's conditions decide.
+                continue
+            } catch {
+                guard !isStopped else { break }
+                guard generation == streamGeneration else { continue }
+                // A request without a new pick is a recovery or a seek: there is nothing to stay with.
+                guard wanted != options else {
+                    fail(error)
+                    break
+                }
+                pendingOptions = nil
+                if let message = appState?.message(for: error) { timedNotice.show(message) }
+                // The old stream stays: a seek made meanwhile is done in it, or asks for one that reaches it.
+                if pendingRestart == nil, let seek = wantedPosition, let source {
+                    if source.canSeekInPlayer(toFilePosition: seek) {
+                        wantedPosition = nil
+                        player.seek(to: CMTime(seconds: source.playerTime(filePosition: seek), preferredTimescale: 600),
+                                    toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: { _ in })
+                    } else {
+                        pendingRestart = PendingRestart(play: true)
+                    }
+                }
             }
         }
-        do {
-            let fresh = try await session.start(at: position, options: options)
-            guard !isStopped, !isSuspended, state == .playing else { return }
-            apply(fresh)
-            load(fresh, autoplay: play)
-        } catch is CancellationError {
-            return
-        } catch {
-            fail(error)
-        }
+        return generation
+    }
+
+    private func dropStreamRequests() {
+        streamGeneration += 1
+        pendingOptions = nil
+        pendingRestart = nil
+        wantedPosition = nil
     }
 
     /// Decides where a transport-bar seek goes. A growing (EVENT) playlist only covers
@@ -685,20 +727,21 @@ final class VideoPlayerModel {
     /// for a new session at the target (`replaceSession`, §5.4) and the player stays put
     /// until that stream loads.
     func resolveUserSeek(from oldTime: CMTime, to targetTime: CMTime) -> CMTime {
-        guard let source, source.mode.isHLS, targetTime.isNumeric else { return targetTime }
+        guard let source, targetTime.isNumeric else { return targetTime }
         let target = source.filePosition(playerTime: targetTime.seconds)
         let wanted = min(max(0, target), max(0, durationSec - 1))
-        // The stream on screen is on its way out: the latest target is the one to start the next at.
-        if isRecovering {
-            seekAfterRestart = wanted
+        // The stream on screen is on its way out: the latest target is where the next one stands.
+        if isReloading {
+            wantedPosition = wanted
             return oldTime
         }
+        guard source.mode.isHLS else { return targetTime }
         if source.canSeekInPlayer(toFilePosition: target) { return targetTime }
         let seekable = player.currentItem?.seekableTimeRanges.map(\.timeRangeValue) ?? []
         if target >= source.timelineOffset, seekable.contains(where: { $0.containsTime(targetTime) }) {
             return targetTime
         }
-        Task { await restart(reason: nil, at: wanted, autoplay: true) }
+        restart(reason: nil, at: wanted, play: true)
         return oldTime
     }
 
@@ -760,7 +803,7 @@ final class VideoPlayerModel {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.menus.subtitleIndex = nil
-                self.notice = String(localized: "Subtitles could not be loaded.", bundle: .localized)
+                self.timedNotice.show(String(localized: "Subtitles could not be loaded.", bundle: .localized))
             }
         }
     }
@@ -926,6 +969,8 @@ final class VideoPlayerModel {
     /// The position this profile saves: the player's own, or while a peeked place is held the
     /// one before it.
     private func positionToSave() -> Double? {
+        // While a stream is on its way to a seek's target, that is where the viewer is.
+        if let wantedPosition, source != nil { return familyHold?.position ?? wantedPosition }
         guard let now = currentFilePosition else { return nil }
         guard var hold = familyHold else { return now }
         let saved = hold.saved(now: now, clock: ProcessInfo.processInfo.systemUptime)
@@ -1037,7 +1082,7 @@ final class VideoPlayerModel {
     /// «Пропускать сам» does by itself. Not while another file or stream is being prepared:
     /// the position then is the old file's.
     private func updateSkip() {
-        guard state == .playing, !isStopped, !isSwitching, !isRecovering, pendingSeek == nil,
+        guard state == .playing, !isStopped, !isSwitching, !isReloading, pendingSeek == nil,
               skip.hasSegments, source != nil, let position = currentFilePosition
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -1108,7 +1153,7 @@ final class VideoPlayerModel {
             },
             center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self] note in
                 let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-                Task { @MainActor in await self?.itemFailed(itemID, error: error) }
+                Task { @MainActor in self?.itemFailed(itemID, error: error) }
             },
         ]
         keyValueObservers = [
@@ -1118,7 +1163,7 @@ final class VideoPlayerModel {
                 Task { @MainActor in
                     switch status {
                     case .readyToPlay: self?.itemReady(itemID)
-                    case .failed: await self?.itemFailed(itemID, error: error)
+                    case .failed: self?.itemFailed(itemID, error: error)
                     default: break
                     }
                 }
@@ -1128,6 +1173,8 @@ final class VideoPlayerModel {
                 Task { @MainActor in
                     guard let self else { return }
                     if self.isPaused != paused { self.isPaused = paused }
+                    // a failed item stops by itself: that is not a press
+                    if self.isReloading, self.player.currentItem?.status != .failed { self.playPressed = !paused }
                     if paused { self.flushProgress() }
                 }
             },
@@ -1167,9 +1214,9 @@ final class VideoPlayerModel {
 
     /// The item and its "failed to play to end" notification usually both report one
     /// failure; only the first signal for the current item starts a recovery.
-    private func itemFailed(_ id: ObjectIdentifier, error: Error?) async {
+    private func itemFailed(_ id: ObjectIdentifier, error: Error?) {
         guard isCurrentItem(id) else { return }
-        await restart(reason: error ?? PlayerError.playbackFailed)
+        restart(reason: error ?? PlayerError.playbackFailed)
     }
 
     private func teardownPlayerItem() {
@@ -1226,9 +1273,9 @@ final class VideoPlayerModel {
     private func fail(_ error: Error) {
         guard !Task.isCancelled, !isStopped else { return }
         isSwitching = false
-        pendingOptions = nil
         player.pause()
-        if let position = currentFilePosition { requestedPosition = position }
+        if let position = wantedPosition ?? currentFilePosition { requestedPosition = position }
+        dropStreamRequests()
         let message = appState?.message(for: error)
         let reporter = self.reporter
         self.reporter = nil
@@ -1256,9 +1303,11 @@ final class VideoPlayerModel {
     // MARK: - Metadata
 
     /// Title, context line, description and genre for the player's info panel.
-    private static func metadata(for item: ItemDetail) -> [AVMetadataItem] {
+    static func metadata(for item: ItemDetail) -> [AVMetadataItem] {
         var items = [metadataItem(.commonIdentifierTitle, item.title)]
-        if !item.subtitle.isEmpty {
+        // An episode's subtitle is its series and number; a movie's or series' is its genres, which the
+        // panel would show in place of the title.
+        if item.kind == .episode, !item.subtitle.isEmpty {
             items.append(metadataItem(.iTunesMetadataTrackSubTitle, item.subtitle))
         }
         if !item.overview.isEmpty {
