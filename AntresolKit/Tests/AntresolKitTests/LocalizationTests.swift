@@ -64,6 +64,40 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// One word for one thing, the web client's: «артист», «серия», «медиатека», «Прямой эфир».
+    func testTheRussianTextsUseTheWebsWords() throws {
+        var texts: [String] = []
+        for folder in ["AntresolTV/Resources", "TopShelf"] {
+            texts += try catalog(folder, "ru").values
+        }
+        let plurals = Self.root.appendingPathComponent("AntresolTV/Resources/ru.lproj/Localizable.stringsdict")
+        texts.append(try String(contentsOf: plurals, encoding: .utf8))
+        for text in texts {
+            XCTAssertNil(text.lowercased().firstMatch(of: #/исполнител|эпизод|библиотек|эп\. /#), "a word the web does not use: «\(text.prefix(80))»")
+        }
+        let ru = try catalog("AntresolTV/Resources", "ru")
+        XCTAssertEqual(ru["Live"], "Прямой эфир")
+        XCTAssertEqual(ru["S%lld E%lld"], "С%lld, Э%lld")
+        // music is listened to, not watched
+        XCTAssertEqual(ru["Listen"], "Слушать")
+    }
+
+    /// Every plural has each form its language picks from: a missing one shows the raw key.
+    func testEveryPluralHasItsForms() throws {
+        for (language, forms) in [("en", ["one", "other"]), ("ru", ["one", "few", "many", "other"])] {
+            let file = Self.root.appendingPathComponent("AntresolTV/Resources/\(language).lproj/Localizable.stringsdict")
+            let plist = try XCTUnwrap(NSDictionary(contentsOf: file) as? [String: Any], "\(file.path) was not read")
+            XCTAssertFalse(plist.isEmpty)
+            for (key, entry) in plist {
+                let rules = (entry as? [String: Any] ?? [:]).values.compactMap { $0 as? [String: Any] }
+                XCTAssertFalse(rules.isEmpty, "\(language) «\(key)» has no rule")
+                for rule in rules {
+                    XCTAssertEqual(forms.filter { rule[$0] == nil }, [], "\(language) «\(key)» lacks a form")
+                }
+            }
+        }
+    }
+
     /// The offer card's title line is the quoted title and the place it goes on from, «Тихий фильм» с 0:40: two
     /// texts side by side (the title is cut at its end, the place stays), so each reads right on its own.
     func testTheOfferCardsTitleLineReadsAsOne() throws {

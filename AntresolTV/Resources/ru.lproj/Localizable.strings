@@ -56,8 +56,8 @@
 "Movie" = "Фильм";
 "Series" = "Сериал";
 "Season" = "Сезон";
-"Episode" = "Эпизод";
-"Artist" = "Исполнитель";
+"Episode" = "Серия";
+"Artist" = "Артист";
 "Album" = "Альбом";
 "Playlist" = "Плейлист";
 
@@ -67,7 +67,7 @@
 "By Year" = "По году";
 "No movies yet" = "Фильмов пока нет";
 "No shows yet" = "Сериалов пока нет";
-"Add them to the server's media folders and scan the library." = "Добавьте их в медиапапки сервера и обновите библиотеку.";
+"Add them to the server's media folders and scan the library." = "Добавьте их в медиапапки сервера и обновите медиатеку.";
 
 /* Detail */
 "Show" = "Сериал";
@@ -87,7 +87,7 @@
 "Resume %@" = "Продолжить %@";
 "Play from Beginning" = "Смотреть сначала";
 "Season %lld" = "Сезон %lld";
-"E%lld" = "Эп. %lld";
+"E%lld" = "Серия %lld";
 "Specials" = "Спецвыпуски";
 "View" = "Вид";
 "As Released" = "Как в релизах";
@@ -115,10 +115,10 @@
 /* Search */
 "Movies, shows and music" = "Фильмы, сериалы и музыка";
 "No results for “%@”" = "Ничего не найдено по запросу «%@»";
-"Try another title or artist." = "Попробуйте другое название или исполнителя.";
+"Try another title or artist." = "Попробуйте другое название или артиста.";
 "Browse" = "Обзор";
-"Search for movies, shows and music in your library." = "Ищите фильмы, сериалы и музыку в своей библиотеке.";
-"Artists" = "Исполнители";
+"Search for movies, shows and music in your library." = "Ищите фильмы, сериалы и музыку в своей медиатеке.";
+"Artists" = "Артисты";
 "Albums" = "Альбомы";
 "Songs" = "Песни";
 
@@ -155,7 +155,7 @@
 "Previous" = "Назад";
 "Next" = "Далее";
 "Pause" = "Пауза";
-"By Artist" = "По исполнителю";
+"By Artist" = "По артисту";
 "Recently Played" = "Недавно прослушанные";
 "All Songs" = "Все песни";
 "Favorites" = "Избранное";
@@ -170,7 +170,7 @@
 "Added to queue" = "Добавлено в очередь";
 "Remove from Queue" = "Убрать из очереди";
 "Go to Album" = "Перейти к альбому";
-"Go to Artist" = "Перейти к исполнителю";
+"Go to Artist" = "Перейти к артисту";
 "Top Songs" = "Популярные песни";
 "Appears On" = "Также участвует";
 "No songs" = "Нет песен";
@@ -179,7 +179,7 @@
 "No music yet" = "Музыки пока нет";
 "Add albums to the server's music folder and scan the library." = "Добавьте альбомы в музыкальную папку сервера и просканируйте медиатеку.";
 "No albums yet" = "Альбомов пока нет";
-"No artists yet" = "Исполнителей пока нет";
+"No artists yet" = "Артистов пока нет";
 "No songs yet" = "Песен пока нет";
 "No favorite songs" = "Нет избранных песен";
 "Long-press a song and choose Add to Favorites." = "Удерживайте кнопку на песне и выберите «В избранное».";
@@ -260,7 +260,7 @@
 "Nothing on now" = "Сейчас ничего";
 "No channels yet" = "Каналов пока нет";
 "Channels appear by themselves once the library has at least six movies of a genre or a series with eight episodes." = "Каналы появятся сами, когда в медиатеке наберётся хотя бы шесть фильмов одного жанра или сериал от восьми серий.";
-"Live" = "В эфире";
+"Live" = "Прямой эфир";
 "Previous Channel" = "Предыдущий канал";
 "Starting the channel…" = "Канал запускается…";
 "The channel can’t be shown" = "Канал не показывается";
@@ -418,7 +418,7 @@
 "Up next: %@" = "Далее: %@";
 "%@ of %@" = "%1$@ из %2$@";
 "Continue from Their Place" = "Продолжить с их места";
-"S%lld E%lld" = "С%lld Э%lld";
+"S%lld E%lld" = "С%lld, Э%lld";
 "Special %lld" = "Спецвыпуск %lld";
 "just now" = "только что";
 "%lld min ago" = "%lld мин назад";
