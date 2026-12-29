@@ -152,7 +152,7 @@ final class LocalizationTests: XCTestCase {
 
     /// The string literal whose opening quote is at `quote`, its interpolations (`\(…)`, nested quotes and
     /// parentheses included) as `%`. nil when the literal does not end on the line.
-    private static func literal(in line: String, openingQuoteAt quote: String.Index) -> String? {
+    static func literal(in line: String, openingQuoteAt quote: String.Index) -> String? {
         var out = ""
         var i = line.index(after: quote)
         while i < line.endIndex {

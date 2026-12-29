@@ -1,0 +1,247 @@
+import XCTest
+
+/// What the pages show, against `scripts/mock-server.py`, in the language of the run
+/// (`TEST_RUNNER_ANTRESOL_TEST_LANGUAGE`): a section and the profile are named once, an album's buttons fit,
+/// Search starts at the page's margin and a card's title is read once. With `SHOTS_DIR`
+/// (`TEST_RUNNER_SHOTS_DIR`) each page is also saved as `<SHOTS_DIR>/<language>-<name>.png`.
+final class LookGuardTests: XCTestCase {
+    private let server = ProcessInfo.processInfo.environment["ANTRESOL_MOCK_SERVER"] ?? "127.0.0.1:8421"
+    private let language = ProcessInfo.processInfo.environment["ANTRESOL_TEST_LANGUAGE"] ?? "en"
+    private let shotsDir = ProcessInfo.processInfo.environment["SHOTS_DIR"] ?? ""
+    private let remote = XCUIRemote.shared
+    private let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    /// Music is listened to, and the header's buttons fit beside the cover in either language.
+    func testAlbumAndArtistHeaders() {
+        signIn(opening: 14)
+        XCTAssertTrue(app.buttons[tr("Shuffle")].waitForExistence(timeout: 20), "no album page")
+        look("album")
+        XCTAssertTrue(app.buttons[tr("Listen")].exists, "the album's main button does not say «\(tr("Listen"))»")
+        assertInsideMargins([tr("Shuffle"), tr("Add to Favorites"), tr("Add to Playlist"), tr("Go to Artist")])
+        app.terminate()
+
+        signIn(opening: 13)
+        XCTAssertTrue(app.buttons[tr("Shuffle")].waitForExistence(timeout: 20), "no artist page")
+        look("artist")
+        XCTAssertTrue(app.buttons[tr("Listen")].exists, "the artist's main button does not say «\(tr("Listen"))»")
+        assertInsideMargins([tr("Shuffle"), tr("Add to Favorites")])
+    }
+
+    /// Under the system sidebar the pages do not repeat the section's name, and the open sidebar names the
+    /// profile once; Search starts at the page's margin.
+    func testSections() {
+        signIn()
+        XCTAssertTrue(openSection(tr("Movies"), showing: app.buttons[tr("Recently Added")]), "no Movies: \(focusedLabel)")
+        remote.press(.down)
+        waitForStillScreen()
+        look("movies")
+        XCTAssertEqual(largeTitles(tr("Movies")), 0, "Movies names itself under the sidebar's chip")
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Big Buck Demo")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "no card")
+        XCTAssertEqual(card.label.components(separatedBy: "Big Buck Demo").count - 1, 1, "read as «\(card.label)»")
+
+        XCTAssertTrue(enterSidebar(), "no sidebar: \(focusedLabel)")
+        waitForStillScreen()
+        look("sidebar")
+        // one row of the sidebar carries the profile's name: the entry that opens «Who's watching?»
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Kiddo"))
+            .allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 && $0.minX < 600 }
+        let lines = rows.map(\.midY).sorted().reduce(into: [CGFloat]()) { lines, y in
+            if lines.last.map({ y - $0 > 40 }) ?? true { lines.append(y) }
+        }
+        XCTAssertEqual(lines.count, 1, "the profile is named at \(lines)")
+
+        XCTAssertTrue(openSection(tr("TV"), showing: app.buttons[tr("Guide")]), "no TV: \(focusedLabel)")
+        waitForStillScreen()
+        look("tv")
+        XCTAssertEqual(largeTitles(tr("TV")), 0, "TV names itself under the sidebar's chip")
+        if moveFocus(.up, to: app.buttons[tr("Guide")], limit: 2) || moveFocus(.right, to: app.buttons[tr("Guide")], limit: 3)
+            || moveFocus(.left, to: app.buttons[tr("Guide")], limit: 3) {
+            remote.press(.select)
+            waitForStillScreen()
+            look("guide")
+        }
+
+        XCTAssertTrue(openSection(tr("Shows"), showing: app.buttons[tr("Recently Added")]), "no Shows: \(focusedLabel)")
+        waitForStillScreen()
+        look("shows")
+
+        XCTAssertTrue(openSection(tr("Music"), showing: app.buttons[tr("Listen Now")]), "no Music: \(focusedLabel)")
+        waitForStillScreen()
+        look("music")
+        XCTAssertEqual(largeTitles(tr("Music")), 0, "Music names itself under the sidebar's chip")
+        let playlists = app.buttons[tr("Playlists")]
+        XCTAssertTrue(moveFocus(.right, to: playlists, limit: 7) || moveFocus(.left, to: playlists, limit: 7), "focus: \(focusedLabel)")
+        remote.press(.select)
+        waitForStillScreen()
+        look("playlists")
+
+        XCTAssertTrue(openSection(tr("Search"), showing: app.searchFields.firstMatch), "no Search: \(focusedLabel)")
+        waitForStillScreen()
+        look("search")
+        let tile = app.buttons.matching(NSPredicate(format: "label == %@", tr("Movies")))
+            .allElementsBoundByIndex.first { $0.frame.width < 300 && $0.frame.height > 140 }
+        XCTAssertEqual(tile?.frame.minX ?? -1, 80, accuracy: 1, "«Browse» does not start at the margin")
+    }
+
+    /// A playlist's header buttons fit, and its main one says «Listen».
+    func testPlaylistHeader() {
+        signIn()
+        XCTAssertTrue(openSection(tr("Music"), showing: app.buttons[tr("Listen Now")]), "no Music: \(focusedLabel)")
+        let playlists = app.buttons[tr("Playlists")]
+        XCTAssertTrue(moveFocus(.right, to: playlists, limit: 7) || moveFocus(.left, to: playlists, limit: 7), "focus: \(focusedLabel)")
+        remote.press(.select)
+        waitForStillScreen()
+        remote.press(.down)
+        waitForStillScreen()
+        // «New Playlist» comes first where the profile may make one; the sample one follows
+        let rename = app.buttons[tr("Rename")]
+        for _ in 0..<3 {
+            remote.press(.select)
+            if rename.waitForExistence(timeout: 5) { break }
+            remote.press(.menu)
+            waitForStillScreen()
+            remote.press(.right)
+        }
+        XCTAssertTrue(rename.exists, "no playlist page: \(focusedLabel)")
+        waitForStillScreen()
+        look("playlist")
+        XCTAssertTrue(app.buttons[tr("Listen")].exists, "the playlist's main button does not say «\(tr("Listen"))»")
+        assertInsideMargins([tr("Shuffle"), tr("Rename"), tr("Delete")])
+    }
+
+    /// A show's page: its episodes.
+    func testSeriesPage() {
+        signIn(opening: 2)
+        XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 20))
+        waitForStillScreen()
+        for _ in 0..<2 {
+            remote.press(.down)
+            waitForStillScreen()
+        }
+        look("series-episodes")
+    }
+
+    /// The top tab bar (tvOS 17) names no section under it: the pages keep their large titles.
+    func testTheTopTabBarShellKeepsTheTitles() {
+        signIn(arguments: ["-AntresolTopTabBar", "YES"])
+        let movies = app.buttons[tr("Movies")].firstMatch
+        XCTAssertTrue(moveFocus(.up, to: movies, limit: 4) || moveFocus(.right, to: movies, limit: 6)
+            || moveFocus(.left, to: movies, limit: 6), "focus: \(focusedLabel)")
+        XCTAssertTrue(app.buttons[tr("Recently Added")].waitForExistence(timeout: 15), "no Movies")
+        waitForStillScreen()
+        look("movies-top-tabs")
+        XCTAssertEqual(largeTitles(tr("Movies")), 1)
+    }
+
+    // MARK: helpers
+
+    /// A fresh session as the mock's kid (no password), with the page of item `id` opened by its link.
+    private func signIn(opening id: Int? = nil, arguments: [String] = []) {
+        app.launchArguments = ["-AntresolResetSession", "YES", "-AntresolServerURL", server, "-AntresolNoDiscovery", "YES",
+                               "-AppleLanguages", "(\(language))", "-tv.mode", "channels", "-tv.filter", "all",
+                               "-music.section", "listenNow"] + arguments
+        if let id { app.launchArguments += ["-AntresolOpenURL", "antresol://item/\(id)"] }
+        app.launch()
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForExistence(timeout: 30), "no profile picker")
+        waitForStillScreen()
+        remote.press(.right)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts[tr("Who's watching?")].waitForNonExistence(timeout: 30), "still on the picker")
+        if id == nil {
+            XCTAssertTrue(app.buttons[tr("Details")].waitForExistence(timeout: 30), "no Home")
+        }
+        waitForStillScreen()
+    }
+
+    private func assertInsideMargins(_ labels: [String], file: StaticString = #filePath, line: UInt = #line) {
+        for label in labels {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.exists, "no «\(label)»", file: file, line: line)
+            if button.exists {
+                XCTAssertLessThanOrEqual(button.frame.maxX, 1840, "«\(label)» runs past the margin", file: file, line: line)
+            }
+        }
+    }
+
+    /// The page titles that read `name` (64 pt: taller than the sidebar's chip or a tab).
+    private func largeTitles(_ name: String) -> Int {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", name))
+            .allElementsBoundByIndex.filter { $0.frame.height >= 60 }.count
+    }
+
+    private var focused: XCUIElement {
+        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+    }
+
+    private var focusedLabel: String {
+        focused.exists ? "\(focused.label) \(focused.frame)" : "none"
+    }
+
+    /// Focus on an entry of the sidebar (a row that starts at the screen's edge).
+    private func enterSidebar() -> Bool {
+        func inSidebar() -> Bool { focused.exists && focused.frame.minX < 1 && focused.frame.width < 600 && focused.frame.height < 150 }
+        for _ in 0..<8 where !inSidebar() {
+            remote.press(.left)
+            waitForStillScreen(timeout: 1)
+        }
+        return inSidebar()
+    }
+
+    private func openSection(_ title: String, showing marker: XCUIElement) -> Bool {
+        for _ in 0..<4 {
+            guard enterSidebar() else {
+                // a page scrolled down keeps the sidebar away: Menu takes it back
+                remote.press(.menu)
+                waitForStillScreen(timeout: 2)
+                continue
+            }
+            let entries = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex
+            guard let entry = entries.first(where: { $0.frame.minX < 1 && $0.frame.width < 600 }) else { continue }
+            for _ in 0..<12 {
+                let delta = entry.frame.midY - focused.frame.midY
+                if abs(delta) < 4 { break }
+                remote.press(delta > 0 ? .down : .up)
+                waitForStillScreen(timeout: 1)
+            }
+            guard abs(entry.frame.midY - focused.frame.midY) < 4 else { continue }
+            remote.press(.select)
+            if marker.waitForExistence(timeout: 15) { return true }
+        }
+        return false
+    }
+
+    @discardableResult
+    private func moveFocus(_ direction: XCUIRemote.Button, to element: XCUIElement, limit: Int) -> Bool {
+        for _ in 0..<limit {
+            if element.exists && element.hasFocus { return true }
+            remote.press(direction)
+            waitForStillScreen(timeout: 1)
+        }
+        return element.exists && element.hasFocus
+    }
+
+    /// The app's own string for `key` in the language the run is in (the key itself in English).
+    private func tr(_ key: String) -> String {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AntresolTV/Resources/\(language).lproj/Localizable.strings").path
+        return (NSDictionary(contentsOfFile: path) as? [String: String])?[key] ?? key
+    }
+
+    private func look(_ name: String) {
+        waitForStillScreen()
+        if !shotsDir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: shotsDir, withIntermediateDirectories: true)
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            try? png.write(to: URL(fileURLWithPath: shotsDir).appendingPathComponent("\(language)-\(name).png"))
+        }
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
