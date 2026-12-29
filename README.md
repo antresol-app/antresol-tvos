@@ -281,7 +281,7 @@ python3 scripts/mock-server.py --port 8421 &
 xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation)'
 ```
 
-- CI: every push builds the app and runs four of these tests (`ci.yml`, about ten minutes). All of them, with the
+- CI: every push to `main` and every pull request builds the app and runs four of these tests (`ci.yml`, about ten minutes). All of them, with the
   release archive, run each night when `main` changed, and by hand before a release (`full.yml`: Actions → full → Run
   workflow). The groups below that need the mock in a mode of its own run there through `scripts/ui-modes.sh <udid>`,
   which does the same on your Mac.
@@ -405,7 +405,7 @@ and [NOTES.md](NOTES.md) for the per-milestone hand-off log, decisions and known
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push:
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request (and by hand):
 
 - `swift build` and `swift test` for the kit in a Swift 6.0.3 Linux container.
 - `xcodegen` and `xcodebuild build-for-testing` for the tvOS Simulator (app, Top Shelf extension and both test bundles, once, while the simulator boots), then the player model tests and four UI tests on that build.

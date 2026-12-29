@@ -1,10 +1,15 @@
-# Every push: the kit's tests, the app's build and a short UI run. The release archive and all UI tests: full.yml.
+# Every push to main and every pull request: the kit's tests, the app's build and a short UI run. The release archive and all UI tests: full.yml.
 name: ci
 
+# A push to a branch other than main runs once it has a pull request: not twice for the same commit.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -14,9 +19,10 @@ jobs:
   kit-linux:
     name: AntresolKit (Linux)
     runs-on: ubuntu-latest
-    container: swift:6.0.3-noble
+    # swift:6.0.3-noble, pinned by the image's digest
+    container: swift:6.0.3-noble@sha256:2534616661192dcd95b129fa6f6a2b776ec1b3f38e31ef758f20f5b986d4f222
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build
         working-directory: AntresolKit
         run: swift build
@@ -29,7 +35,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
       - name: Install XcodeGen

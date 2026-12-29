@@ -1,11 +1,15 @@
 # All the slow checks: the release archive and every UI test. Each night when main changed since the last green run,
-# and by hand before a release (Actions → full → Run workflow). Every push has the short run in ci.yml.
+# and by hand before a release (Actions → full → Run workflow). Pushes to main and pull requests have the short run in ci.yml.
 name: full
 
 on:
   schedule:
     - cron: '17 1 * * *'
   workflow_dispatch:
+
+# the jobs that need more say so themselves
+permissions:
+  contents: read
 
 concurrency:
   group: full-${{ github.ref }}
@@ -38,7 +42,7 @@ jobs:
       # The build number the archive is stamped with (CURRENT_PROJECT_VERSION).
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check App Store metadata
         run: python3 scripts/check-metadata.py
       - name: Select Xcode
@@ -115,7 +119,7 @@ jobs:
             plain: -only-testing:AntresolTVUITests/ProfileSwitchUITests
             groups: family signin offers
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
       - name: Install XcodeGen
@@ -229,13 +233,13 @@ jobs:
           grep 'TopShelf' mock-server.log | tail -n 20 || true
           # This shard's part of the gallery; the gallery job puts the three together.
           python3 scripts/build-gallery.py part screenshots gallery-part "$OUTCOME"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
           name: ui-screenshots-${{ matrix.shard }}
           path: screenshots
           overwrite: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
           name: gallery-part-${{ matrix.shard }}
@@ -262,7 +266,7 @@ jobs:
         # a run that hits the timeout otherwise says nothing about which test it was in.
         if: ${{ always() }}
         run: python3 scripts/test-durations.py uitest.log reduce-motion.log modes/modes-*.log | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: ui-modes-logs-${{ matrix.shard }}
@@ -279,8 +283,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: gallery-part-*
           path: parts
