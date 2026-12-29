@@ -58,8 +58,9 @@ final class WayPlayerModel {
     /// The addon's own stream in use (it changes when a fresh one is asked for).
     private var stream: WayPlay?
     private var durationSec: Double = 0
-    /// Where playback should (re)start: updated whenever it stops, so Try Again resumes there.
-    private var requestedPosition: Double = 0
+    /// Where playback should (re)start: updated whenever it stops, so Try Again resumes there. nil until the
+    /// stream's start is known: it is asked for again then, never taken as 0.
+    private var requestedPosition: Double?
     private var metadata: [AVMetadataItem] = []
     private var cues: [SubtitleCue] = []
     private var pendingSeek: (item: ObjectIdentifier, playerTime: Double)?
@@ -248,7 +249,7 @@ final class WayPlayerModel {
                 try await openInput(id, at: position, client: client, coordinator: coordinator)
             case .stream(let first):
                 var play = stream ?? first
-                if fresh { play = try await freshStream(at: position ?? requestedPosition, client: client) }
+                if fresh { play = try await freshStream(at: position, client: client) }
                 try await openStream(play, at: position, client: client, coordinator: coordinator)
             }
         } catch is CancellationError {
@@ -278,8 +279,13 @@ final class WayPlayerModel {
     }
 
     private func openInput(_ id: String, at position: Double?, client: APIClient, coordinator: PlaybackCoordinator) async throws {
-        let info = try? await client.inputInfo(id: id)
-        let start = position ?? info?.startSec ?? 0
+        // The saved position: a failed request is not "from the beginning" (that would be saved over it).
+        let start: Double
+        if let position {
+            start = position
+        } else {
+            start = try await client.inputInfo(id: id).startSec
+        }
         requestedPosition = start
         await reporter?.stop()
         await session?.stop()
@@ -346,15 +352,16 @@ final class WayPlayerModel {
     /// `POST x/app/run` again for the same choice with `refresh`: a new link for a stream whose old
     /// one went stale (the media answered 410), or the same stream in another `quality`. The old
     /// session is closed.
-    private func freshStream(at position: Double, quality: String? = nil, client: APIClient) async throws -> WayPlay {
+    private func freshStream(at position: Double?, quality: String? = nil, client: APIClient) async throws -> WayPlay {
         var run = current.run
         run.refresh = true
         // The ref the answer gave plays this very stream again, in the quality it plays in; an addon that
         // gave none is asked the call as it was.
         if let ref = stream?.ref { run.ref = ref }
         run.quick = run.ref == nil ? true : nil
-        // Always where the player is, 0 included: left out, the addon would start at its own saved position.
-        run.startSec = max(position, 0)
+        // Always where the player is, 0 included: left out, the addon would start at its own saved position
+        // (which is what is wanted while the player has none).
+        if let position { run.startSec = max(position, 0) }
         // Another of the qualities the answer offered.
         run.quality = quality
         guard case .play(let play) = try await client.wayRun(addon: launch.way.addonId, run) else {
@@ -400,13 +407,17 @@ final class WayPlayerModel {
             }
             lastRecovery = Date()
         }
-        let position = currentFilePosition ?? requestedPosition
-        let play = autoplay ?? (reason != nil || player.timeControlStatus != .paused)
+        let position = currentFilePosition ?? requestedPosition ?? 0
         isRecovering = true
         isSwitching = true
         defer {
             isRecovering = false
             isSwitching = false
+        }
+        // Where to stand and whether to play are read once the answer is in: what the viewer does while it
+        // loads is kept.
+        var standing: (at: Double, play: Bool) {
+            (currentFilePosition ?? position, reason != nil || (autoplay ?? (player.timeControlStatus != .paused)))
         }
         do {
             switch current.source {
@@ -414,16 +425,19 @@ final class WayPlayerModel {
                 guard let session else { return }
                 let fresh = try await session.start(at: position, options: PlaybackOptions(enhanceDialogue: dialogueChoice))
                 guard !isStopped, !isSuspended, state == .playing else { return }
-                self.source = fresh
+                let (at, play) = standing
+                let source = PlaybackSource(response: fresh.response, url: fresh.url, startPosition: at)
+                self.source = source
                 dialogue = fresh.response.dialogue
-                load(fresh, autoplay: play)
+                load(source, autoplay: play)
             case .stream:
                 let renewed = try await freshStream(at: position, quality: quality, client: client)
                 guard !isStopped, state == .playing else {
                     await drop(renewed, client: client)
                     return
                 }
-                try await openStream(renewed, at: position, autoplay: play, client: client, coordinator: coordinator)
+                let (at, play) = standing
+                try await openStream(renewed, at: at, autoplay: play, client: client, coordinator: coordinator)
             }
         } catch is CancellationError {
             return
@@ -627,11 +641,11 @@ final class WayPlayerModel {
         self.reporter = nil
         let session = self.session
         self.session = nil
-        let positionMs = Int(requestedPosition * 1000)
+        let positionMs = requestedPosition.map { Int($0 * 1000) }
         let durationMs = Int(durationSec * 1000)
         Task {
             if let reporter {
-                if durationMs > 0 { await reporter.update(positionMs: min(positionMs, durationMs), durationMs: durationMs) }
+                if durationMs > 0, let positionMs { await reporter.update(positionMs: min(positionMs, durationMs), durationMs: durationMs) }
                 await reporter.stop()
             }
             await session?.stop()
@@ -647,9 +661,10 @@ final class WayPlayerModel {
     // MARK: - Metadata
 
     /// Title and context line for the player's info panel.
-    private static func metadata(for card: Card) -> [AVMetadataItem] {
+    static func metadata(for card: Card) -> [AVMetadataItem] {
         var items = [item(.commonIdentifierTitle, card.title)]
-        if !card.subtitle.isEmpty {
+        // Only an episode's subtitle is one (a movie's or series' is its genres, shown in place of the title).
+        if card.kind == .episode, !card.subtitle.isEmpty {
             items.append(item(.iTunesMetadataTrackSubTitle, card.subtitle))
         }
         return items
