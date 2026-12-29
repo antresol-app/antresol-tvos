@@ -96,17 +96,12 @@ final class LookGuardTests: XCTestCase {
         signIn()
         openMusic()
         openPane("Playlists")
-        remote.press(.down)
-        waitForStillScreen()
-        // «New Playlist» comes first where the profile may make one; the sample one follows
+        // past «New Playlist» to the sample one
+        let sample = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Renamed Mix")).firstMatch
+        XCTAssertTrue(moveFocus(.down, to: sample, limit: 3), "focus: \(focusedLabel)")
+        remote.press(.select)
         let rename = app.buttons[tr("Rename")]
-        for _ in 0..<3 {
-            remote.press(.select)
-            if rename.waitForExistence(timeout: 5) { break }
-            remote.press(.menu)
-            waitForStillScreen()
-            remote.press(.right)
-        }
+        _ = rename.waitForExistence(timeout: 15)
         XCTAssertTrue(rename.exists, "no playlist page: \(focusedLabel)")
         waitForStillScreen()
         look("playlist")
