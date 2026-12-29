@@ -400,7 +400,7 @@ AntresolTVUITests/    Screenshot tests against scripts/mock-server.py
   container, because the system cannot fetch authenticated images. Signing out clears the
   shared session.
 
-See [docs/API.md](docs/API.md) for the server API, [PLAN.md](PLAN.md) for the original plan
+See [docs/API.md](docs/API.md) for the server API
 and [NOTES.md](NOTES.md) for the per-milestone hand-off log, decisions and known gaps.
 
 ## CI

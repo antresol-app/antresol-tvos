@@ -1,11 +1,12 @@
 # Antresol Server API — client specification (server v0.3.0)
 
-This document describes the HTTP API of the Antresol home media server as it behaves in
-version 0.3.0. It is meant for native clients: tvOS (SwiftUI), Android TV and Android (Kotlin).
+This document describes the HTTP API of the Antresol home media server for native clients:
+tvOS (SwiftUI), Android TV and Android (Kotlin).
 
-Every statement here was checked against a running 0.3.0 server, unless it is marked
-*(inferred)*. Real responses are stored next to this file in `api-samples/<name>.json`, and
-each section names its sample file.
+§1–§11 were written against a running 0.3.0 server; statements marked *(inferred)* were not
+checked. Later parts were added with the features they describe. **§15 lists every call the Apple TV app makes
+today**; where this document and the server differ, the server's code is the authority. Response samples are in
+`AntresolKit/Tests/AntresolKitTests/Samples/<name>.json`, and a section names its sample as `api-samples/<name>.json`.
 
 Conventions:
 
@@ -31,13 +32,14 @@ Conventions:
 5. [Video playback](#5-video-playback)
 6. [Progress, watched state, watchlist](#6-progress-watched-watchlist)
 7. [Music](#7-music)
-8. [Books, audiobooks, comics](#8-books-audiobooks-comics)
+8. Books, audiobooks, comics: not used by the app, removed here
 9. [Server-sent events](#9-events-sse)
 10. [Admin and other endpoints (brief)](#10-other-endpoints)
 11. [Client implementation notes](#11-client-implementation-notes)
 12. [Live channels («ТВ»)](#12-live-channels)
 13. [Episode guide (server 0.5.0+)](#13-episode-guide)
 14. [Addon ways (`x/app`)](#14-addon-ways)
+15. [Calls the Apple TV app makes](#15-calls-the-apple-tv-app-makes)
 
 ---
 
@@ -729,7 +731,7 @@ albums have no progress; `PUT` on them returns `400 Progress isn't saved for thi
 
 | Field | Type | Notes |
 |---|---|---|
-| positionMs | int | For an audiobook this is the position on the **whole-book timeline** (see §8). |
+| positionMs | int | For an audiobook this is the position on the **whole-book timeline**. |
 | durationMs | int | |
 | finished | bool | |
 | locator | string | Reader position for books and comics, for example `"page:2"`. |
@@ -874,91 +876,6 @@ Remote clients may get music capped by the server setting `remoteMusic` (`"high"
 
 ---
 
-## 8. Books, audiobooks, comics
-
-### 8.1 Lists
-
-- `GET /api/books/home` returns `{shelves: [{id, title, cards}]}`. Shelf ids: `reading`
-  (in-progress), `want` (watchlist), `audiobooks`, `books`, `comics` (title "Manga & Comics"),
-  `done` (finished). Only non-empty shelves are returned.
-- `GET /api/books?kind=<kind>` returns `{items: [Card], total}`.
-
-| Param | Notes |
-|---|---|
-| kind | **Required**: `book`, `audiobook` or `comic` (comic series). Missing or other values give `400 Unknown section`. |
-| sort | `added` (default), `title`, `author`. Other values give `400 Unknown sort order`. |
-| limit, offset | Paging. |
-
-Samples: `books-home.json`, `books-audiobooks.json`, `books-comics.json`.
-
-### 8.2 `GET /api/books/{id}`: BookDetail
-
-Works for `book`, `audiobook`, `comic` (series) and `comic_volume` ids.
-
-| Field | Type | Notes |
-|---|---|---|
-| card | Card | |
-| kind | string | `book`, `audiobook`, `comic` or `comic_volume`. |
-| authors | string[] | |
-| narrator | string | |
-| series | `{name: string, index: float}` \| null | Book series, or comic series for a volume. |
-| description | string | |
-| year | int | |
-| lang | string | |
-| files | BookFile[] | `{id: int (file id), format: string ("M4B","MP3","EPUB","CBZ"…), size: int, durationMs: int}`. For an audiobook, **ordered** parts. `[]` for a comic series. |
-| seriesId | int | Parent comic series id for a volume, else `0`. |
-| nextId | int | Next volume or book in the series, `0` if none. |
-| readFileId | int | File id to open in a reader (ebook or comic volume), `0` otherwise. |
-| progress | `{fraction, locator, positionMs, durationMs, finished}` \| null | Current user's progress. |
-| want | bool | In the watchlist. |
-| durationMs | int | Audiobook total, the sum of the files. |
-| chapters | `{idx: int, title: string, fileId: int, startMs: int, endMs: int}[]` | Audiobook chapters. **`startMs` and `endMs` are on the whole-book timeline** (file offsets already added): file 2 of a 2×30 s book starts at `30041`. For files without embedded chapters, each file is one chapter. |
-| volumes | VolumeCard[] | Comic series only: Card fields flattened, plus `pages: int`, `direction: "rtl"\|"ltr"`, `fileId: int`. |
-| direction | string | Comic reading direction, `"rtl"` or `"ltr"`; `""` for non-comics. |
-
-*(The recorded samples of this response are gone: the TV app does not offer books.)*
-
-### 8.3 Audiobook streaming: `GET /api/audio/{fileId}`
-
-- Takes the same `accept`, `format`, `t` and `mk` parameters as `/api/tracks/{id}/stream`, with the
-  same original-vs-transcode behavior.
-- Example: an m4b with `accept=aac,mp3` returns `audio/mp4`, Range-capable. `accept=mp3` returns
-  transcoded `audio/aac`, not seekable; use `t`.
-- `fileId` comes from `BookDetail.files[].id`.
-- Play the files **in `files` order** as one continuous book.
-
-### 8.4 Audiobook progress
-
-- Save with `PUT /api/progress/{audiobookItemId}`, where
-  `{positionMs: <whole-book position>, durationMs: <BookDetail.durationMs>}`.
-  The whole-book position is the cumulative duration of the previous files plus the position in the
-  current file.
-- Resume: `GET /api/progress/{id}`, or use `BookDetail.progress`.
-- The web app restarts from 0 when `finished`, or when position ≥ 98 % or ≤ 30 s remain.
-- Playback speeds offered by the web app: 0.75–3.0 in steps of 0.25. Skip buttons: back 15 s, forward 30 s.
-
-### 8.5 Comics
-
-| Method and path | Response |
-|---|---|
-| `GET /api/comics/{fileId}/pages` | `{count: int, direction: "rtl"\|"ltr", sizes: [[width, height], …]}` |
-| `GET /api/comics/{fileId}/page/{n}` | The page image. **`n` is 0-based**. `Cache-Control: private, max-age=86400`. Out of range gives `404`. |
-| `GET /api/comics/{fileId}/pages.zip` | All pages as a ZIP, for offline use. |
-
-- The `fileId` is `VolumeCard.fileId`, or `readFileId` of a comic_volume.
-- These endpoints need Bearer or cookie; `mk` does not work.
-- Progress: `PUT /api/progress/{volumeItemId}` with `{"locator": "page:<1-based page>", "fraction": <(lastVisiblePage+1)/count>}`.
-
-*(No recorded sample: the TV app does not offer comics.)*
-
-### 8.6 E-books (low priority)
-
-- Get the raw file with `GET /api/stream/{readFileId}` (EPUB, FB2, PDF and so on).
-- Save the reader position via `PUT /api/progress/{bookId}` with `{locator, fraction}`. The web app
-  uses EPUB CFI strings as the locator.
-
----
-
 ## 9. Events (SSE)
 
 `GET /api/events?lang=en` (auth required) returns a `text/event-stream` with `X-Accel-Buffering: no`.
@@ -1086,31 +1003,6 @@ These are admin, settings and management endpoints, documented briefly. Most are
    after **min(30 s, duration/2)** of actually-played time. There is no per-track progress.
 5. Lyrics: if `hasLyrics`, call `GET /api/music/tracks/{id}/lyrics`. Synced `lines[].t` is in seconds.
 6. Favorites: `POST`/`DELETE /api/music/star/{trackId|albumId|artistId}`.
-
-### Audiobook playback, step by step
-
-1. `GET /api/books/{audiobookId}` gives `files[]` (ordered parts), `chapters[]` (book-timeline ms),
-   `durationMs` and `progress`.
-2. Resume position `P` (ms) = `progress.positionMs`. Use 0 if `finished`, if `P ≥ 0.98 × durationMs`,
-   or if `durationMs − P ≤ 30 000`. Find the part `i` such that the sum of `files[0..i-1].durationMs`
-   ≤ `P` < sum through `i`; the in-file offset = `P − sum(files[0..i-1].durationMs)`.
-3. Queue the parts as `baseURL + "/api/audio/{files[i].id}?accept=aac,mp3,…"`, with Bearer or `&mk=`.
-   M4B/AAC plays as the original file; other codecs follow the same transcode rules as music,
-   including `t` for seeking.
-4. Chapter navigation: `chapters[].startMs` is on the whole-book timeline. Map it to a part and offset the same way.
-5. **Progress:** `PUT /api/progress/{audiobookId} {positionMs: <whole-book ms>, durationMs: <book durationMs>}`:
-   - **every 10 s while playing**, skipping the write when the position is unchanged at whole-second granularity;
-   - on pause or stop;
-   - on app backgrounding.
-6. Show the in-progress list from the `reading` shelf of `/api/books/home` or `/api/home`.
-
-### Comics (optional for TV)
-
-1. `GET /api/books?kind=comic` lists the series. `GET /api/books/{seriesId}` returns `volumes[]`,
-   each with `fileId`, `pages` and `direction`.
-2. `GET /api/comics/{fileId}/pages` gives the page sizes. Load
-   `GET /api/comics/{fileId}/page/{0-based n}` with the Bearer header.
-3. Save with `PUT /api/progress/{volumeId} {"locator":"page:<1-based>","fraction":<(n+1)/count>}`.
 
 ### Misc
 
@@ -1284,3 +1176,38 @@ offers a Quality menu: choosing a name sends `run` with `ref` (the answer's), `q
 `poster`, `backdrop`, `logo`, `overview`, `genres`, `runtime?`, `rating?`, `cast`, `seasons: [{number, episodes}]`,
 `inLibrary`, `libraryItemId?`); sample `title-info.json`.
 
+---
+
+## 15. Calls the Apple TV app makes
+
+One line per call in `AntresolKit`; `{…}` is a value. A test (`SourceGuardTests`) fails when the kit names a path that
+is not in this document.
+
+| Call | For |
+|---|---|
+| `GET /api/health`, `GET /api/setup`, `GET /api/profiles` | finding a server, the profile picker |
+| `GET /api/auth/tv-signin`, `POST /api/auth/pair/start`, `POST /api/auth/pair/poll` | signing in with a phone |
+| `POST /api/auth/token`, `POST /api/auth/media-key`, `POST /api/logout` | the device token, the key in media URLs, sign-out |
+| `GET /api/profiles/{familyId}/members` | the members behind the family profile |
+| `GET /api/me`, `PATCH /api/me/device` | who is signed in; what the app runs on |
+| `GET`/`PUT /api/me/ui-language`, `GET /api/me/playback-prefs`, `PUT /api/me/playback-prefs/auto-skip` | the profile's settings |
+| `PUT /api/items/{id}/track-prefs` | the voice-over chosen for a title |
+| `GET`/`POST /api/me/managed`, `PUT /api/me/devices/current/history` | a separate history for this device |
+| `GET /api/home`, `GET /api/items`, `GET /api/items/{id}`, `GET /api/search`, `GET /api/images/{name}`, `GET /api/images/frame/{id}` | the library and its pictures |
+| `GET /api/items/{id}/trailers`, `POST /api/trailers/{key}/play` | trailers |
+| `GET /api/tracking/{movie or series}/{tmdbId}/episodes` | the episode guide (§13) |
+| `GET /api/progress/{id}`, `PUT /api/progress/{id}`, `POST /api/items/{id}/watched` | positions and watched marks |
+| `POST`/`DELETE /api/watchlist/{id}` | the watchlist |
+| `GET /api/items/{id}/family`, `POST /api/progress/{id}/adopt`, `POST /api/progress/{id}/own` | the family's places, continuing from one, going back to one's own |
+| `GET /api/title/{kind}/{tmdbId}`, `POST /api/title/{kind}/{tmdbId}/offers`, `GET /api/title/{kind}/{tmdbId}/family`, `POST /api/title/{kind}/{tmdbId}/adopt` | a title the library does not have |
+| `POST /api/play/{fileId}`, `PUT`/`DELETE /api/hls/{session}` | video playback (§5) |
+| `GET`/`POST /api/play/input/{id}`, `PUT /api/play/input/{id}/progress` | a stream an addon registered |
+| `GET /api/channels`, `GET /api/channels/{id}/guide`, `GET /api/channels/epg` | live channels and their guide (§12) |
+| `GET`/`PUT /api/channels/prefs`, `PUT`/`DELETE /api/channels/{id}/favorite`, `PUT /api/channels/last`, `POST /api/channels/opened` | favourites, the last channel, «a channel was opened» |
+| `GET /api/channels/live/{id}/index.m3u8`, `GET /api/channels/live/quality` | a channel's stream |
+| `GET /api/music/home`, `albums`, `albums/{id}`, `artists`, `artists/{id}`, `songs`, `tracks/{id}`, `tracks/{id}/lyrics`, `genres`, `shuffle` (all under `/api/music/`) | music (§7) |
+| `GET`/`POST /api/music/playlists`, `GET`/`PATCH`/`DELETE /api/music/playlists/{id}`, `POST /api/music/plays`, `POST`/`DELETE /api/music/star/{id}`, `GET /api/tracks/{id}/stream` | playlists, plays, stars, the song itself |
+| `GET /api/requests/search`, `POST /api/requests`, `GET /api/requests/mine` | a kid asks a parent |
+| `GET /api/sendto/pending`, `POST /api/sendto/{id}/accept`, `POST /api/sendto/{id}/decline` | «Continue on TV» |
+| `GET /api/events` | the server's event stream (§9) |
+| `GET /api/addons/web`, `/api/addons/{id}/x/…` | the addons, and each one's `app`, `app/search`, `app/step`, `app/run`, `app/state`, `app/cancel`, `app/progress`, `app/play/{session}`, `app/own`, `app/catalog`, `app/catalog/items`, `app/catalog/open` (§14) |
