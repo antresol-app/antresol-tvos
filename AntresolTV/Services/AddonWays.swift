@@ -162,9 +162,9 @@ final class AddonWays {
     /// again: Home's counterpart of pull-to-refresh, which tvOS has no gesture for. `changed`:
     /// the server said the addons changed, so a look made a moment ago is out of date.
     func load(using appState: AppState, refresh: Bool = false, changed: Bool = false) async {
-        appState.onAddonsChanged = { [weak self, weak appState] missed in
+        appState.onAddonsChanged = { [weak self, weak appState] in
             guard let self, let appState else { return }
-            Task { await self.load(using: appState, refresh: true, changed: !missed) }
+            Task { await self.load(using: appState, refresh: true, changed: true) }
         }
         if let user = appState.currentUser, defaultsScope != String(user.id) {
             defaultsScope = String(user.id)

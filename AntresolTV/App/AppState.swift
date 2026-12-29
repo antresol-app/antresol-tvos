@@ -715,9 +715,8 @@ final class AppState {
                 client: client,
                 // Every (re)connection: an offer sent while the stream was down was missed.
                 onConnected: {
-                    Task { @MainActor [weak self] in
+                    Task { @MainActor in
                         refusals.connected()
-                        self?.onAddonsChanged?(true)
                         await offers.check(.event)
                     }
                 },
@@ -742,13 +741,12 @@ final class AppState {
         }
     }
 
-    /// Set by the shell's `AddonWays`: the server's addons may be others now. `missed`: the
-    /// event stream was down, so it may have missed that (the usual refresh gap applies).
-    @ObservationIgnored var onAddonsChanged: ((_ missed: Bool) -> Void)?
+    /// Set by the shell's `AddonWays`: the server said its addons changed.
+    @ObservationIgnored var onAddonsChanged: (() -> Void)?
     /// An event of the server's stream.
     func handle(_ event: ServerEvent) {
         offers.onEvent(event)
-        if event.type == ServerEvent.addonsChanged { onAddonsChanged?(false) }
+        if event.type == ServerEvent.addonsChanged { onAddonsChanged?() }
     }
 
     /// Streams of `eventClient` that ended by itself (a `401`) since its last connection: the wait before the
