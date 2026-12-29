@@ -223,9 +223,24 @@ final class ClientTests: XCTestCase {
             XCTFail("expected 404")
         } catch let error as APIError {
             XCTAssertTrue(error.isNotFound)
-            XCTAssertEqual(error.serverMessage, "404 page not found")
+            XCTAssertNil(error.serverMessage, "plain text is not the server's message")
         } catch {
             XCTFail("\(error)")
+        }
+    }
+
+    /// A proxy's error page while the server is away: its markup is not an error text.
+    func testAProxysErrorPageIsNotTheMessage() async {
+        let page = "<html>\r\n<head><title>502 Bad Gateway</title></head></html>"
+        for status in [401, 502] {
+            let client = APIClient(baseURL: base, token: "t", transport: MockTransport { _ in .json(page, status: status) })
+            do {
+                _ = try await client.me()
+                XCTFail("expected \(status)")
+            } catch {
+                XCTAssertEqual((error as? APIError)?.statusCode, status)
+                XCTAssertNil((error as? APIError)?.serverMessage, "\(status)")
+            }
         }
     }
 

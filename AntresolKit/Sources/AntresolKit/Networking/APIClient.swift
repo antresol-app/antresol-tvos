@@ -134,10 +134,7 @@ public final class APIClient: Sendable {
 
     static func error(status: Int, data: Data, response: HTTPURLResponse) -> APIError {
         let body = try? decoder.decode(ErrorBody.self, from: data)
-        let message = body?.error ?? String(data: data, encoding: .utf8).flatMap { text in
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
+        let message = (body?.error).flatMap { $0.isEmpty ? nil : $0 }
         if status == 401 {
             return .unauthorized(message: message)
         }
@@ -150,6 +147,8 @@ public final class APIClient: Sendable {
         as type: Response.Type = Response.self
     ) async throws -> Response {
         let request = try makeRequest(method, path, query: query, body: body)
+        // Only the server's own `{"error": …}` is a message: any other body (a proxy's HTML
+        // page, a router's "404 page not found") is never shown to the viewer.
         let (data, _) = try await perform(request)
         do {
             return try APIClient.decoder.decode(Response.self, from: data)
