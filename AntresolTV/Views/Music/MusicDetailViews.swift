@@ -406,10 +406,12 @@ struct PlaylistDetailView: View {
                 .disabled(loader.value != nil && entries.isEmpty)
 
                 if let playlist {
+                    // Icon-only, as the album's extra buttons: in Russian the row ran past the margin.
                     Button {
                         isRenaming = true
                     } label: {
                         Label("Rename", systemImage: "pencil")
+                            .labelStyle(.iconOnly)
                     }
                     .buttonStyle(PillButtonStyle(kind: .glass))
 
@@ -417,6 +419,7 @@ struct PlaylistDetailView: View {
                         pendingDeletion = playlist
                     } label: {
                         Label("Delete", systemImage: "trash")
+                            .labelStyle(.iconOnly)
                     }
                     .buttonStyle(PillButtonStyle(kind: .glass))
                 }
