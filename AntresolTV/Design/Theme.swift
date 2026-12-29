@@ -258,6 +258,13 @@ enum Theme {
         /// The cover on the lyrics page, and the larger one of the player's page.
         static let lyricsCover: CGFloat = 14
         static let playerCover: CGFloat = 16
+        /// The TV tab's channel panel and the card beside it.
+        static let panel: CGFloat = 36
+        /// Over a live picture: the number pad and the channel list, and the smaller menus.
+        static let overlayPanel: CGFloat = 32
+        static let overlayMenu: CGFloat = 28
+        /// The outline around a remote key's name in a hint.
+        static let keycap: CGFloat = 12
     }
 
     enum Layout {
@@ -296,9 +303,14 @@ enum Theme {
         /// Square cover grid cell; five columns fill the content width.
         static let gridSquareWidth: CGFloat = 316
         static let gridSquareSpacing: CGFloat = 45
-        /// Inner padding of list rows (tracks, queue); lists are outdented by it
-        /// so the row text lines up with the page's headings.
+        /// Inner padding of list rows (tracks, queue). A panel's list is outdented by it
+        /// (`listRowOutdent`) so the row text lines up with the panel's headings; a full page's list
+        /// is not: its rows' content sits this far inside the page's headings.
         static let listRowInset: CGFloat = 28
+        /// Search's «Browse» tiles.
+        static let browseTileWidth: CGFloat = 262
+        static let browseTileHeight: CGFloat = 160
+        static let browseTileSpacing: CGFloat = 32
         /// The list of a title's offers: its width, the tick's column and the picture's («4K Dolby Vision»).
         static let offerListWidth: CGFloat = 1300
         static let offerCheck: CGFloat = 40

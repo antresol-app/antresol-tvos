@@ -158,8 +158,8 @@ struct NumberPad: View {
             .focusSection()
         }
         .padding(48)
-        .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous))
-        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous), highlighted: false, interactive: false)
+        .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.overlayPanel, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.overlayPanel, style: .continuous), highlighted: false, interactive: false)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             Theme.Colors.scrimStrong.ignoresSafeArea()

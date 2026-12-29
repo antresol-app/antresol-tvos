@@ -487,8 +487,6 @@ private struct ChannelListView: View {
     /// The panel's share of the width left after the gap; the card has the rest.
     static let listShare: CGFloat = 0.46
     static let gap: CGFloat = 48
-    /// The panel's and the card's corner radius.
-    static let panelRadius: CGFloat = 36
     /// The panel's inner margin and the rows' spacing.
     static let panelPadding: CGFloat = 24
     static let rowSpacing: CGFloat = 6
@@ -521,13 +519,13 @@ private struct ChannelListView: View {
                 HStack(alignment: .top, spacing: Self.gap) {
                     list(channels, rowHeight: rowHeight)
                         .frame(width: ((proxy.size.width - Self.gap) * Self.listShare).rounded(), height: proxy.size.height)
-                        .background(Theme.Colors.fill3, in: RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
-                        .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
+                        .background(Theme.Colors.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
                     // What the focused row is showing, at full size (the list keeps to a few lines).
                     FocusedProgrammeCard(channels: channels, focused: focused, initial: initial)
                         .frame(maxWidth: .infinity)
                         .frame(height: proxy.size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
                 }
             }
         }
@@ -805,7 +803,7 @@ private struct KeyHint: View {
                 .foregroundStyle(Theme.Colors.label)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.badge * 2, style: .continuous).stroke(Theme.Colors.label3, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.keycap, style: .continuous).stroke(Theme.Colors.label3, lineWidth: 2))
             Text(label)
                 .font(Theme.Typography.cardMeta)
                 .foregroundStyle(Theme.Colors.label2)

@@ -115,7 +115,7 @@ struct SearchView: View {
                 .font(Theme.Typography.sectionTitle)
                 .foregroundStyle(Theme.Colors.label)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 32) {
+            HStack(spacing: Theme.Layout.browseTileSpacing) {
                 ForEach(BrowseTile.all) { tile in
                     Button {
                         onBrowse(tile.tab)
@@ -132,6 +132,9 @@ struct SearchView: View {
                 .padding(.top, 24)
         }
         .padding(.horizontal, Theme.Layout.margin)
+        // Only as wide as its tiles otherwise, and the scroll view would centre it away from the
+        // page's margin, where the search field and the results start.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 20)
     }
 }
@@ -171,7 +174,7 @@ private struct BrowseTileView: View {
                 .minimumScaleFactor(0.8)
         }
         .padding(24)
-        .frame(width: 262, height: 160, alignment: .topLeading)
+        .frame(width: Theme.Layout.browseTileWidth, height: Theme.Layout.browseTileHeight, alignment: .topLeading)
         .background(
             LinearGradient(
                 colors: tile.colors,
