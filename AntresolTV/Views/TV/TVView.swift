@@ -280,7 +280,7 @@ private struct TVHeader: View {
             Spacer(minLength: 0)
         }
         .focusSection()
-        .padding(.top, 24)
+        .padding(.top, Theme.Layout.untitledHeaderTop)
     }
 }
 

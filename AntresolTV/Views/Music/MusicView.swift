@@ -100,6 +100,8 @@ struct PageHeader<Accessory: View>: View {
         // The pill sits top right: moving up from the left edge of the page should
         // still reach it rather than skip to the tab bar.
         .focusSection()
+        // Without the title the control would sit against the sidebar's chip: as low as the TV tab's.
+        .padding(.top, showsTitle ? 0 : Theme.Layout.untitledHeaderTop)
     }
 }
 

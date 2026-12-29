@@ -307,6 +307,8 @@ enum Theme {
         /// (`listRowOutdent`) so the row text lines up with the panel's headings; a full page's list
         /// is not: its rows' content sits this far inside the page's headings.
         static let listRowInset: CGFloat = 28
+        /// Above a section's controls when the sidebar's chip stands in for the title.
+        static let untitledHeaderTop: CGFloat = 24
         /// Search's «Browse» tiles.
         static let browseTileWidth: CGFloat = 262
         static let browseTileHeight: CGFloat = 160
