@@ -96,7 +96,7 @@ final class FamilyUITests: XCTestCase {
         let line = app.buttons["family.line"]
         XCTAssertTrue(line.waitForExistence(timeout: 30), "no «Family» line on the series page: \(focusedLabel)")
         let value = line.value as? String ?? ""
-        XCTAssertTrue(value.hasPrefix(language == "ru" ? "Alex · С1 Э2 · 17 мин" : "Alex · S1, E2 · 17 min"), "the line: \(value)")
+        XCTAssertTrue(value.hasPrefix(language == "ru" ? "Alex · С1, Э2 · 17 мин" : "Alex · S1, E2 · 17 min"), "the line: \(value)")
         enterPage()
         sleep(3)
         snapshot("10-series-line")
@@ -107,8 +107,8 @@ final class FamilyUITests: XCTestCase {
         XCTAssertTrue(alex.waitForExistence(timeout: 10), "the list did not open")
         XCTAssertTrue(alex.label.contains(language == "ru" ? "Продолжить с их места" : "Continue from Their Place"), "no jump to the episode: \(alex.label)")
         let sam = app.buttons["family.row.12"]
-        XCTAssertTrue(sam.label.contains(language == "ru" ? "Далее: С2 Э1" : "Up next: S2, E1"), "no next episode: \(sam.label)")
-        XCTAssertTrue(sam.label.contains(language == "ru" ? "Смотреть С2 Э1" : "S2, E1"), "no way to start it: \(sam.label)")
+        XCTAssertTrue(sam.label.contains(language == "ru" ? "Далее: С2, Э1" : "Up next: S2, E1"), "no next episode: \(sam.label)")
+        XCTAssertTrue(sam.label.contains(language == "ru" ? "Смотреть С2, Э1" : "S2, E1"), "no way to start it: \(sam.label)")
         let kim = app.descendants(matching: .any).matching(identifier: "family.row.13").firstMatch
         XCTAssertTrue(kim.label.contains(tr("All watched")), "a finished series: \(kim.label)")
         XCTAssertFalse(app.buttons["family.row.13"].exists, "a button for a finished series")

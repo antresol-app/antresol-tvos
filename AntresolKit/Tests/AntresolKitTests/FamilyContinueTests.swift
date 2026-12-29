@@ -4,7 +4,7 @@ import XCTest
 
 /// The Family profile's «Продолжить» names whose place each card is, and a member goes back to its own mark: the
 /// library's (`POST /api/progress/{id}/own`) and the addon's (`x/app/own`), with the words the app shows for them
-/// (the web's «Моя отметка · С1 Э2 0:43» and «Вернуться к своей отметке С1 Э2 0:43»).
+/// (the web's «Моя отметка · С1, Э2 0:43» and «Вернуться к своей отметке С1, Э2 0:43»).
 final class FamilyContinueTests: XCTestCase {
     private let base = URL(string: "http://tv.test:8420")!
 
@@ -79,10 +79,10 @@ final class FamilyContinueTests: XCTestCase {
     }
 
     func testThePlaceReadsAsTheWebSaysIt() throws {
-        XCTAssertEqual(try ruPlace(OwnMark(itemId: 32, season: 1, episode: 2, positionMs: 43000).place), "С1 Э2 0:43")
+        XCTAssertEqual(try ruPlace(OwnMark(itemId: 32, season: 1, episode: 2, positionMs: 43000).place), "С1, Э2 0:43")
         XCTAssertEqual(try ruPlace(OwnMark(itemId: 19, positionMs: 43000).place), "0:43", "a movie: the clock alone")
-        XCTAssertEqual(try ruPlace(OwnMark(itemId: 32, season: 1, episode: 2, positionMs: 43000, played: true).place), "С1 Э2 просмотрено")
-        XCTAssertEqual(try ruPlace(AddonPlace(season: 2, episode: 7, positionMs: 61000).place), "С2 Э7 1:01")
+        XCTAssertEqual(try ruPlace(OwnMark(itemId: 32, season: 1, episode: 2, positionMs: 43000, played: true).place), "С1, Э2 просмотрено")
+        XCTAssertEqual(try ruPlace(AddonPlace(season: 2, episode: 7, positionMs: 61000).place), "С2, Э7 1:01")
         XCTAssertEqual(try ruPlace(AddonPlace(positionMs: 3_700_000).place), "1:01:40")
     }
 
@@ -96,7 +96,7 @@ final class FamilyContinueTests: XCTestCase {
         let primary = fill(try russian("Continue from %@ · %@"), [FamilyMember.clock(seconds: 720), try XCTUnwrap(back.family)])
         let own = fill(try russian("My Mark · %@"), [try ruPlace(back.place)])
         XCTAssertEqual(primary, "Продолжить с 12:00 · Family")
-        XCTAssertEqual(own, "Моя отметка · С1 Э2 0:43")
+        XCTAssertEqual(own, "Моя отметка · С1, Э2 0:43")
     }
 
     func testAKidIsOfferedItsOwnMarkLikeAnyMember() {
@@ -133,7 +133,7 @@ final class FamilyContinueTests: XCTestCase {
             own: OwnMark(itemId: e2, season: 1, episode: 2, positionMs: 43000), viaFamily: FamilyRef(id: 9, name: "Family")
         )
         let back = try XCTUnwrap(OwnMarkReturn.library(progress, itemId: series, seriesId: series))
-        XCTAssertEqual(fill(try russian("Back to My Mark %@"), [try ruPlace(back.place)]), "Вернуться к своей отметке С1 Э2 0:43")
+        XCTAssertEqual(fill(try russian("Back to My Mark %@"), [try ruPlace(back.place)]), "Вернуться к своей отметке С1, Э2 0:43")
 
         let transport = MockTransport { _ in .json(#"{"positionMs":43000,"durationMs":1500000,"updatedAt":"2026-12-06T18:01:00.000Z"}"#) }
         let start = try await client(transport).returnToOwnMark(back)
@@ -172,7 +172,7 @@ final class FamilyContinueTests: XCTestCase {
         XCTAssertNil(answer?.viaFamily)
         XCTAssertEqual(answer?.current, AddonPlace(season: 1, episode: 5, positionMs: 120_000))
         let back = try XCTUnwrap(OwnMarkReturn.addon(answer, addon: "web1", target: target))
-        XCTAssertEqual(try ruPlace(back.place), "С1 Э2 0:43", "offered by `own`, whatever `viaFamily` says")
+        XCTAssertEqual(try ruPlace(back.place), "С1, Э2 0:43", "offered by `own`, whatever `viaFamily` says")
         XCTAssertNil(OwnMarkReturn.addon(AddonOwnAnswer(viaFamily: "Family"), addon: "web1", target: target), "no `own`: no button")
 
         let old = MockTransport { _ in .json(#"{"error":"Not found"}"#, status: 404) }
