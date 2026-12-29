@@ -115,8 +115,7 @@ final class NowPlayingCenter {
     private func target(_ action: @escaping @MainActor (AudioPlayer, MPRemoteCommandEvent) -> Void) -> (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
         { [weak self] event in
             MainActor.assumeIsolated {
-                guard let player = self?.player, player.hasContent else { return .noActionableNowPlayingItem }
-                action(player, event)
+                guard let player = self?.player, player.remoteCommand({ action($0, event) }) else { return .noActionableNowPlayingItem }
                 return .success
             }
         }

@@ -80,6 +80,20 @@ final class AudioPlayer {
     @ObservationIgnored private var nowPlaying: NowPlayingCenter!
     /// Items that failed in a row; playback stops instead of cycling a failing queue.
     @ObservationIgnored private var consecutiveFailures = 0
+    /// The item taken as the one playing. The queue player drops an item that failed before its status is told,
+    /// so what failed is decided by this, not by `player.currentItem`.
+    @ObservationIgnored private var playingItem: AVPlayerItem?
+    /// Songs whose stream as it is did not open: asked for as AAC from then on.
+    @ObservationIgnored private var forcedAAC: Set<Int> = []
+    /// What was last asked for, play or pause: a stream loaded again (a seek, a retry) keeps to it.
+    @ObservationIgnored private var wantsPlayback = false
+    /// The last song of the queue played to its end.
+    @ObservationIgnored private var isFinished = false
+    /// The stream stopped coming inside the song and was let go: «play» goes on from the same place.
+    @ObservationIgnored private var isInterrupted = false
+    @ObservationIgnored private var stallWatch: Task<Void, Never>?
+    /// How long a song may wait for data before it is given up (a short drop mends itself well within it).
+    @ObservationIgnored var stallTimeout: Duration = .seconds(30)
 
     private static let maxConsecutiveFailures = 3
 
@@ -161,8 +175,9 @@ final class AudioPlayer {
 
     /// Adds songs right after the current one, or plays them when nothing is playing.
     func playNext(_ tracks: [Track]) {
-        guard hasContent else { return play(tracks: tracks) }
+        guard hasContent, let current = queue.currentIndex else { return play(tracks: tracks) }
         queue.insertNext(tracks.map(Item.init(track:)))
+        if isFinished, !tracks.isEmpty { return start(entryAt: current + 1) }
         refreshUpcoming()
         showNotice(String(localized: "Playing next", bundle: .localized))
     }
@@ -170,7 +185,9 @@ final class AudioPlayer {
     /// Adds songs to the end of the queue, or plays them when nothing is playing.
     func addToQueue(_ tracks: [Track]) {
         guard hasContent else { return play(tracks: tracks) }
+        let first = queue.count
         queue.append(contentsOf: tracks.map(Item.init(track:)))
+        if isFinished, !tracks.isEmpty { return start(entryAt: first) }
         refreshUpcoming()
         showNotice(String(localized: "Added to queue", bundle: .localized))
     }
@@ -190,26 +207,28 @@ final class AudioPlayer {
     func resume() {
         guard hasContent else { return }
         consecutiveFailures = 0
+        wantsPlayback = true
         activateSession()
-        if player.currentItem == nil, let index = queue.currentIndex {
-            // The queue ran out; start the current item over.
-            Task { await load(index: index, at: 0) }
+        if player.currentItem == nil, queue.currentIndex != nil {
+            // Nothing is loaded: the queue ran out (the song starts over), or the stream stopped coming.
+            reopen(at: isInterrupted ? position : 0)
             return
         }
         player.playImmediately(atRate: 1)
     }
 
     func pause() {
+        wantsPlayback = false
         player.pause()
     }
 
     /// Stops playback and empties the player.
     func stop() {
         queueFill?.cancel()
-        player.pause()
-        player.removeAllItems()
-        loaded = [:]
-        itemObservers = [:]
+        wantsPlayback = false
+        isFinished = false
+        isInterrupted = false
+        emptyPlayer()
         queue = PlayQueue()
         position = 0
         scrobble = nil
@@ -233,7 +252,7 @@ final class AudioPlayer {
 
     func next() {
         guard let index = queue.nextIndex else { return }
-        Task { await load(index: index, at: 0) }
+        start(entryAt: index)
     }
 
     /// Previous song, or the start of this one after 3 s.
@@ -241,14 +260,14 @@ final class AudioPlayer {
         if position > 3 || queue.previousIndex == nil {
             seek(to: 0)
         } else if let index = queue.previousIndex {
-            Task { await load(index: index, at: 0) }
+            start(entryAt: index)
         }
     }
 
     /// Jumps to an entry of the queue.
     func play(entry id: UUID) {
         guard let index = queue.items.firstIndex(where: { $0.id == id }) else { return }
-        Task { await load(index: index, at: 0) }
+        start(entryAt: index)
     }
 
     func setShuffle(_ on: Bool) {
@@ -275,13 +294,30 @@ final class AudioPlayer {
         }
     }
 
+    /// Carries out a system remote command for the music; false when there is no music, or a video has
+    /// the screen (the commands stay registered under it, and «play» would start the music over it).
+    func remoteCommand(_ action: (AudioPlayer) -> Void) -> Bool {
+        guard hasContent, !PlaybackCoordinator.videoHasScreen else { return false }
+        action(self)
+        return true
+    }
+
     // MARK: - Seeking
 
     /// Seeks inside the current item: natively for original files, by reloading the
-    /// stream at `t` for transcoded ones.
-    func seek(to seconds: Double) {
-        guard let playerItem = player.currentItem, let info = loaded[ObjectIdentifier(playerItem)] else { return }
+    /// stream at `t` for transcoded ones. A seek made for another entry (`entry`) than the
+    /// current one is dropped.
+    func seek(to seconds: Double, in entry: UUID? = nil) {
+        if let entry, entry != queue.current?.id { return }
         let target = max(0, seconds)
+        guard let playerItem = player.currentItem, let info = loaded[ObjectIdentifier(playerItem)] else {
+            // Nothing is loaded (the queue ran out, or the stream stopped coming): the song again, from there.
+            if player.currentItem == nil, queue.currentIndex != nil {
+                position = target
+                reopen(at: target)
+            }
+            return
+        }
         position = target
         scrobble?.resetPosition()
         let plan = SongSeek.plan(
@@ -298,7 +334,8 @@ final class AudioPlayer {
             nowPlaying.update()
         case .reload:
             guard let index = queue.currentIndex else { return }
-            Task { await load(index: index, at: target) }
+            wantsPlayback = player.timeControlStatus != .paused
+            Task { await load(index: index, at: target, reloading: true) }
         }
     }
 
@@ -313,9 +350,26 @@ final class AudioPlayer {
         await load(index: index, at: 0)
     }
 
-    /// Makes the queue entry at `index` the current item, starting at `offset` seconds.
-    private func load(index: Int, at offset: Double) async {
+    private func start(entryAt index: Int) {
+        Task { await load(index: index, at: 0) }
+    }
+
+    /// The current song again when the player holds nothing. After a stall it is still the same play.
+    private func reopen(at offset: Double) {
+        guard let index = queue.currentIndex else { return }
+        consecutiveFailures = 0
+        let samePlay = isInterrupted
+        Task { await load(index: index, at: offset, reloading: samePlay) }
+    }
+
+    /// Makes the queue entry at `index` the current item, starting at `offset` seconds. `reloading`: the same
+    /// play of the same song with its stream asked for again (a seek, the AAC instead), which keeps the play
+    /// counter and a pause.
+    private func load(index: Int, at offset: Double, reloading: Bool = false) async {
         guard let entry = queue.move(to: index) else { return }
+        if !reloading { wantsPlayback = true }
+        isFinished = false
+        isInterrupted = false
         // Without any key the stream would only answer 401.
         guard await refreshMediaKey() || mediaKey != nil else { return }
         // From the beginning both kinds of stream have the same address, so a song not
@@ -332,10 +386,9 @@ final class AudioPlayer {
         }
         guard queue.current?.id == entry.id else { return }
         guard let playerItem = makePlayerItem(for: entry, offset: offset, transcoded: isTranscoded) else { return }
-        player.removeAllItems()
-        loaded = [:]
-        itemObservers = [:]
-        register(playerItem, entry: entry, offset: isTranscoded ? offset : 0, transcoded: isTranscoded, acceptsFLAC: !isTranscoded)
+        emptyPlayer()
+        register(playerItem, entry: entry, offset: isTranscoded ? offset : 0, transcoded: isTranscoded)
+        playingItem = playerItem
         player.insert(playerItem, after: nil)
         if known == nil, offset <= 0 {
             // Learn it before anyone seeks in the song.
@@ -349,9 +402,18 @@ final class AudioPlayer {
         }
         pendingSeek = (!isTranscoded && offset > 0) ? offset : nil
         position = offset
-        startedItem(entry)
+        if reloading {
+            scrobble?.resetPosition()
+            nowPlaying.update()
+        } else {
+            startedItem(entry)
+        }
         activateSession()
-        player.playImmediately(atRate: 1)
+        if wantsPlayback {
+            player.playImmediately(atRate: 1)
+        } else {
+            player.pause()
+        }
         refreshUpcoming()
     }
 
@@ -369,7 +431,7 @@ final class AudioPlayer {
         }
         guard let wanted, let next = makePlayerItem(for: wanted, offset: 0, transcoded: false) else { return }
         let known = knownTranscoding(wanted.element)
-        register(next, entry: wanted, offset: 0, transcoded: known ?? false, acceptsFLAC: known != true)
+        register(next, entry: wanted, offset: 0, transcoded: known ?? false)
         player.insert(next, after: currentItem)
         if known == nil {
             // Learn it before anyone seeks in that item.
@@ -381,15 +443,16 @@ final class AudioPlayer {
         }
     }
 
-    private func makePlayerItem(for entry: PlayQueue<Item>.Entry, offset: Double, transcoded: Bool, forceTranscode: Bool = false) -> AVPlayerItem? {
-        guard let url = streamURL(for: entry.element, offset: transcoded ? offset : 0, forceTranscode: forceTranscode) else { return nil }
+    private func makePlayerItem(for entry: PlayQueue<Item>.Entry, offset: Double, transcoded: Bool) -> AVPlayerItem? {
+        guard let url = streamURL(for: entry.element, offset: transcoded ? offset : 0) else { return nil }
         return AVPlayerItem(url: url)
     }
 
-    private func streamURL(for item: Item, offset: Double, forceTranscode: Bool) -> URL? {
+    private func streamURL(for item: Item, offset: Double) -> URL? {
         guard let urls = appState?.client?.urls else { return nil }
-        let accept = forceTranscode ? AudioCodec.apple.filter { $0 != .flac } : AudioCodec.apple
-        let format: AudioTranscodeFormat? = forceTranscode ? .aac : nil
+        let forced = forcedAAC.contains(item.track.id)
+        let accept = forced ? AudioCodec.apple.filter { $0 != .flac } : AudioCodec.apple
+        let format: AudioTranscodeFormat? = forced ? .aac : nil
         let start = offset > 0 ? offset : nil
         return urls.trackStream(trackId: item.track.id, accept: accept, format: format, startSec: start, mediaKey: mediaKey)
     }
@@ -399,7 +462,7 @@ final class AudioPlayer {
     /// Cached per song.
     private func transcoding(_ item: Item) async -> Bool {
         if let known = knownTranscoding(item) { return known }
-        guard let url = streamURL(for: item, offset: 0, forceTranscode: false) else { return false }
+        guard let url = streamURL(for: item, offset: 0) else { return false }
         let key = item.track.id
         var request = URLRequest(url: url)
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
@@ -420,14 +483,23 @@ final class AudioPlayer {
         transcodedStreams[item.track.id]
     }
 
-    private func register(_ playerItem: AVPlayerItem, entry: PlayQueue<Item>.Entry, offset: Double, transcoded: Bool, acceptsFLAC: Bool) {
+    private func register(_ playerItem: AVPlayerItem, entry: PlayQueue<Item>.Entry, offset: Double, transcoded: Bool) {
         let id = ObjectIdentifier(playerItem)
-        loaded[id] = LoadedItem(entryId: entry.id, offset: offset, transcoded: transcoded, acceptsFLAC: acceptsFLAC)
+        loaded[id] = LoadedItem(entryId: entry.id, offset: offset, transcoded: transcoded, acceptsFLAC: !forcedAAC.contains(entry.element.track.id) && !transcoded)
         itemObservers[id] = [
             playerItem.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in self?.statusChanged(item) }
             },
         ]
+    }
+
+    private func emptyPlayer() {
+        cancelStallWatch()
+        playingItem = nil
+        player.pause()
+        player.removeAllItems()
+        loaded = [:]
+        itemObservers = [:]
     }
 
     private func forget(_ playerItem: AVPlayerItem) {
@@ -452,12 +524,20 @@ final class AudioPlayer {
     // MARK: - Player events
 
     private func currentItemChanged() {
-        guard let playerItem = player.currentItem else {
-            // The end of the queue (or a stop): nothing more to play.
-            if hasContent { finishedQueue() }
-            return
+        // The song before failed and the queue player already went on: its recovery comes first.
+        if let was = playingItem, was !== player.currentItem, was.status == .failed, let info = loaded[ObjectIdentifier(was)] {
+            return itemFailed(was, info: info)
         }
+        guard let playerItem = player.currentItem else { return ranOut() }
         guard let info = loaded[ObjectIdentifier(playerItem)] else { return }
+        // Went on by itself (a load sets `playingItem` before the player takes the item).
+        let advanced = playerItem !== playingItem
+        playingItem = playerItem
+        if advanced {
+            pendingSeek = nil
+            cancelStallWatch()
+            timeControlChanged()
+        }
         // Forget items the queue player already let go of.
         let alive = Set(player.items().map(ObjectIdentifier.init))
         for id in loaded.keys where !alive.contains(id) {
@@ -467,7 +547,7 @@ final class AudioPlayer {
         if queue.current?.id != info.entryId, let entry = queue.move(toEntry: info.entryId) {
             position = info.offset
             startedItem(entry)
-        } else if queue.repeatMode == .one, info.offset == 0, pendingSeek == nil {
+        } else if advanced, queue.repeatMode == .one {
             // The same song again (repeat one).
             position = 0
             if let entry = queue.current { startedItem(entry) }
@@ -475,6 +555,19 @@ final class AudioPlayer {
         Task {
             await refreshMediaKey()
             refreshUpcoming()
+        }
+    }
+
+    /// The player has nothing left: the song ended with nothing queued behind it.
+    private func ranOut() {
+        // nil: stopped, or a failure is being dealt with. Another entry: a load of it is on its way.
+        guard hasContent, let ended = playingItem, loaded[ObjectIdentifier(ended)]?.entryId == queue.current?.id else { return }
+        playingItem = nil
+        // The queue may not be over: the next song did not open while it waited behind this one.
+        if let next = queue.indexAfterCurrentEnds {
+            start(entryAt: next)
+        } else {
+            finishedQueue()
         }
     }
 
@@ -500,7 +593,7 @@ final class AudioPlayer {
                     // without an answer is remembered for the session.
                     if remember { transcodedStreams[entry.element.track.id] = true }
                     heldSeekReload = entry.id
-                    Task { await load(index: index, at: seek) }
+                    Task { await load(index: index, at: seek, reloading: true) }
                 } else {
                     player.seek(to: CMTime(seconds: seek, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 }
@@ -512,38 +605,57 @@ final class AudioPlayer {
         }
     }
 
-    /// A stream AVPlayer could not open: retry an original FLAC once as transcoded AAC,
-    /// otherwise skip to the next song. After a few failures in a row (server down, media
-    /// key refused) playback stops rather than cycling through the queue.
+    /// A stream AVPlayer could not open: the song as it is gets one more try as AAC; after that it is skipped.
+    /// After a few failures in a row (server down, media key refused) playback stops rather than cycling
+    /// through the queue. Decided by the app's queue: the player may have dropped the item already.
     private func itemFailed(_ playerItem: AVPlayerItem, info: LoadedItem) {
-        guard let entry = queue.items.first(where: { $0.id == info.entryId }) else { return }
-        let isCurrent = playerItem === player.currentItem
-        if info.acceptsFLAC, let retry = makePlayerItem(for: entry, offset: isCurrent ? position : 0, transcoded: true, forceTranscode: true) {
-            transcodedStreams[entry.element.track.id] = true
-            let offset = isCurrent ? position : 0
-            register(retry, entry: entry, offset: offset, transcoded: true, acceptsFLAC: false)
-            player.insert(retry, after: playerItem)
+        let wasPlaying = playerItem === playingItem
+        forget(playerItem)
+        let index = queue.items.firstIndex { $0.id == info.entryId }
+        if info.acceptsFLAC, let index {
+            let track = queue.items[index].element.track
+            forcedAAC.insert(track.id)
+            transcodedStreams[track.id] = true
+        }
+        guard wasPlaying else {
             player.remove(playerItem)
-            forget(playerItem)
-            if isCurrent { player.playImmediately(atRate: 1) }
+            // Behind the song on screen: its AAC takes the place. If that does not open either, nothing is queued,
+            // and the song is loaded (and told about) when its turn comes.
+            if info.acceptsFLAC { refreshUpcoming() }
             return
         }
-        player.remove(playerItem)
-        forget(playerItem)
-        guard isCurrent else { return }
+        // nothing of the old queue may go on meanwhile
+        playingItem = nil
+        player.removeAllItems()
+        loaded = [:]
+        itemObservers = [:]
+        // another song was picked meanwhile: its load is on the way
+        guard let index, queue.current?.id == info.entryId else { return }
+        if info.acceptsFLAC {
+            let at = position
+            Task { await load(index: index, at: at, reloading: true) }
+            return
+        }
+        let title = queue.items[index].element.title
         consecutiveFailures += 1
         if consecutiveFailures >= min(queue.count, Self.maxConsecutiveFailures) {
-            player.pause()
+            pause()
             showNotice(String(localized: "Playback stopped because the server isn’t sending audio. Try again later.", bundle: .localized))
             return
         }
-        showNotice(String(localized: "Couldn’t play “\(entry.element.title)”.", bundle: .localized))
-        if let next = queue.nextIndex, next != queue.currentIndex {
-            Task { await load(index: next, at: 0) }
+        showNotice(String(localized: "Couldn’t play “\(title)”.", bundle: .localized))
+        if let next = queue.nextIndex, next != index {
+            start(entryAt: next)
+        } else {
+            pause()
         }
     }
 
+    /// The last song played to its end: the player rests (an empty queue player otherwise goes on
+    /// saying it is waiting to play).
     private func finishedQueue() {
+        isFinished = true
+        pause()
         isPlaying = false
         position = durationSec
         nowPlaying.update()
@@ -555,6 +667,35 @@ final class AudioPlayer {
         if isPlaying != playing { isPlaying = playing }
         if isBuffering != buffering { isBuffering = buffering }
         if !playing { scrobble?.resetPosition() }
+        if buffering, wantsPlayback { watchStall() } else { cancelStallWatch() }
+        nowPlaying.update()
+    }
+
+    private func watchStall() {
+        guard stallWatch == nil, let item = player.currentItem else { return }
+        let timeout = stallTimeout
+        stallWatch = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, let self else { return }
+            self.stallWatch = nil
+            guard self.player.currentItem === item, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+            self.stalled()
+        }
+    }
+
+    private func cancelStallWatch() {
+        stallWatch?.cancel()
+        stallWatch = nil
+    }
+
+    /// The song waited for data too long (a cut connection, a silent server): the player says so and rests.
+    private func stalled() {
+        isInterrupted = true
+        pause()
+        emptyPlayer()
+        isPlaying = false
+        isBuffering = false
+        showNotice(String(localized: "Playback stopped because the server isn’t sending audio. Try again later.", bundle: .localized))
         nowPlaying.update()
     }
 

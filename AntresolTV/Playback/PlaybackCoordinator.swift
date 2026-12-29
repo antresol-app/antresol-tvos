@@ -106,7 +106,12 @@ final class PlaybackCoordinator {
     }
 
     /// The requests whose full-screen cover is on screen (`coverAppeared` to `coverDisappeared`).
-    private var coversOnScreen: Set<UUID> = []
+    private var coversOnScreen: Set<UUID> = [] {
+        didSet { Self.videoHasScreen = !coversOnScreen.isEmpty }
+    }
+
+    /// A video player's cover is on screen (the music keeps quiet under it).
+    private(set) static var videoHasScreen = false
 
     /// The cover of the request with `id` came on screen (the player's `onAppear`).
     func coverAppeared(_ id: UUID) {
