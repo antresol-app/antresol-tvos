@@ -66,6 +66,11 @@ final class PagedList<Element: Decodable & Sendable> {
     private var fetch: Fetch?
     private var fetchKey: AnyHashable?
     private var generation = 0
+    /// Next pages that arrived: a card waiting for one stops when it did.
+    private var pagesLoaded = 0
+    /// Failures of the next page in a row, and when it may be asked for again.
+    private var failures = 0
+    private var retryAt: ContinuousClock.Instant?
 
     init(pageSize: Int = 60, key: @escaping (Element) -> String) {
         self.pageSize = pageSize
@@ -84,6 +89,10 @@ final class PagedList<Element: Decodable & Sendable> {
         fetchKey = key
         generation += 1
         let current = generation
+        if reset {
+            failures = 0
+            retryAt = nil
+        }
         if reset || items.isEmpty {
             state = .loading
             items = []
@@ -96,6 +105,9 @@ final class PagedList<Element: Decodable & Sendable> {
             items = reset ? unique(page.items) : mergeFirstPage(page.items)
             total = max(page.total, items.count)
             state = .loaded
+            // The server answers: a next page that failed need not wait.
+            failures = 0
+            retryAt = nil
         } catch {
             guard current == generation, !Task.isCancelled else { return }
             let message = appState.message(for: error)
@@ -109,11 +121,28 @@ final class PagedList<Element: Decodable & Sendable> {
         await reload(using: appState, key: fetchKey ?? AnyHashable(0), fetch)
     }
 
-    /// Loads the next page when `element` is within the last `threshold` items.
+    /// Loads the next page when `element` is within the last `threshold` items. A page that
+    /// fails is asked for again after a growing wait, for as long as such a card's task
+    /// lives: the cards already on screen would not ask a second time. SwiftUI cancels the
+    /// task when the card leaves the screen; a change of sort or filter ends it too.
     func loadMoreIfNeeded(after element: Element, threshold: Int = 18, using appState: AppState) async {
-        guard hasMore, !isLoadingMore, case .loaded = state, let fetch, let client = appState.client else { return }
         let id = key(element)
         guard let index = items.firstIndex(where: { key($0) == id }), index >= items.count - threshold else { return }
+        let filter = fetchKey
+        let asked = pagesLoaded
+        while !Task.isCancelled, filter == fetchKey, asked == pagesLoaded, hasMore, case .loaded = state,
+              let fetch, let client = appState.client {
+            if isLoadingMore {
+                try? await Task.sleep(for: .milliseconds(200))
+            } else if let retryAt, retryAt > .now {
+                try? await Task.sleep(until: retryAt, clock: .continuous)
+            } else {
+                await loadNextPage(with: fetch, client, using: appState)
+            }
+        }
+    }
+
+    private func loadNextPage(with fetch: Fetch, _ client: APIClient, using appState: AppState) async {
         isLoadingMore = true
         defer { isLoadingMore = false }
         let current = generation
@@ -122,9 +151,15 @@ final class PagedList<Element: Decodable & Sendable> {
             guard current == generation else { return }
             items = unique(items + page.items)
             total = page.items.isEmpty ? items.count : max(page.total, items.count)
+            pagesLoaded += 1
+            failures = 0
+            retryAt = nil
         } catch {
-            // Keep what is loaded; reaching the end again retries.
+            // Keep what is loaded. A card gone mid-request is no failure.
+            guard current == generation, !Task.isCancelled else { return }
             _ = appState.message(for: error)
+            retryAt = .now + Reconnect.delay(attempt: failures, retryMs: nil)
+            failures += 1
         }
     }
 

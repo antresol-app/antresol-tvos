@@ -2011,3 +2011,5 @@ Branch `fix/review-dec21`.
   the server it is for (`APIClient.isServer`). This covers a changed DHCP address, not an impostor: the id is public.
 - **Addons** keep their last good answer while they do not answer, and are asked again on `addons.changed` and after a
   reconnection of the event stream.
+- **Paged grids** (`PagedList`): a next page that failed is asked for again after 1, 2, 4 … 60 s by the task of a
+  card near the end, so only while the grid is on screen.

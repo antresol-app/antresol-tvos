@@ -136,6 +136,41 @@ final class SessionTests: XCTestCase {
         try await wait("the way") { addons.snapshot.ways.map(\.id) == ["alpha/a1"] }
     }
 
+    // MARK: - Paged grids
+
+    /// The cards on screen ask once; a next page that failed is asked for again without them.
+    func testAFailedNextPageIsAskedForAgainWhileItsCardIsOnScreen() async throws {
+        try await appState.connect(to: "tv-a.lan")
+        let films = (1...4).map { #"{"id":\#($0),"kind":"movie","title":"Film \#($0)"}"# }
+        let cards = try JSONDecoder().decode([Card].self, from: Data("[\(films.joined(separator: ","))]".utf8))
+        var calls = 0
+        var down = 1
+        let list = PagedList<Card>(pageSize: 2, key: \.uniqueKey)
+        let fetch: PagedList<Card>.Fetch = { _, offset, _ in
+            if offset > 0 {
+                calls += 1
+                if calls <= down { throw APIError.transport("restarting") }
+            }
+            return Page(items: Array(cards[offset..<offset + 2]), total: 4)
+        }
+        await list.reload(using: appState, key: 1, fetch)
+        let card = Task { await list.loadMoreIfNeeded(after: cards[1], using: appState) }
+        try await wait("the second page") { list.items.count == 4 }
+        XCTAssertEqual(calls, 2)
+        card.cancel()
+
+        // the card leaves the screen: nothing is asked after it
+        calls = 0
+        down = .max
+        await list.reload(using: appState, key: 2, fetch)
+        let gone = Task { await list.loadMoreIfNeeded(after: cards[1], using: appState) }
+        try await wait("the first try") { calls == 1 }
+        gone.cancel()
+        await gone.value
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(calls, 1)
+    }
+
     private func wait(_ what: String, _ done: () -> Bool) async throws {
         for _ in 0..<200 {
             if done() { return }
