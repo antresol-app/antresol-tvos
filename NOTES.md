@@ -36,7 +36,7 @@ Running log between milestones. Newest entry last.
     fixed device id `antresolkit-integration-tests`.
     Run: `cd AntresolKit && ANTRESOL_TEST_SERVER=1 swift test` — all 48 pass locally against the 0.3.0 server.
 - `project.yml` (XcodeGen): target `AntresolTV`, bundle id `app.antresol.tv`, tvOS 17.0, local package
-  dependency, Swift 5 language mode, `Info.plist` checked in (ATS arbitrary loads + local networking,
+  dependency, Swift 5 language mode, `Info.plist` checked in (ATS arbitrary loads alone, see the last section,
   `CFBundleLocalizations` en/ru, dark style, `UIBackgroundModes: audio` for later music playback).
   The generated `Antresol.xcodeproj` is git-ignored.
 - `AntresolTV/`: `AntresolTVApp` (entry), `AppState` (@Observable: phases launching / needsServer /
@@ -1997,3 +1997,17 @@ Branch `fix/review-dec21`.
   `testSearchOpensATitleTheLibraryLacks` pressed Menu a second after closing the ways menu; while a menu closes nothing has
   the focus, and a Menu press then leaves the app (the system's doing, seen with two presses in a row). It waits for the
   focus to be back on the menu's button, by place: `hasFocus` of the identified element stays false.
+
+## Review round, 2026-12-29 (session, sign-in, phone setup, addons)
+
+- **ATS.** Both plists have `NSAllowsArbitraryLoads` alone: beside `NSAllowsLocalNetworking` the system ignores it, and
+  plain http to a router's name (`.lan`, `.home`), a public or a Tailscale address fails with -1022. `SessionTests`
+  guards the two dictionaries.
+- **Phone setup** resolves the address as the remote does (`ServerAddress.connect`): a typed one that ends up on plain
+  http away from home gets «Connect anyway» on the page; the app's JSON with a scheme was agreed to on the phone.
+  Rate limits are Android TV's (10 with the code; without it 10 per address, 40 in all; 3 open connections per address),
+  and the 15 s limit covers only reading the request.
+- **A token over plain http** is sent by the Top Shelf, and a `401` believed, only when `/api/health` there still names
+  the server it is for (`APIClient.isServer`). This covers a changed DHCP address, not an impostor: the id is public.
+- **Addons** keep their last good answer while they do not answer, and are asked again on `addons.changed` and after a
+  reconnection of the event stream.
