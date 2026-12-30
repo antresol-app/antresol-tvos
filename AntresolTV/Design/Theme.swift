@@ -93,8 +93,9 @@ enum Theme {
             endPoint: UnitPoint(x: 0.67, y: 0.97)
         )
 
-        /// The Browse tiles of Search, top leading to bottom trailing.
-        static let browseMovies = [Color(hex: 0xFF375F), Color(hex: 0xFF9F0A)]
+        /// The Browse tiles of Search, top leading to bottom trailing: the web's colours, each 3:1 or more
+        /// against the white title.
+        static let browseMovies = [Color(hex: 0xFF375F), Color(hex: 0xFF453A)]
         static let browseShows = [Color(hex: 0x5E5CE6), Color(hex: 0xBF5AF2)]
         static let browseMusic = [Color(hex: 0xBF5AF2), Color(hex: 0xFF375F)]
 
