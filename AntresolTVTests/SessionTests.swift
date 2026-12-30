@@ -169,6 +169,28 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(appState.currentUser?.id, 5)
     }
 
+    // MARK: - The Top Shelf
+
+    /// A session an older version shared has no server id, which the extension asks for over plain http: it is
+    /// written again at launch, with the picker open over the profile too.
+    func testTheSharedSessionGetsTheServersIdBehindTheLaunchPicker() async throws {
+        settings.serverURL = URL(string: "http://tv-a.lan:8420")
+        settings.lastUserId = 5
+        settings.askProfileAtLaunch = true
+        try tokens.setToken("tok", for: CredentialKey(serverId: Self.sid, userId: 5))
+        SharedSessionStore.clear()
+        SharedSessionStore.save(SharedSession(serverURL: try XCTUnwrap(settings.serverURL), userId: 5, language: "en"), token: "tok")
+        defer { SharedSessionStore.clear() }
+        XCTAssertNotNil(SharedSessionStore.load(), "the test host has the shared group")
+        let memory = TVProfileMemory(defaults: try XCTUnwrap(UserDefaults(suiteName: "app.antresol.tv.session-tests")))
+        let app = AppState(settings: settings, tokens: tokens, memory: memory)
+
+        await app.bootstrap()
+
+        XCTAssertEqual(app.phase, .needsProfile)
+        XCTAssertEqual(SharedSessionStore.load()?.session.serverId, Self.sid)
+    }
+
     // MARK: - Addons
 
     func testAnAddonThatStartsLaterIsOfferedWhenTheServerSaysSo() async throws {

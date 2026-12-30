@@ -887,6 +887,9 @@ final class AppState {
             // a session from before the TV recorded its profiles is recorded now
             memory.recordActive(user, serverId: connection.serverId)
             if LaunchProfilePolicy.asks(setting: askProfileAtLaunch, coldStart: coldStart, hasProfile: true) {
+                // The Top Shelf keeps this profile's session under the picker: written now with the
+                // server's id, which one saved by an older version lacks and the extension asks for.
+                shareSession(of: user, token: token, on: connection)
                 openPicker(over: user)
             } else {
                 phase = .signedIn(user)
@@ -921,14 +924,16 @@ final class AppState {
             changingServer: phase == .needsServer && phaseBeforeServerChange != nil
         )
         guard action != .keep else { return }
-        let changed: Bool
         if action == .publish, case .signedIn(let user) = phase, let server, let token = profileClient?.token {
-            let session = SharedSession(serverURL: server.url, userId: user.id, language: language.serverCode, serverId: server.serverId)
-            changed = SharedSessionStore.save(session, token: token)
-        } else {
-            changed = SharedSessionStore.clear()
+            shareSession(of: user, token: token, on: server)
+        } else if SharedSessionStore.clear() {
+            TVTopShelfContentProvider.topShelfContentDidChange()
         }
-        if changed {
+    }
+
+    private func shareSession(of user: User, token: String, on server: ServerConnection) {
+        let session = SharedSession(serverURL: server.url, userId: user.id, language: language.serverCode, serverId: server.serverId)
+        if SharedSessionStore.save(session, token: token) {
             TVTopShelfContentProvider.topShelfContentDidChange()
         }
     }
