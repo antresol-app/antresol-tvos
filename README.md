@@ -424,3 +424,12 @@ before a release (Actions → full → Run workflow):
   [`screenshots` branch](https://github.com/antresol-app/antresol-tvos/tree/screenshots) with a README that shows them all.
 
 `.github/workflows/rerun.yml` starts a job again when GitHub had no macOS machine for it.
+
+## Licence
+
+`AGPL-3.0-or-later` ([LICENSE](LICENSE)), with an additional permission to distribute the app through app
+stores and to combine it with the platform's libraries ([APP-STORE-EXCEPTION.md](APP-STORE-EXCEPTION.md)).
+Contributions are made on the same terms. Third-party libraries keep their own licences.
+
+The name "Antresol", its logo and the app icons are not covered: a fork must use its own name and artwork
+([TRADEMARKS.md](https://github.com/antresol-app/antresol/blob/main/TRADEMARKS.md)).
