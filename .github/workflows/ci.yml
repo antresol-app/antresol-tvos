@@ -104,7 +104,15 @@ jobs:
             exit 1
           fi
           grep -E 'Test Case|Executed' unittest.log | tail -n 10
-          grep -Eq 'Executed 4 tests, with 0 failures' unittest.log || { echo "::error::The player model tests did not all run"; exit 1; }
+          # Every test the sources declare has to have passed, however many there are: a suite that did not run, a skipped
+          # test (no mock) or one left out of the bundle is not a failure to xcodebuild.
+          declared=$(grep -rhoE '^[[:space:]]*func test[A-Za-z0-9_]*\(\)' AntresolTVTests | sed -E 's/.*func (test[A-Za-z0-9_]*).*/\1/' | sort)
+          passed=$(grep -oE "Test Case '-\[AntresolTVTests\.[A-Za-z0-9_]+ test[A-Za-z0-9_]*\]' passed" unittest.log | sed -E "s/.* (test[A-Za-z0-9_]*)\]' passed/\1/" | sort)
+          if [ -z "$declared" ] || [ "$declared" != "$passed" ]; then
+            diff <(echo "$declared") <(echo "$passed") | head -n 40
+            echo "::error::Not every model test ran and passed (<: declared, >: passed)"
+            exit 1
+          fi
       - name: Short UI run
         # A few whole paths through the app (sign-in and Home, browsing and search, the player's skip pills, the
         # settings): about seven minutes. Every UI test runs each night and before a release (full.yml).
