@@ -329,7 +329,8 @@ xcodebuild test -project Antresol.xcodeproj -scheme AntresolTV -destination 'pla
   they skip themselves otherwise. `TEST_RUNNER_SHOTS_DIR` also gets the pictures as PNG.
 - `testAddonWays` needs the mock with `--addons` (two neutral addons: ways that watch and keep,
   a chooser, the chevron's menu of the ways, an input player that answers `202` first) and `TEST_RUNNER_ANTRESOL_MOCK_ADDONS=1`;
-  it skips itself otherwise. `testSearchOpensATitleTheLibraryLacks` needs the same: it searches, opens a title the
+  it skips itself otherwise. `testAddonStreamStartsOver` needs the same: a stream resumed in the middle (the mock's
+  `/mock/resume-hls`) and «Start Over» in the player's transport bar and info panel. `testSearchOpensATitleTheLibraryLacks` needs the same: it searches, opens a title the
   library lacks from an addon's shelf (the ways, a show's seasons, Menu back to the card) and one the library has.
 - `ProfileConfirmUITests` (confirming a change of profile: the QR bound to it, «Enter Password», a Family member's password,
   «Спрашивать» and «Помнить всех») need a second mock started with `MOCK_TV_REMEMBER=0` (for example

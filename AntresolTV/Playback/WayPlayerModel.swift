@@ -66,6 +66,26 @@ final class WayPlayerModel {
     private var pendingSeek: (item: ObjectIdentifier, playerTime: Double)?
     private var isStopped = false
     private var isRecovering = false
+    /// How many picks the viewer has made that need a new stream: `restart` asks again while this moves, so
+    /// the last pick wins over the one it is still loading.
+    private var picks = 0
+    private var wantedQuality: String?
+    private var wantsStart = false
+    /// The stream was paused when «Start Over» was chosen.
+    private var wasPausedAtStart = false
+    /// The loaded item starts playing once its first seek ends.
+    private var playsAfterSeek = false
+    /// The playing item's audio and subtitle renditions, and what the system panel chose in the item before,
+    /// to be chosen again in this one.
+    private var renditions: [(of: AVMediaCharacteristic, group: AVMediaSelectionGroup)] = []
+    private var keptRenditions: [KeptRendition] = []
+
+    /// A choice in one of the system panel's lists; nil `name`: nothing chosen (subtitles off).
+    private struct KeptRendition {
+        let of: AVMediaCharacteristic
+        let language: String?
+        let name: String?
+    }
     /// The app is in the background and the HLS session was released.
     private var isSuspended = false
     /// The stream was playing when the choice opened over it.
@@ -95,6 +115,10 @@ final class WayPlayerModel {
 
     /// The player's position in the file, seconds.
     var position: Double? { currentFilePosition }
+
+    /// The player's 0 is not the film's: a stream resumed in the middle, as HLS the server cannot give whole,
+    /// cannot be rewound to before the place it began at.
+    var canStartOver: Bool { state == .playing && (source?.timelineOffset ?? 0) > 0 }
 
     // MARK: - Lifecycle
 
@@ -155,8 +179,20 @@ final class WayPlayerModel {
 
     /// Another of the stream's qualities, played from where this one is.
     func selectQuality(_ name: String) {
-        guard let choice = qualityChoice, choice.current != name, choice.offers(name) else { return }
-        Task { await restart(reason: nil, quality: name) }
+        // against the last pick, not the stream on screen: the one playing may be picked back while another loads
+        guard let choice = qualityChoice, name != wantedQuality ?? choice.current, choice.offers(name) else { return }
+        wantedQuality = name
+        picks += 1
+        Task { await restart(reason: nil) }
+    }
+
+    /// «Start Over»: the stream is asked for again from the film's beginning, and plays.
+    func startOver() {
+        guard canStartOver else { return }
+        wasPausedAtStart = player.timeControlStatus == .paused
+        wantsStart = true
+        picks += 1
+        Task { await restart(reason: nil) }
     }
 
     /// «Audio & source…»: the way's step-by-step choice opens over the stream, which waits.
@@ -231,8 +267,9 @@ final class WayPlayerModel {
 
     /// «Enhance Dialogue»: the input's stream is asked for again at this position.
     func selectDialogue(_ on: Bool) {
-        guard state == .playing, !isStopped, !isSuspended, !isRecovering, dialogue != nil else { return }
+        guard state == .playing, !isStopped, !isSuspended, dialogue != nil else { return }
         dialogueChoice = on ? "on" : "off"
+        picks += 1
         Task { await restart(reason: nil) }
     }
 
@@ -273,6 +310,9 @@ final class WayPlayerModel {
         source = nil
         isSuspended = false
         durationSec = 0
+        wantedQuality = nil
+        wantsStart = false
+        keptRenditions = []
         current = new
         instead = new.instead
         await open(at: position, fresh: false)
@@ -384,21 +424,26 @@ final class WayPlayerModel {
         self.source = source
         dialogue = source.response.dialogue
         if source.response.durationMs > 0 { durationSec = Double(source.response.durationMs) / 1000 }
+        // the track on screen, when this is the same stream taken again (the language alone may name another)
+        let shown = subtitles.first { $0.index == subtitleIndex }
         subtitles = source.response.subtitles.filter(\.isText)
+        let same = shown.flatMap { old in
+            subtitles.first { $0.lang == old.lang && $0.title == old.title && $0.forced == old.forced }
+        }
         isSwitching = false
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         load(source, autoplay: autoplay)
         state = .playing
-        showSubtitle(preferences.subtitle(for: subtitles))
+        showSubtitle(same ?? preferences.subtitle(for: subtitles))
         if let reporter {
             Task { await reporter.start() }
         }
     }
 
-    /// Takes the stream again at the player's position: after the server's session expired, the
-    /// player failed (a stale link, a dropped connection), the app came back or another `quality` was
-    /// chosen. A second failure within 30 s is shown as an error instead.
-    private func restart(reason: Error?, autoplay: Bool? = nil, quality: String? = nil) async {
+    /// Takes the stream again: after the server's session expired, the player failed (a stale link, a dropped
+    /// connection), the app came back, or the viewer picked a quality, «Enhance Dialogue» or «Start Over».
+    /// A second failure within 30 s is shown as an error instead.
+    private func restart(reason: Error?, autoplay: Bool? = nil) async {
         guard !isStopped, !isSuspended, !isRecovering, state == .playing, let client, let coordinator else { return }
         if let reason {
             if let lastRecovery, Date().timeIntervalSince(lastRecovery) < 30 {
@@ -407,42 +452,65 @@ final class WayPlayerModel {
             }
             lastRecovery = Date()
         }
-        let position = currentFilePosition ?? requestedPosition ?? 0
         isRecovering = true
         isSwitching = true
         defer {
             isRecovering = false
             isSwitching = false
+            wantedQuality = nil
+            wantsStart = false
         }
+        var asked = picks
         // Where to stand and whether to play are read once the answer is in: what the viewer does while it
         // loads is kept.
-        var standing: (at: Double, play: Bool) {
-            (currentFilePosition ?? position, reason != nil || (autoplay ?? (player.timeControlStatus != .paused)))
+        func standing(else position: Double) -> (at: Double, play: Bool) {
+            let playing = pendingSeek != nil ? playsAfterSeek : player.timeControlStatus != .paused
+            if wantsStart { return (0, reason != nil || wasPausedAtStart || playing) }
+            return (currentFilePosition ?? position, reason != nil || (autoplay ?? playing))
         }
         do {
-            switch current.source {
-            case .input:
-                guard let session else { return }
-                let fresh = try await session.start(at: position, options: PlaybackOptions(enhanceDialogue: dialogueChoice))
-                guard !isStopped, !isSuspended, state == .playing else { return }
-                let (at, play) = standing
-                let source = PlaybackSource(response: fresh.response, url: fresh.url, startPosition: at)
-                self.source = source
-                dialogue = fresh.response.dialogue
-                load(source, autoplay: play)
-            case .stream:
-                let renewed = try await freshStream(at: position, quality: quality, client: client)
-                guard !isStopped, state == .playing else {
-                    await drop(renewed, client: client)
-                    return
+            // Once more for each pick made while the stream was on its way.
+            repeat {
+                asked = picks
+                // `begin` of the stream before this one took the spinner down
+                isSwitching = true
+                let position = wantsStart ? 0 : currentFilePosition ?? requestedPosition ?? 0
+                switch current.source {
+                case .input:
+                    guard let session else { return }
+                    let fresh = try await session.start(at: position, options: PlaybackOptions(enhanceDialogue: dialogueChoice))
+                    guard !isStopped, !isSuspended, state == .playing else { return }
+                    guard asked == picks else { continue }
+                    let (at, play) = standing(else: position)
+                    wantsStart = false
+                    let source = PlaybackSource(response: fresh.response, url: fresh.url, startPosition: at)
+                    self.source = source
+                    requestedPosition = at
+                    dialogue = fresh.response.dialogue
+                    load(source, autoplay: play)
+                case .stream:
+                    let renewed = try await freshStream(at: position, quality: wantedQuality, client: client)
+                    guard !isStopped, state == .playing else {
+                        await drop(renewed, client: client)
+                        return
+                    }
+                    guard asked == picks else {
+                        // never shown, but it is the one whose session the next run closes
+                        stream = renewed
+                        continue
+                    }
+                    let (at, play) = standing(else: position)
+                    wantsStart = false
+                    try await openStream(renewed, at: at, autoplay: play, client: client, coordinator: coordinator)
                 }
-                let (at, play) = standing
-                try await openStream(renewed, at: at, autoplay: play, client: client, coordinator: coordinator)
-            }
+            } while asked != picks
         } catch is CancellationError {
             return
         } catch {
+            let fromStart = wantsStart
             fail(error)
+            // Try Again starts where the viewer asked to
+            if fromStart { requestedPosition = 0 }
         }
     }
 
@@ -480,7 +548,9 @@ final class WayPlayerModel {
     // MARK: - Player item
 
     private func load(_ source: PlaybackSource, autoplay: Bool = true) {
+        keepRenditions()
         teardownPlayerItem()
+        playsAfterSeek = autoplay
         let item = AVPlayerItem(asset: VideoPlayerModel.asset(for: source, client: client))
         item.externalMetadata = metadata
         let itemID = ObjectIdentifier(item)
@@ -535,6 +605,7 @@ final class WayPlayerModel {
 
     /// Performs the initial seek once the item can seek, then starts playing.
     private func itemReady(_ id: ObjectIdentifier, autoplay: Bool) {
+        Task { await restoreRenditions(id) }
         guard let pending = pendingSeek, pending.item == id, isCurrentItem(id) else { return }
         player.seek(
             to: CMTime(seconds: pending.playerTime, preferredTimescale: 600),
@@ -546,6 +617,37 @@ final class WayPlayerModel {
                 if autoplay, self.isCurrentItem(id), !self.isStopped { self.player.play() }
             }
         }
+    }
+
+    /// What the system panel has chosen in the item about to be replaced. An item that never got ready keeps
+    /// what was kept for it.
+    private func keepRenditions() {
+        guard let item = player.currentItem, !renditions.isEmpty else { return }
+        keptRenditions = renditions.map { list in
+            let chosen = item.currentMediaSelection.selectedMediaOption(in: list.group)
+            return KeptRendition(of: list.of, language: chosen?.extendedLanguageTag, name: chosen?.displayName)
+        }
+    }
+
+    /// Lists the ready item's renditions and chooses in them what was chosen in the item before.
+    private func restoreRenditions(_ id: ObjectIdentifier) async {
+        guard let item = player.currentItem, ObjectIdentifier(item) == id else { return }
+        var lists: [(of: AVMediaCharacteristic, group: AVMediaSelectionGroup)] = []
+        for characteristic in [AVMediaCharacteristic.audible, .legible] {
+            if let group = try? await item.asset.loadMediaSelectionGroup(for: characteristic) { lists.append((characteristic, group)) }
+        }
+        guard isCurrentItem(id) else { return }
+        for list in lists {
+            guard let kept = keptRenditions.first(where: { $0.of == list.of }) else { continue }
+            guard let name = kept.name else {
+                if list.group.allowsEmptySelection { item.select(nil, in: list.group) }
+                continue
+            }
+            let same = list.group.options.filter { $0.extendedLanguageTag == kept.language }
+            if let option = same.first(where: { $0.displayName == name }) ?? same.first { item.select(option, in: list.group) }
+        }
+        keptRenditions = []
+        renditions = lists
     }
 
     private func itemFailed(_ id: ObjectIdentifier, error: Error?) async {
@@ -570,6 +672,7 @@ final class WayPlayerModel {
         keyValueObservers.forEach { $0.invalidate() }
         keyValueObservers = []
         player.replaceCurrentItem(with: nil)
+        renditions = []
         pendingSeek = nil
         subtitleText = nil
     }

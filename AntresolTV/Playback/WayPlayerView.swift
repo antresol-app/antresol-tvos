@@ -40,7 +40,8 @@ struct WayPlayerView: View {
             } else {
                 WayPlayerController(
                     model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, tracks: model.subtitles,
-                    selected: model.subtitleIndex, quality: model.qualityChoice, canChooseSource: model.canChooseSource,
+                    selected: model.subtitleIndex, quality: model.qualityChoice, canStartOver: model.canStartOver,
+                    canChooseSource: model.canChooseSource,
                     offerWaiting: appState.offer != nil && !offerArmed, onOfferUp: { offerArmed = true }
                 )
                     .ignoresSafeArea()
@@ -120,7 +121,8 @@ extension WayPlayerView {
 }
 
 /// `AVPlayerViewController` with the system transport bar and info panel, the stream's subtitles over
-/// the video and, in the bar, what the addon's answer gives: a Subtitles menu when it lists any, a Quality
+/// the video and, in the bar, «Start Over» for a stream resumed in the middle that the player cannot rewind
+/// past its start, and what the addon's answer gives: a Subtitles menu when it lists any, a Quality
 /// menu when it offers several (and the ref to play another), and «Audio & source…» (the way's own choice).
 /// The stream's own audio and subtitle renditions (`AVMediaSelection`) are the system panel's: it lists
 /// them by itself, so the answer needs to list none.
@@ -131,6 +133,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
     let tracks: [SubtitleTrack]
     let selected: Int?
     let quality: StreamQuality?
+    let canStartOver: Bool
     let canChooseSource: Bool
     /// An offer waits with its buttons down: Up brings them (`onOfferUp`).
     let offerWaiting: Bool
@@ -163,17 +166,22 @@ private struct WayPlayerController: UIViewControllerRepresentable {
         context.coordinator.subtitleView?.text = subtitle
         context.coordinator.subtitleView?.raised = subtitleRaised
         let menu = Coordinator.MenuState(
-            tracks: tracks, selected: selected, quality: quality, canChooseSource: canChooseSource, dialogue: model.dialogue
+            tracks: tracks, selected: selected, quality: quality, canStartOver: canStartOver, canChooseSource: canChooseSource,
+            dialogue: model.dialogue
         )
         if context.coordinator.menu != menu {
             context.coordinator.menu = menu
             controller.transportBarCustomMenuItems = menuItems()
+            // The info panel's own «Play From Beginning» (nil keeps it) goes to where the player's item starts: for a
+            // stream resumed in the middle that is not the film's beginning, so «Start Over» stands there too.
+            controller.infoViewActions = canStartOver ? [startOverAction()] : nil
         }
     }
 
     /// Only what has something to choose: no empty menu, and none missing when there is a choice.
     private func menuItems() -> [UIMenuElement] {
         var items: [UIMenuElement] = []
+        if canStartOver { items.append(startOverAction()) }
         // an input's stream: the tracks are the system panel's, the switch is ours
         if let dialogue = model.dialogue {
             let toggle = PlayerMenus.dialogueSwitch(dialogue) { [weak model] on in model?.selectDialogue(on) }
@@ -191,6 +199,12 @@ private struct WayPlayerController: UIViewControllerRepresentable {
             })
         }
         return items
+    }
+
+    private func startOverAction() -> UIAction {
+        UIAction(title: String(localized: "Start Over", bundle: .localized), image: UIImage(systemName: "arrow.counterclockwise")) { [weak model] _ in
+            MainActor.assumeIsolated { model?.startOver() }
+        }
     }
 
     /// The qualities the addon offers, by its own names, the playing one ticked; another restarts the
@@ -233,6 +247,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
             var tracks: [SubtitleTrack]
             var selected: Int?
             var quality: StreamQuality?
+            var canStartOver: Bool
             var canChooseSource: Bool
             var dialogue: PlayDialogue?
         }

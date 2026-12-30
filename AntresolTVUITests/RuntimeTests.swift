@@ -1037,6 +1037,63 @@ final class RuntimeTests: XCTestCase {
                       "the copy was not cancelled")
     }
 
+    /// An addon's stream resumed in the middle (the mock's `/mock/resume-hls`) begins where it was resumed:
+    /// «Start Over» in the transport bar plays it from the beginning, and is gone then. The info panel's own
+    /// «Play From Beginning», which would only go back to where it was resumed, is «Start Over» too until then.
+    func testAddonStreamStartsOver() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["ANTRESOL_MOCK_ADDONS"] != nil,
+                          "needs scripts/mock-server.py --addons and ANTRESOL_MOCK_ADDONS")
+        signInToMovie(profilesToTheRight: 2)
+        XCTAssertTrue(app.buttons["Watch here"].waitForExistence(timeout: 40), "no way button: \(focusedLabel)")
+        waitForStillScreen(timeout: 3)
+        XCTAssertNotNil(mock("POST", "/mock/reset"), "no answer from the mock's second port")
+        XCTAssertNotNil(mock("POST", "/mock/resume-hls/20"))
+        XCTAssertTrue(focusWayPill(), "focus: \(focusedLabel)")
+        remote.press(.select)
+        let mirror = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mirror one")).firstMatch
+        XCTAssertTrue(waitForFocus(mirror, seconds: 20), "the chooser did not open: \(focusedLabel)")
+        remote.press(.select)
+        let best = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "1080p")).firstMatch
+        XCTAssertTrue(waitForFocus(best, seconds: 20), "focus: \(focusedLabel)")
+        remote.press(.select)
+        XCTAssertTrue(waitForEvent(timeout: 40) { ($0["path"] as? String)?.hasPrefix("/api/hls/mockresume/video-") == true },
+                      "the resumed stream was not requested")
+        waitForStillScreen(timeout: 4)
+        remote.press(.playPause)
+        // the transport bar's button is a cell; the info panel's action is a button, there before the panel is opened
+        let labelled = NSPredicate(format: "label == %@", tr("Start Over"))
+        let startOver = app.cells.matching(labelled).firstMatch
+        XCTAssertTrue(startOver.waitForExistence(timeout: 10), "no «\(tr("Start Over"))» in the transport bar")
+        waitForStillScreen(timeout: 3)
+        snapshot("rt-69-start-over")
+        // In Russian the system's own action reads «Сначала» as well, so only English tells them apart.
+        if language == "en" {
+            XCTAssertTrue(app.buttons.matching(labelled).firstMatch.exists, "the info panel still goes back to where the stream was resumed")
+        }
+        remote.press(.up)
+        waitForStillScreen(timeout: 1)
+        for direction in [XCUIRemote.Button.left, .right] {
+            for _ in 0..<6 where !startOver.hasFocus {
+                remote.press(direction)
+                waitForStillScreen(timeout: 1)
+            }
+        }
+        XCTAssertTrue(startOver.hasFocus, "focus: \(focusedLabel)")
+        snapshot("rt-69b-start-over-focused")
+        remote.press(.select)
+        XCTAssertTrue(waitForEvent(timeout: 30) {
+            $0["path"] as? String == "/api/addons/alpha/x/app/run" && ($0["body"] as? String)?.contains("\"startSec\":0") == true
+        }, "the stream was not asked for from the beginning")
+        waitForStillScreen(timeout: 4)
+        remote.press(.playPause)
+        waitForStillScreen(timeout: 1)
+        XCTAssertFalse(startOver.exists, "«Start Over» stays at the beginning")
+        if language == "en" {
+            XCTAssertFalse(app.buttons.matching(labelled).firstMatch.exists, "the info panel did not get its own action back")
+        }
+        snapshot("rt-69c-from-the-beginning")
+    }
+
     /// Search finds what the library lacks (the mock with `--addons`; both addons answer a search with
     /// titles of their own, whatever the text): their shelves come after the library's, each under the
     /// heading its addon names. A title the library lacks opens its own page, with the ways the addons

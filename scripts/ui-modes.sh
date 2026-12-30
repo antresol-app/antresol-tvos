@@ -67,7 +67,7 @@ run logos --logos ANTRESOL_MOCK_LOGOS=1 TitleLogoUITests
 run offers "--addons --offers --catalog" ANTRESOL_MOCK_OFFERS=1 OffersUITests
 run anime --anime ANTRESOL_MOCK_ANIME=1 AnimeSeasonUITests
 run requests --requests ANTRESOL_MOCK_REQUESTS=1 RuntimeTests/testAKidAsksAParent RuntimeTests/testAKidAsksForAnAlbum
-run addons --addons ANTRESOL_MOCK_ADDONS=1 RuntimeTests/testAddonWays RuntimeTests/testSearchOpensATitleTheLibraryLacks RuntimeTests/testNoAddonWaysForAKid RuntimeTests/testChooserLayout
+run addons --addons ANTRESOL_MOCK_ADDONS=1 RuntimeTests/testAddonWays RuntimeTests/testAddonStreamStartsOver RuntimeTests/testSearchOpensATitleTheLibraryLacks RuntimeTests/testNoAddonWaysForAKid RuntimeTests/testChooserLayout
 export MOCK_TV_REMEMBER=0
 run signin "" "ANTRESOL_MOCK_TV_SIGNIN=127.0.0.1:$port" ProfileConfirmUITests
 # A name that is no group would otherwise run nothing and pass.

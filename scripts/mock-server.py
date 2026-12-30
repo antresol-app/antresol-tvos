@@ -38,6 +38,9 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
     POST /mock/fail-progress/<id>  the next `GET /api/progress/<id>` answers 503, once
     POST /mock/slow-run/<seconds>  an addon's `x/app/run` answers that much later (until the next reset)
     POST /mock/input-hls           the input player answers HLS (`/api/hls/mockinput/…`) instead of direct play
+    POST /mock/resume-hls/<sec>    a stream of an addon (its own, or the input player's) resumes <sec> into the film as
+                                   HLS that begins where it was asked for (`/api/hls/mockresume/…`, 60 s), so the
+                                   player cannot rewind before that; the input's answer also has «Enhance Dialogue»
     POST /mock/stall-provider/<seconds>  an external channel's `/provider/…` playlists answer that much later
     POST /mock/broken-track/<id>   the song <id> answers 500, whatever is asked for
     POST /mock/bad-original/<id>   the song <id> as it is is not audio; with `format=aac` it is
@@ -770,6 +773,43 @@ def addon_play(session):
             "session": session, "progress": {"path": "x/app/progress", "every": 10}}
 
 
+# `/api/hls/mockresume/…`: the live fixtures' segments, five times over, as one whole playlist.
+RESUME_ROUNDS = 5
+
+
+def resume_playlist(kind):
+    lines = ["#EXTM3U", "#EXT-X-VERSION:4", f"#EXT-X-TARGETDURATION:{LIVE_SEGMENT_SECONDS}", "#EXT-X-MEDIA-SEQUENCE:0",
+             "#EXT-X-PLAYLIST-TYPE:VOD"]
+    for sequence in range(RESUME_ROUNDS * LIVE_SEGMENTS):
+        if sequence and sequence % LIVE_SEGMENTS == 0:
+            lines.append("#EXT-X-DISCONTINUITY")
+        lines += [f"#EXTINF:{LIVE_SEGMENT_SECONDS:.3f},", f"{kind}-{sequence}.ts"]
+    return "\n".join(lines + ["#EXT-X-ENDLIST", ""]).encode()
+
+
+def resumed(answer, start):
+    """A play answer as the server gives it for HLS it cannot give whole: time 0 is `start`."""
+    return dict(answer, mode="transcode", url="/api/hls/mockresume/index.m3u8", hlsComplete=False, startSec=start,
+                durationMs=60000)
+
+
+def addon_answer(server, session, asked):
+    """The run's `play`: in the quality asked for (or the one its `ref` names), with the `ref` that plays it
+    again; resumed with `/mock/resume-hls`, where a second English subtitle track is listed too."""
+    answer = addon_play(session)
+    resume = getattr(server, "resume_hls", 0)
+    base, _, named = (asked.get("ref") or "mirror-1").partition(":")
+    quality = asked.get("quality") or (named if resume else "")
+    if quality:
+        answer["quality"]["current"] = quality
+        answer["ref"] = f"{base}:{quality}"
+    if not resume:
+        return answer
+    answer["subtitles"].append(dict(answer["subtitles"][0], index=1, title="English SDH", label="English SDH",
+                                    url=f"/api/addons/alpha/x/media/{session}/subs/1.vtt"))
+    return resumed(answer, asked.get("startSec", resume))
+
+
 def addon_request(server, method, path, query, body):
     """(status, payload) for the addons' and the input player's routes; None for any other path. A
     payload that is a Path is a file to stream, bytes a subtitle."""
@@ -799,7 +839,7 @@ def addon_request(server, method, path, query, body):
                 if data.get("ref"):
                     state["chosen"] = True
                 state["sessions"] += 1
-                return 200, {"play": addon_play(f"s{state['sessions']}")}
+                return 200, {"play": addon_answer(server, f"s{state['sessions']}", data)}
             if data.get("way") == "view":
                 return 200, {"input": ADDON_INPUT}
             if data.get("way") == "fetch" and data.get("ref"):
@@ -848,7 +888,8 @@ def addon_request(server, method, path, query, body):
     if match and match.group(1) == ADDON_INPUT:
         rest = match.group(2) or ""
         if method == "GET" and rest == "":
-            return 200, {"id": ADDON_INPUT, "addonId": "beta", "name": "Sample Film", "itemId": 0, "slow": False, "startSec": 0}
+            return 200, {"id": ADDON_INPUT, "addonId": "beta", "name": "Sample Film", "itemId": 0, "slow": False,
+                         "startSec": getattr(server, "resume_hls", 0)}
         if method == "POST" and rest == "":
             state["input_asks"] += 1
             if state["input_asks"] % 3 != 0:
@@ -857,6 +898,10 @@ def addon_request(server, method, path, query, body):
             answer.update({"url": f"/api/play/input/{ADDON_INPUT}/direct", "durationMs": 60000, "audioIndex": -1, "audio": [],
                            "subtitles": [{"index": 0, "codec": "webvtt", "lang": "en", "title": "English", "external": True,
                                           "url": f"/api/play/input/{ADDON_INPUT}/subs/0.vtt"}]})
+            if getattr(server, "resume_hls", 0):
+                asked = json.loads(body) if body else {}
+                on = asked.get("enhanceDialogue") == "on"
+                answer = dict(resumed(answer, asked.get("startSec", 0)), dialogue={"on": on, "state": "ready" if on else "off"})
             return 200, answer
         if method == "GET" and rest == "/direct":
             return 200, VIDEO
@@ -1366,6 +1411,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(LIVE / f"{kind}-{int(number[1:]) % LIVE_SEGMENTS}.ts", "video/mp2t")
             playlist = live_master() if kind == "index" else live_playlist(kind)
             return self.send(200, playlist, "application/vnd.apple.mpegurl")
+        hls = re.fullmatch(r"/api/hls/mockresume/(index|video|audio)(-\d+)?\.(m3u8|ts)", path)
+        if method == "GET" and hls:
+            kind, number, extension = hls.groups()
+            if extension == "ts":
+                return self.send_file(LIVE / f"{kind}-{int(number[1:]) % LIVE_SEGMENTS}.ts", "video/mp2t")
+            playlist = live_master() if kind == "index" else resume_playlist(kind)
+            return self.send(200, playlist, "application/vnd.apple.mpegurl")
         if method == "PATCH" and path == "/api/me/device":
             return self.send(204, b"", "application/json")
         if path.startswith("/api/sendto/"):
@@ -1640,6 +1692,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.addon_state = new_addon_state()
                     server.slow_run = 0
                     server.input_hls = False
+                    server.resume_hls = 0
                     server.stall_provider = 0
                     server.broken_tracks, server.bad_originals, server.silent_tracks = set(), set(), set()
                     server.slow_play, server.play_hls = 0, False
@@ -1702,7 +1755,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and path in ("/mock/play-hls", "/mock/fail-input-info", "/mock/fail-subtitles"):
                     setattr(server, path.rsplit("/", 1)[1].replace("-", "_"), True)
                     payload = b"{}"
-                elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider|slow-play)/\d+", path):
+                elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider|slow-play|resume-hls)/\d+", path):
                     hook, seconds = path.split("/")[2:4]
                     setattr(server, hook.replace("-", "_"), int(seconds))
                     payload = b"{}"

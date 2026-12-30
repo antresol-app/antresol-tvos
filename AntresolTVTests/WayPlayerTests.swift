@@ -39,6 +39,115 @@ extension PlayerModelTests {
         await model.stop()
     }
 
+    // MARK: - From the beginning
+
+    func testAResumedInputStreamStartsOverFromTheBeginning() async throws {
+        _ = try await mock("POST", "/mock/resume-hls/20")
+        let model = try await startInputWay()
+        XCTAssertTrue(model.canStartOver, "a stream that begins 20 s in offers no way back")
+        XCTAssertGreaterThan(model.position ?? 0, 19)
+        // the voice and the subtitles picked
+        let old = try XCTUnwrap(model.player.currentItem)
+        let group = try await old.asset.loadMediaSelectionGroup(for: .audible)
+        let voices = try XCTUnwrap(group)
+        old.select(try XCTUnwrap(voices.options.first { $0.extendedLanguageTag == "fr" }), in: voices)
+        try await wait("the voice picked") { try await heardLanguage(model) == "fr" }
+        model.selectSubtitle(0)
+
+        model.startOver()
+        try await waitForNewStream(model, after: old)
+        XCTAssertLessThan(model.position ?? 99, 10, "it did not start from the beginning")
+        XCTAssertFalse(model.canStartOver, "it is at the beginning now")
+        try await wait("the voice picked before") { try await heardLanguage(model) == "fr" }
+        XCTAssertEqual(model.subtitleIndex, 0, "the subtitles are lost")
+        let path = "/api/play/input/\(Self.input)"
+        let asked = try await bodies("POST", path)
+        XCTAssertEqual(asked.last?["startSec"] as? Double, 0)
+
+        model.player.pause()
+        try await wait("the new place saved") {
+            try await (bodies("PUT", path + "/progress").last?["positionMs"] as? Int ?? .max) < 12_000
+        }
+        await model.stop()
+    }
+
+    func testAResumedAddonStreamStartsOverInItsQualityWithItsSubtitles() async throws {
+        _ = try await mock("POST", "/mock/resume-hls/20")
+        let model = try await startStreamWay()
+        XCTAssertTrue(model.canStartOver, "a stream that begins 20 s in offers no way back")
+        // the second of two English tracks: the language alone would pick the first
+        model.selectSubtitle(1)
+        let old = model.player.currentItem
+
+        model.startOver()
+        try await waitForNewStream(model, after: old)
+        XCTAssertLessThan(model.position ?? 99, 10, "it did not start from the beginning")
+        XCTAssertFalse(model.canStartOver)
+        XCTAssertEqual(model.subtitleIndex, 1, "the subtitles picked are not the ones shown")
+        let run = try await bodies("POST", "/api/addons/alpha/x/app/run").last
+        XCTAssertEqual(run?["startSec"] as? Double, 0)
+        XCTAssertEqual(run?["ref"] as? String, "mirror-1:1080", "another quality than the one that played")
+
+        model.player.pause()
+        try await wait("the new place saved") {
+            let last = try await bodies("PUT", "/api/addons/alpha/x/app/progress").last
+            return last?["session"] as? String == "s2" && (last?["positionMs"] as? Int ?? .max) < 12_000
+        }
+        await model.stop()
+    }
+
+    // MARK: - Picks made while a stream loads
+
+    func testTheLastQualityPickedWhileAStreamLoadsWins() async throws {
+        let model = try await startStreamWay()
+        XCTAssertFalse(model.canStartOver, "the player rewinds this one itself")
+        _ = try await mock("POST", "/mock/slow-run/2")
+        let runs = try await count("POST", "/api/addons/alpha/x/app/run")
+        let old = model.player.currentItem
+        model.selectQuality("720")
+        try await wait("the run for the new stream") { try await count("POST", "/api/addons/alpha/x/app/run") > runs }
+        // back to the one still on screen: that is a pick too
+        model.selectQuality("1080")
+        try await waitForNewStream(model, after: old)
+        XCTAssertEqual(model.qualityChoice?.current, "1080", "the first pick won")
+        let asked = try await bodies("POST", "/api/addons/alpha/x/app/run").last
+        XCTAssertEqual(asked?["quality"] as? String, "1080")
+        try await wait("the release of the stream never shown") {
+            try await count("DELETE", "/api/addons/alpha/x/app/play/s2") > 0
+        }
+        await model.stop()
+    }
+
+    func testStartingOverWhileAnotherQualityLoadsKeepsBothPicks() async throws {
+        _ = try await mock("POST", "/mock/resume-hls/20")
+        let model = try await startStreamWay()
+        _ = try await mock("POST", "/mock/slow-run/2")
+        let runs = try await count("POST", "/api/addons/alpha/x/app/run")
+        let old = model.player.currentItem
+        model.selectQuality("720")
+        try await wait("the run for the new stream") { try await count("POST", "/api/addons/alpha/x/app/run") > runs }
+        model.startOver()
+        try await waitForNewStream(model, after: old)
+        XCTAssertEqual(model.qualityChoice?.current, "720")
+        XCTAssertLessThan(model.position ?? 99, 10, "«Start Over» was dropped")
+        await model.stop()
+    }
+
+    func testTheLastDialogueSwitchWhileAStreamLoadsWins() async throws {
+        _ = try await mock("POST", "/mock/resume-hls/20")
+        let model = try await startInputWay()
+        let path = "/api/play/input/\(Self.input)"
+        let asks = try await count("POST", path)
+        model.selectDialogue(true)
+        try await wait("the request for the new stream") { try await count("POST", path) > asks }
+        model.selectDialogue(false)
+        try await wait("the new stream") { !model.isSwitching }
+        let last = try await bodies("POST", path).last
+        XCTAssertEqual(last?["enhanceDialogue"] as? String, "off", "the first switch won")
+        XCTAssertEqual(model.dialogue?.on, false)
+        await model.stop()
+    }
+
     // MARK: - The info panel
 
     func testTheInfoPanelShowsTheTitleNotTheGenres() async throws {
@@ -59,5 +168,38 @@ extension PlayerModelTests {
             subtitle(WayPlayerModel.metadata(for: Card(id: 0, kind: .episode, title: "Pilot", subtitle: "Show · S1, E1"))),
             "Show · S1, E1"
         )
+    }
+
+    // MARK: - Helpers
+
+    private static let input = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+    /// The stream of the addon's input player, playing.
+    private func startInputWay() async throws -> WayPlayerModel {
+        let model = WayPlayerModel(request: wayRequest(.input(Self.input)))
+        model.player.isMuted = true
+        await model.start(appState: appState, coordinator: coordinator)
+        try await wait("the stream") { model.state == .playing && model.player.timeControlStatus == .playing }
+        return model
+    }
+
+    private func waitForNewStream(_ model: WayPlayerModel, after old: AVPlayerItem?) async throws {
+        try await wait("the new stream") {
+            !model.isSwitching && model.player.currentItem !== old && model.player.currentItem?.status == .readyToPlay
+                && model.player.timeControlStatus == .playing
+        }
+    }
+
+    /// The bodies of the requests the mock has had at `path`, the latest last.
+    private func bodies(_ method: String, _ path: String) async throws -> [[String: Any]] {
+        try await events().filter { $0["method"] as? String == method && $0["path"] as? String == path }.compactMap { event in
+            (event["body"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        }
+    }
+
+    /// The language of the audio rendition the player plays.
+    private func heardLanguage(_ model: WayPlayerModel) async throws -> String? {
+        guard let item = model.player.currentItem, let group = try await item.asset.loadMediaSelectionGroup(for: .audible) else { return nil }
+        return item.currentMediaSelection.selectedMediaOption(in: group)?.extendedLanguageTag
     }
 }
