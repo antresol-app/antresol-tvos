@@ -83,13 +83,14 @@ final class AudioPlayer {
     /// The item taken as the one playing. The queue player drops an item that failed before its status is told,
     /// so what failed is decided by this, not by `player.currentItem`.
     @ObservationIgnored private var playingItem: AVPlayerItem?
-    /// Songs whose stream as it is did not open: asked for as AAC from then on.
+    /// Songs whose stream as it is did not open: asked for as AAC from then on, unless that failed too.
     @ObservationIgnored private var forcedAAC: Set<Int> = []
     /// What was last asked for, play or pause: a stream loaded again (a seek, a retry) keeps to it.
     @ObservationIgnored private var wantsPlayback = false
     /// The last song of the queue played to its end.
     @ObservationIgnored private var isFinished = false
-    /// The stream stopped coming inside the song and was let go: «play» goes on from the same place.
+    /// The stream stopped coming inside the song and was let go: «play» goes on from the same place. It stays so
+    /// until the song opens again (or another play starts).
     @ObservationIgnored private var isInterrupted = false
     @ObservationIgnored private var stallWatch: Task<Void, Never>?
     /// How long a song may wait for data before it is given up (a short drop mends itself well within it).
@@ -350,8 +351,8 @@ final class AudioPlayer {
         await load(index: index, at: 0)
     }
 
-    private func start(entryAt index: Int) {
-        Task { await load(index: index, at: 0) }
+    private func start(entryAt index: Int, keepingWish: Bool = false) {
+        Task { await load(index: index, at: 0, keepingWish: keepingWish) }
     }
 
     /// The current song again when the player holds nothing. After a stall it is still the same play.
@@ -364,12 +365,14 @@ final class AudioPlayer {
 
     /// Makes the queue entry at `index` the current item, starting at `offset` seconds. `reloading`: the same
     /// play of the same song with its stream asked for again (a seek, the AAC instead), which keeps the play
-    /// counter and a pause.
-    private func load(index: Int, at offset: Double, reloading: Bool = false) async {
+    /// counter and a pause. `keepingWish`: the queue moves past a song that failed, playing or paused as last asked.
+    private func load(index: Int, at offset: Double, reloading: Bool = false, keepingWish: Bool = false) async {
         guard let entry = queue.move(to: index) else { return }
-        if !reloading { wantsPlayback = true }
+        if !reloading {
+            if !keepingWish { wantsPlayback = true }
+            isInterrupted = false
+        }
         isFinished = false
-        isInterrupted = false
         // Without any key the stream would only answer 401.
         guard await refreshMediaKey() || mediaKey != nil else { return }
         // From the beginning both kinds of stream have the same address, so a song not
@@ -576,7 +579,10 @@ final class AudioPlayer {
         guard let info = loaded[id] else { return }
         switch playerItem.status {
         case .readyToPlay:
-            if playerItem === player.currentItem { consecutiveFailures = 0 }
+            if playerItem === player.currentItem {
+                consecutiveFailures = 0
+                isInterrupted = false
+            }
             if playerItem === player.currentItem, let seek = pendingSeek {
                 pendingSeek = nil
                 let entry = queue.current.flatMap { $0.id == info.entryId ? $0 : nil }
@@ -605,17 +611,24 @@ final class AudioPlayer {
         }
     }
 
-    /// A stream AVPlayer could not open: the song as it is gets one more try as AAC; after that it is skipped.
-    /// After a few failures in a row (server down, media key refused) playback stops rather than cycling
-    /// through the queue. Decided by the app's queue: the player may have dropped the item already.
+    /// A stream AVPlayer could not open: the song as it is gets one more try as AAC; after that it is skipped,
+    /// unless it had stopped coming and was asked for again: then the player rests in it as before. After a few
+    /// failures in a row (server down, media key refused) playback stops rather than cycling through the queue.
+    /// Decided by the app's queue: the player may have dropped the item already.
     private func itemFailed(_ playerItem: AVPlayerItem, info: LoadedItem) {
         let wasPlaying = playerItem === playingItem
         forget(playerItem)
         let index = queue.items.firstIndex { $0.id == info.entryId }
-        if info.acceptsFLAC, let index {
-            let track = queue.items[index].element.track
-            forcedAAC.insert(track.id)
-            transcodedStreams[track.id] = true
+        if let index {
+            let trackId = queue.items[index].element.track.id
+            if info.acceptsFLAC {
+                forcedAAC.insert(trackId)
+                transcodedStreams[trackId] = true
+            } else if forcedAAC.remove(trackId) != nil {
+                // The AAC did not open either: the format was not the reason (a server restarting, a dropped
+                // connection). Next time the song is asked for as it is.
+                transcodedStreams[trackId] = nil
+            }
         }
         guard wasPlaying else {
             player.remove(playerItem)
@@ -636,6 +649,8 @@ final class AudioPlayer {
             Task { await load(index: index, at: at, reloading: true) }
             return
         }
+        // Still no server after a stall: the song and the place stay, nothing is skipped or counted.
+        if isInterrupted { return stalled() }
         let title = queue.items[index].element.title
         consecutiveFailures += 1
         if consecutiveFailures >= min(queue.count, Self.maxConsecutiveFailures) {
@@ -645,7 +660,7 @@ final class AudioPlayer {
         }
         showNotice(String(localized: "Couldn’t play “\(title)”.", bundle: .localized))
         if let next = queue.nextIndex, next != index {
-            start(entryAt: next)
+            start(entryAt: next, keepingWish: true)
         } else {
             pause()
         }
