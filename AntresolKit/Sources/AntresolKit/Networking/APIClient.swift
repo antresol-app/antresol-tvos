@@ -3,6 +3,16 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// Which server answers at the address a token was given for.
+public enum ServerIdentity: Equatable, Sendable {
+    /// That server.
+    case same
+    /// Another Antresol server: reinstalled, a new database, another machine.
+    case another
+    /// Nothing that says which.
+    case unknown
+}
+
 /// HTTP client for the native `/api` interface of an Antresol server.
 ///
 /// Every request carries `Authorization: Bearer <token>` (once signed in) and
@@ -75,21 +85,26 @@ public final class APIClient: Sendable {
         language.lowercased().hasPrefix("ru") ? "ru" : "en"
     }
 
-    /// Whether this address may still be taken for server `serverId`, before a token is
-    /// sent there or its `401` is believed. https proves itself by its certificate; over
-    /// plain http `/api/health`, asked without the token, must name that server. This is
-    /// against accidents (another device took the address), not an impostor: the id is no
-    /// secret.
-    public func isServer(_ serverId: String?, timeout: TimeInterval = 5) async -> Bool {
-        if baseURL.scheme?.lowercased() == "https" { return true }
-        guard let serverId, !serverId.isEmpty else { return false }
+    /// Which server answers at this address, asked about `serverId` before a token is sent
+    /// there or its `401` is believed. https proves itself by its certificate; over plain
+    /// http `/api/health`, asked without the token, must name that server. This is against
+    /// accidents (another device took the address), not an impostor: the id is no secret.
+    public func identity(of serverId: String?, timeout: TimeInterval = 5) async -> ServerIdentity {
+        if baseURL.scheme?.lowercased() == "https" { return .same }
+        guard let serverId, !serverId.isEmpty else { return .unknown }
         let anonymous = APIClient(baseURL: baseURL, language: language, transport: transport)
-        guard var request = try? anonymous.makeRequest(.get, "/api/health") else { return false }
+        guard var request = try? anonymous.makeRequest(.get, "/api/health") else { return .unknown }
         request.timeoutInterval = timeout
         guard let (data, _) = try? await anonymous.perform(request),
-              let health = try? Self.decoder.decode(ServerHealth.self, from: data)
-        else { return false }
-        return health.serverId.lowercased() == serverId.lowercased()
+              let health = try? Self.decoder.decode(ServerHealth.self, from: data),
+              !health.serverId.isEmpty
+        else { return .unknown }
+        return health.serverId.lowercased() == serverId.lowercased() ? .same : .another
+    }
+
+    /// Whether this address may still be taken for server `serverId` (`identity`).
+    public func isServer(_ serverId: String?, timeout: TimeInterval = 5) async -> Bool {
+        await identity(of: serverId, timeout: timeout) == .same
     }
 
     // MARK: - Request plumbing

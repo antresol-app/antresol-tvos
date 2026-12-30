@@ -24,19 +24,34 @@ public struct ProfileSwitch: Hashable, Sendable {
     }
 }
 
+/// What a `401` turned out to mean.
+public enum SessionCheck: Equatable, Sendable {
+    /// Nothing is over: the session stays.
+    case kept
+    /// The server refused the token: the profile is signed out.
+    case expired
+    /// Another Antresol server answers at the address: the app joins it anew; the token stays
+    /// stored for the server it is for.
+    case anotherServer
+}
+
 extension APIClient {
-    /// A `401` from any endpoint only means «ask `/api/me`»: true only when `/api/me` answers
-    /// `401` too and the address is still server `serverId` (`isServer`). Any other answer,
-    /// or no answer, keeps the session.
-    public func sessionExpired(serverId: String) async -> Bool {
+    /// A `401` from any endpoint only means «ask `/api/me`»: it says something only when `/api/me`
+    /// answers `401` too, and what it says depends on who answers at the address (`identity`).
+    /// Any other answer, or no answer, keeps the session.
+    public func checkSession(serverId: String) async -> SessionCheck {
         do {
             _ = try await me()
-            return false
+            return .kept
         } catch let error as APIError {
-            guard error.statusCode == 401 else { return false }
-            return await isServer(serverId)
+            guard error.statusCode == 401 else { return .kept }
+            switch await identity(of: serverId) {
+            case .same: return .expired
+            case .another: return .anotherServer
+            case .unknown: return .kept
+            }
         } catch {
-            return false
+            return .kept
         }
     }
 }

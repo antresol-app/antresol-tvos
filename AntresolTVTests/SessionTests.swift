@@ -6,6 +6,8 @@ import XCTest
 @MainActor
 final class SessionTests: XCTestCase {
     private static let sid = "0123456789abcdef0123456789abcdef"
+    /// What `StubServers.replaced()` names itself.
+    private static let newSid = "ffffffffffffffffffffffffffffffff"
     private let tokens = MemoryTokens()
     private var appState: AppState!
     private var settings: AppSettings!
@@ -92,13 +94,15 @@ final class SessionTests: XCTestCase {
         try await appState.connect(to: "tv-a.lan")
         try tokens.setToken("tok", for: key)
 
-        // another device took the address: it is not the server, and its 401 is no answer of the server's
+        // another device took the address: it is not the server, it is sent no token, and its 401 is no
+        // answer of the server's
         StubServers.stranger()
         do {
             _ = try await appState.selectProfile(profile)
             XCTFail("signed in at a stranger")
         } catch {}
         XCTAssertEqual(tokens.token(for: key), "tok")
+        XCTAssertEqual(StubServers.tokensSent, [])
 
         StubServers.reset()
         let picked = try await appState.selectProfile(profile)
@@ -109,6 +113,59 @@ final class SessionTests: XCTestCase {
         try await wait("the check of the 401") { StubServers.requests.contains { $0.url?.path == "/api/health" } }
         try await Task.sleep(for: .seconds(1))
         XCTAssertEqual(tokens.token(for: key), "tok")
+        XCTAssertEqual(appState.currentUser?.id, 5)
+    }
+
+    // MARK: - Another server at the address
+
+    /// The server was reinstalled while the app stayed resident: the app moves to the new one, as a relaunch would.
+    func testAServerWithANewIdIsJoinedAnewAndTheOldTokenStays() async throws {
+        let profile = try anna()
+        let key = CredentialKey(serverId: Self.sid, userId: 5)
+        try await appState.connect(to: "tv-a.lan")
+        try tokens.setToken("tok", for: key)
+        _ = try await appState.selectProfile(profile)
+
+        StubServers.replaced()
+        appState.handleUnauthorized()
+        try await wait("the new server") { appState.server?.serverId == Self.newSid }
+
+        XCTAssertEqual(appState.phase, .needsProfile)
+        XCTAssertNil(appState.shellUser)
+        XCTAssertNil(settings.lastUserId)
+        XCTAssertEqual(tokens.token(for: key), "tok")
+    }
+
+    /// «Кто смотрит?» lists the new server's profiles: the old server's token is not tried on one of them.
+    func testAProfileOfAReplacedServerIsNotSentTheOldToken() async throws {
+        let profile = try anna()
+        let key = CredentialKey(serverId: Self.sid, userId: 5)
+        try await appState.connect(to: "tv-a.lan")
+        try tokens.setToken("tok", for: key)
+        StubServers.replaced()
+
+        do {
+            _ = try await appState.selectProfile(profile)
+            XCTFail("signed in with the old server's token")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+
+        XCTAssertEqual(StubServers.tokensSent, [])
+        XCTAssertEqual(appState.server?.serverId, Self.newSid)
+        XCTAssertEqual(tokens.token(for: key), "tok")
+    }
+
+    /// The server is replaced while the sign-in code is up: the token a phone approves is the new server's.
+    func testACodeApprovedByANewServerIsKeptUnderItsId() async throws {
+        try await appState.connect(to: "tv-a.lan")
+        let session = try XCTUnwrap(appState.makePairingSession())
+        StubServers.replaced()
+
+        _ = try await appState.runPairing(session) { _ in }
+
+        XCTAssertEqual(tokens.token(for: CredentialKey(serverId: Self.newSid, userId: 5)), "paired")
+        XCTAssertNil(tokens.token(for: CredentialKey(serverId: Self.sid, userId: 5)))
         XCTAssertEqual(appState.currentUser?.id, 5)
     }
 
@@ -171,6 +228,10 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
+    private func anna() throws -> Profile {
+        try JSONDecoder().decode(Profile.self, from: Data(#"{"id":5,"name":"Anna","avatar":"grad-1"}"#.utf8))
+    }
+
     private func wait(_ what: String, _ done: () -> Bool) async throws {
         for _ in 0..<200 {
             if done() { return }
@@ -207,13 +268,31 @@ private final class StubServers: URLProtocol, @unchecked Sendable {
     /// What answers before the defaults (a healthy server with one profile, `id` 5).
     static func answer(_ answer: @escaping Answer) { state.withLock { $0.answer = answer } }
 
-    /// Another device at the address: it is not this server and refuses the token.
+    /// The `Authorization` of every request since the last reset (or change of who answers).
+    static var tokensSent: [String] { requests.compactMap { $0.value(forHTTPHeaderField: "Authorization") } }
+
+    /// Another device at the address: no Antresol server, and it refuses whatever it is sent.
     static func stranger() {
         state.withLock { $0.requests = [] }
+        answer { _ in (401, #"{"error":"no"}"#) }
+    }
+
+    /// The server at the address is another one now: it names a new id, refuses the old tokens and approves a
+    /// sign-in code at once.
+    static func replaced() {
+        state.withLock { $0.requests = [] }
         answer { request in
-            request.url?.path == "/api/health"
-                ? (200, #"{"ok":true,"serverId":"ffffffffffffffffffffffffffffffff","version":"1"}"#)
-                : (401, #"{"error":"no"}"#)
+            switch request.url?.path {
+            case "/api/health": return (200, #"{"ok":true,"serverId":"ffffffffffffffffffffffffffffffff","version":"1"}"#)
+            case "/api/auth/pair/start":
+                return (200, #"{"code":"ABC234","secret":"s","url":"http://tv-a.lan:8420/pair","expiresAt":"2099-01-01T00:00:00Z","interval":1}"#)
+            case "/api/auth/pair/poll":
+                return (200, #"{"status":"approved","token":"paired","user":{"id":5,"name":"Anna","avatar":"grad-1"}}"#)
+            case "/api/me":
+                return request.value(forHTTPHeaderField: "Authorization") == "Bearer paired"
+                    ? (200, #"{"id":5,"name":"Anna","avatar":"grad-1"}"#) : (401, #"{"error":"no"}"#)
+            default: return (404, #"{"error":"not found"}"#)
+            }
         }
     }
 

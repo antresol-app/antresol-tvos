@@ -33,19 +33,19 @@ final class ProfileSwitchTests: XCTestCase {
     func testA401ElsewhereIsAnExpiredSessionOnlyWhenMeSays401() async {
         let ok = MockTransport { _ in .json(#"{"id":1,"name":"Admin","avatar":"grad-1"}"#) }
         let okClient = APIClient(baseURL: base, token: "tok", transport: ok)
-        let expiredOk = await okClient.sessionExpired(serverId: sid)
-        XCTAssertFalse(expiredOk)
+        let checkedOk = await okClient.checkSession(serverId: sid)
+        XCTAssertEqual(checkedOk, .kept)
         XCTAssertEqual(ok.requests.map(\.pathAndQuery), ["/api/me"])
         XCTAssertEqual(ok.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
 
         let gone = refusing(health: sid)
-        let expiredGone = await APIClient(baseURL: base, token: "tok", transport: gone).sessionExpired(serverId: sid)
-        XCTAssertTrue(expiredGone)
+        let checkedGone = await APIClient(baseURL: base, token: "tok", transport: gone).checkSession(serverId: sid)
+        XCTAssertEqual(checkedGone, .expired)
         XCTAssertNil(gone.requests.last?.value(forHTTPHeaderField: "Authorization"), "the server is asked who it is without the token")
 
         let busy = MockTransport { _ in .json(#"{"error":"busy"}"#, status: 503) }
-        let expiredBusy = await APIClient(baseURL: base, token: "tok", transport: busy).sessionExpired(serverId: sid)
-        XCTAssertFalse(expiredBusy)
+        let checkedBusy = await APIClient(baseURL: base, token: "tok", transport: busy).checkSession(serverId: sid)
+        XCTAssertEqual(checkedBusy, .kept)
     }
 
     private let sid = "0123456789abcdef0123456789abcdef"
@@ -59,12 +59,15 @@ final class ProfileSwitchTests: XCTestCase {
         }
     }
 
-    /// A new DHCP address: what answers there is another server, or no server, and its 401 signs nobody out.
+    /// A new DHCP address: what answers there is no server of ours, and its 401 signs nobody out. Another Antresol
+    /// server there is told apart: the app has to move to it.
     func testAStrangers401KeepsTheSession() async {
-        for stranger in [refusing(health: "ffffffffffffffffffffffffffffffff"), MockTransport { _ in .json("Unauthorized", status: 401) }] {
-            let expired = await APIClient(baseURL: base, token: "tok", transport: stranger).sessionExpired(serverId: sid)
-            XCTAssertFalse(expired)
-        }
+        let stranger = MockTransport { _ in .json("Unauthorized", status: 401) }
+        let checked = await APIClient(baseURL: base, token: "tok", transport: stranger).checkSession(serverId: sid)
+        XCTAssertEqual(checked, .kept)
+        let other = refusing(health: "ffffffffffffffffffffffffffffffff")
+        let checkedOther = await APIClient(baseURL: base, token: "tok", transport: other).checkSession(serverId: sid)
+        XCTAssertEqual(checkedOther, .anotherServer)
     }
 
     /// Before the Top Shelf sends its token over plain http the address must name the server.

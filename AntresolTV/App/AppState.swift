@@ -295,6 +295,11 @@ final class AppState {
             cancelSwitch()
             return .signedIn
         }
+        // Over plain http another server may hold the address by now: nothing of this one's is sent there.
+        if await follow(server, timeout: 15) != .same {
+            if server.serverId != self.server?.serverId { throw CancellationError() }
+            throw APIError.transport("the server at this address did not say which it is")
+        }
         let mode = signInMode
         tvSignIn.familyMembers = []
         if profile.isFamily, mode != .legacy {
@@ -509,6 +514,8 @@ final class AppState {
         }) else {
             return (result, String(localized: "The phone approved another profile. Try again.", bundle: .localized))
         }
+        // A code renewed by a new server at the address: its token is kept under its own id.
+        if let server { await follow(server) }
         do {
             try signIn(pairedToken: token, user: user)
             return (result, nil)
@@ -638,17 +645,37 @@ final class AppState {
         leaveProfile()
     }
 
+    /// Who answers at `server`'s address. When it is another Antresol server (reinstalled, a new
+    /// database, another machine), it is joined anew, as a relaunch would join it: its sign-in screen.
+    /// The old server's tokens stay stored under its id and are sent nowhere.
+    @discardableResult
+    private func follow(_ server: ServerConnection, timeout: TimeInterval = 5) async -> ServerIdentity {
+        let identity = await server.client.identity(of: server.serverId, timeout: timeout)
+        guard identity == .another,
+              let connection = try? await ServerConnection.connect(to: server.url, language: language.serverCode),
+              // nothing was changed meanwhile, and the viewer is not choosing a server
+              server.serverId == self.server?.serverId, phaseBeforeServerChange == nil
+        else { return identity }
+        adopt(connection, url: server.url)
+        phase = .needsProfile
+        return identity
+    }
+
     /// Called when any request reports `401`. That alone ends nothing: `/api/me` is asked with
     /// the same token, and only its `401`, from the address still being that server, signs the
-    /// profile out (the token was revoked).
+    /// profile out (the token was revoked). From another server it moves the app to that one.
     func handleUnauthorized() {
         guard sessionCheck == nil, let client = profileClient, let serverId = server?.serverId, shellUser != nil else { return }
         sessionCheck = Task { [weak self] in
-            let expired = await client.sessionExpired(serverId: serverId)
+            let check = await client.checkSession(serverId: serverId)
             guard let self else { return }
-            self.sessionCheck = nil
+            defer { self.sessionCheck = nil }
             // Another profile signed in meanwhile: its session is not the one checked.
-            guard expired, client === self.profileClient, let server = self.server, let user = self.shellUser else { return }
+            guard check != .kept, client === self.profileClient, let server = self.server, let user = self.shellUser else { return }
+            if check == .anotherServer {
+                await self.follow(server)
+                return
+            }
             try? self.tokens.removeToken(for: CredentialKey(serverId: server.serverId, userId: user.id))
             self.leaveProfile()
         }
