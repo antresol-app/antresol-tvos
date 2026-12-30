@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The design's segmented pill: options in a dark glass capsule, the selected one drawn
-/// as a white pill with black text. Selection changes when an option is clicked, not when
-/// it gains focus, so moving focus through the control (for example up from a grid)
-/// never reloads content by accident.
+/// The design's segmented pill: options in a dark glass capsule, the selected one on a grey
+/// fill, the focused one on a white plate with black text, so that the only white on it is
+/// focus. Selection changes when an option is clicked, not when it gains focus, so moving
+/// focus through the control (for example up from a grid) never reloads content by accident.
 struct SegmentedPill<Value: Hashable>: View {
     struct Option: Identifiable {
         let value: Value
@@ -15,8 +15,6 @@ struct SegmentedPill<Value: Hashable>: View {
     @Binding var selection: Value
     /// What the whole control is for («View»), read before its options by VoiceOver; none by default.
     var label: String?
-    /// The selected option is a grey fill, so that the only white on it is focus (a page's source switch).
-    var quiet = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -26,7 +24,7 @@ struct SegmentedPill<Value: Hashable>: View {
                 } label: {
                     Text(verbatim: option.title)
                 }
-                .buttonStyle(SegmentButtonStyle(isSelected: option.value == selection, quiet: quiet))
+                .buttonStyle(SegmentButtonStyle(isSelected: option.value == selection))
                 .accessibilityAddTraits(option.value == selection ? .isSelected : [])
             }
         }
@@ -52,17 +50,15 @@ private struct ControlLabel: ViewModifier {
 
 private struct SegmentButtonStyle: ButtonStyle {
     let isSelected: Bool
-    let quiet: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        SegmentBody(configuration: configuration, isSelected: isSelected, quiet: quiet)
+        SegmentBody(configuration: configuration, isSelected: isSelected)
     }
 }
 
 private struct SegmentBody: View {
     let configuration: ButtonStyleConfiguration
     let isSelected: Bool
-    let quiet: Bool
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
@@ -72,9 +68,7 @@ private struct SegmentBody: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, 30)
             .frame(minHeight: 60)
-            // Plain fills inside the capsule's glass (no glass on glass): white for the
-            // selected option, a lighter white for a focused unselected one; `quiet`: grey for
-            // the selected option, white for the focused one.
+            // Plain fills inside the capsule's glass (no glass on glass).
             .background(plate, in: Capsule())
             .scaleEffect(isFocused ? Theme.Motion.Focus.pill : (configuration.isPressed ? Theme.Motion.Press.control : 1))
             .focusShadow(Theme.Shadow.chip, isFocused: isFocused)
@@ -83,17 +77,12 @@ private struct SegmentBody: View {
     }
 
     private var foreground: Color {
-        if quiet && isSelected && !isFocused { return Theme.Colors.label }
-        return isSelected || isFocused ? Theme.Colors.labelInverse : Theme.Colors.label2
+        if isFocused { return Theme.Colors.labelInverse }
+        return isSelected ? Theme.Colors.label : Theme.Colors.label2
     }
 
     private var plate: Color {
-        if quiet {
-            if isFocused { return Theme.Colors.focusPlate }
-            return isSelected ? Theme.Colors.fill1 : .clear
-        }
-        if isSelected { return Theme.Colors.focusPlate }
-        return isFocused ? Theme.Colors.segmentFocusTint : .clear
+        if isFocused { return Theme.Colors.focusPlate }
+        return isSelected ? Theme.Colors.fill1 : .clear
     }
-
 }

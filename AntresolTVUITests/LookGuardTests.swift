@@ -147,6 +147,31 @@ final class LookGuardTests: XCTestCase {
         XCTAssertEqual(largeTitles(tr("Movies")), 1)
     }
 
+    /// In a segmented pill white is the focus alone: the selected segment is a grey fill until the focus is on it.
+    func testSegmentedPillSelectionIsQuieterThanFocus() throws {
+        signIn()
+        XCTAssertTrue(openSection(tr("Movies"), showing: app.buttons[tr("Recently Added")]), "no Movies: \(focusedLabel)")
+        intoPage()
+        let selected = app.buttons[tr("Recently Added")], other = app.buttons[tr("By Title")]
+        remote.press(.up)
+        waitForStillScreen(timeout: 1)
+        XCTAssertTrue(moveFocus(.right, to: other, limit: 4), "focus: \(focusedLabel)")
+        look("pill-focus-beside-selection")
+        XCTAssertGreaterThan(try plateBrightness(other), 0.85, "the focused segment is not white")
+        XCTAssertLessThan(try plateBrightness(selected), 0.6, "the selected segment looks focused")
+
+        XCTAssertTrue(moveFocus(.left, to: selected, limit: 3), "focus: \(focusedLabel)")
+        look("pill-focus-on-selection")
+        XCTAssertGreaterThan(try plateBrightness(selected), 0.85, "the focus on the selected segment is not white")
+
+        remote.press(.down)
+        waitForStillScreen()
+        look("pill-selection-alone")
+        let alone = try plateBrightness(selected)
+        XCTAssertLessThan(alone, 0.6, "the selected segment stays white without the focus")
+        XCTAssertGreaterThan(alone, try plateBrightness(other) + 0.08, "the selected segment is not marked")
+    }
+
     // MARK: helpers
 
     /// A fresh session as the mock's kid (no password), with the page of item `id` opened by its link.
@@ -213,6 +238,25 @@ final class LookGuardTests: XCTestCase {
     private func largeTitles(_ name: String) -> Int {
         app.staticTexts.matching(NSPredicate(format: "label == %@", name))
             .allElementsBoundByIndex.filter { $0.frame.height >= 60 }.count
+    }
+
+    /// How light the plate of a segment is (0 black … 1 white): one pixel of it, above its words (the plate is
+    /// 60 points tall; a point beside the words may land on a letter).
+    private func plateBrightness(_ element: XCUIElement) throws -> Double {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
+        let frame = element.frame
+        let spot = CGRect(x: (frame.midX * scale).rounded(), y: ((frame.midY - 22) * scale).rounded(), width: 1, height: 1)
+        let pixel = try XCTUnwrap(image.cropping(to: spot))
+        var rgba = [UInt8](repeating: 0, count: 4)
+        try rgba.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return (Double(rgba[0]) + Double(rgba[1]) + Double(rgba[2])) / (3 * 255)
     }
 
     private var focused: XCUIElement {

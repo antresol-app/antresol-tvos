@@ -31,8 +31,6 @@ enum Theme {
         static let focusPlate = Color.white
         /// Glass tint of the primary pill (Play) at rest: near-white, like the TV app's.
         static let glassProminentTint = Color.white.opacity(0.94)
-        /// A focused but unselected option of a segmented pill.
-        static let segmentFocusTint = Color.white.opacity(0.78)
         /// Lyric lines other than the current one, over the artwork colour.
         static let lyricInactive = Color.white.opacity(0.4)
         /// On media (artwork, video): a track, or a tile quieter than the page's fills.

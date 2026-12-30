@@ -55,8 +55,7 @@ Focus, shadow and scrim values are tokens, not literals in the views:
 - `Theme.Colors.scrim`, `scrimStrong` and `scrimHeavy` (black at 35, 55 and 75 %): the dark plate behind text over video
   or artwork. A fade over a picture is a `Theme.Gradients` preset made of them (`scrim`, `bottomScrim`, `leadingScrim`,
   `pageFade(from:)`, `sidePanelScrim`, `listScrim`, `captionScrim`, `coverWash(vivid:)`), not a black with an alpha of its own.
-- A page's source switch beside its title («Library | …», `SegmentedPill(quiet: true)`) keeps its selection a `fill1`
-  grey: the only white on it is focus.
+- A segmented pill (`SegmentedPill`) keeps its selection a `fill1` grey: the only white on it is focus.
 - `focusPlate(...)` (ListRow.swift) is the focus of every full-width row: the lit plate, the lift and the shadow.
 - `Theme.Colors.focusPlate` is the lit white of a focus (it takes `labelInverse` text); text over artwork is `label`, not
   pure white. `fill1` to `fill4` are the system fills (the web's names), `mediaFill` (0.22) and `mediaFillSubtle` (0.12) a track
