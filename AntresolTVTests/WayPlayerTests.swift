@@ -1,5 +1,7 @@
 import AVFoundation
+import AVKit
 import AntresolKit
+import SwiftUI
 import XCTest
 @testable import AntresolTV
 
@@ -96,6 +98,26 @@ extension PlayerModelTests {
         await model.stop()
     }
 
+    /// The info panel has a «Play From Beginning» of the system's own, which goes to where the stream was resumed:
+    /// for such a stream «Start Over» stands there, as in the transport bar.
+    func testTheInfoPanelOfAResumedStreamStartsOverToo() async throws {
+        let startOver = String(localized: "Start Over", bundle: .localized)
+
+        _ = try await mock("POST", "/mock/resume-hls/20")
+        let resumed = try await showPlayer()
+        try await wait("«Start Over» in the info panel") { resumed.player.infoViewActions.map(\.title) == [startOver] }
+        XCTAssertTrue(resumed.player.transportBarCustomMenuItems.contains { $0.title == startOver })
+        resumed.window.rootViewController = nil
+
+        _ = try await mock("POST", "/mock/reset")
+        let whole = try await showPlayer()
+        try await wait("the stream") { whole.player.player?.timeControlStatus == .playing }
+        XCTAssertFalse(whole.player.transportBarCustomMenuItems.contains { $0.title == startOver })
+        XCTAssertFalse(whole.player.infoViewActions.isEmpty, "the system's own action is gone")
+        XCTAssertFalse(whole.player.infoViewActions.contains { $0.title == startOver })
+        whole.window.rootViewController = nil
+    }
+
     // MARK: - Picks made while a stream loads
 
     func testTheLastQualityPickedWhileAStreamLoadsWins() async throws {
@@ -188,6 +210,29 @@ extension PlayerModelTests {
             !model.isSwitching && model.player.currentItem !== old && model.player.currentItem?.status == .readyToPlay
                 && model.player.timeControlStatus == .playing
         }
+    }
+
+    /// The input player's stream in the app's own player screen, on a window: what its `AVPlayerViewController` got.
+    private func showPlayer() async throws -> (window: UIWindow, player: AVPlayerViewController) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WayPlayerView(request: wayRequest(.input(Self.input)))
+            .environment(appState)
+            .environment(AddonWays())
+            .environment(coordinator))
+        window.makeKeyAndVisible()
+        var found: AVPlayerViewController?
+        func search(_ controller: UIViewController) {
+            if let player = controller as? AVPlayerViewController { found = player }
+            controller.children.forEach(search)
+        }
+        try await wait("the player") {
+            window.rootViewController.map(search)
+            return found != nil
+        }
+        let player = try XCTUnwrap(found)
+        player.player?.isMuted = true
+        return (window, player)
     }
 
     /// The bodies of the requests the mock has had at `path`, the latest last.

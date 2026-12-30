@@ -1038,8 +1038,7 @@ final class RuntimeTests: XCTestCase {
     }
 
     /// An addon's stream resumed in the middle (the mock's `/mock/resume-hls`) begins where it was resumed:
-    /// «Start Over» in the transport bar plays it from the beginning, and is gone then. The info panel's own
-    /// «Play From Beginning», which would only go back to where it was resumed, is «Start Over» too until then.
+    /// «Start Over» in the transport bar plays it from the beginning, and is gone then.
     func testAddonStreamStartsOver() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["ANTRESOL_MOCK_ADDONS"] != nil,
                           "needs scripts/mock-server.py --addons and ANTRESOL_MOCK_ADDONS")
@@ -1060,16 +1059,11 @@ final class RuntimeTests: XCTestCase {
                       "the resumed stream was not requested")
         waitForStillScreen(timeout: 4)
         remote.press(.playPause)
-        // the transport bar's button is a cell; the info panel's action is a button, there before the panel is opened
-        let labelled = NSPredicate(format: "label == %@", tr("Start Over"))
-        let startOver = app.cells.matching(labelled).firstMatch
+        // The transport bar's button is a cell. In Russian the movie page's «Restart» under the player is «Сначала» too, a button.
+        let startOver = app.cells.matching(NSPredicate(format: "label == %@", tr("Start Over"))).firstMatch
         XCTAssertTrue(startOver.waitForExistence(timeout: 10), "no «\(tr("Start Over"))» in the transport bar")
         waitForStillScreen(timeout: 3)
         snapshot("rt-69-start-over")
-        // In Russian the system's own action reads «Сначала» as well, so only English tells them apart.
-        if language == "en" {
-            XCTAssertTrue(app.buttons.matching(labelled).firstMatch.exists, "the info panel still goes back to where the stream was resumed")
-        }
         remote.press(.up)
         waitForStillScreen(timeout: 1)
         for direction in [XCUIRemote.Button.left, .right] {
@@ -1088,9 +1082,6 @@ final class RuntimeTests: XCTestCase {
         remote.press(.playPause)
         waitForStillScreen(timeout: 1)
         XCTAssertFalse(startOver.exists, "«Start Over» stays at the beginning")
-        if language == "en" {
-            XCTAssertFalse(app.buttons.matching(labelled).firstMatch.exists, "the info panel did not get its own action back")
-        }
         snapshot("rt-69c-from-the-beginning")
     }
 
