@@ -82,6 +82,7 @@ final class LookGuardTests: XCTestCase {
         XCTAssertEqual(largeTitles(tr("Music")), 0, "Music names itself under the sidebar's chip")
         openPane("Playlists")
         look("playlists")
+        restoreListenNow()
 
         XCTAssertTrue(openSection(tr("Search"), showing: app.searchFields.firstMatch), "no Search: \(focusedLabel)")
         waitForStillScreen()
@@ -107,6 +108,12 @@ final class LookGuardTests: XCTestCase {
         look("playlist")
         XCTAssertTrue(app.buttons[tr("Listen")].exists, "the playlist's main button does not say «\(tr("Listen"))»")
         assertInsideMargins([tr("Shuffle"), tr("Rename"), tr("Delete")])
+        remote.press(.menu)
+        waitForStillScreen()
+        // from the sample playlist's card up to «New Playlist», then on to the pill
+        remote.press(.up)
+        waitForStillScreen(timeout: 1)
+        restoreListenNow()
     }
 
     /// A show's page: its episodes.
@@ -184,6 +191,12 @@ final class LookGuardTests: XCTestCase {
         XCTAssertTrue(moveFocus(.left, to: pane, limit: 7) || moveFocus(.right, to: pane, limit: 7), "focus: \(focusedLabel)")
         remote.press(.select)
         waitForStillScreen()
+    }
+
+    /// The app remembers Music's pane, and other tests of the run start from «Listen Now».
+    private func restoreListenNow() {
+        openPane("Listen Now")
+        XCTAssertTrue(app.buttons[tr("Shuffle All")].waitForExistence(timeout: 10), "«Listen Now» is not back: \(focusedLabel)")
     }
 
     private func assertInsideMargins(_ labels: [String], file: StaticString = #filePath, line: UInt = #line) {
