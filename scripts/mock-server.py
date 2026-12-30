@@ -50,6 +50,7 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
                                    starts where it was asked for
     POST /mock/fail-input-info     the next `GET /api/play/input/{id}` answers 503, once
     POST /mock/fail-subtitles      a library file's subtitles (`/api/subs/…`) answer 404
+    POST /mock/fail-play           the next `POST /api/play/<id>` answers 503, once (after `slow-play`'s wait)
 
 «Отдельная история на этом устройстве»: `GET`/`POST /api/me/managed` and
 `PUT /api/me/devices/current/history` answer as the server does on both ports, kept per port for
@@ -1668,6 +1669,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
         elif method == "GET" and getattr(server, "fail_subtitles", False) and path.startswith("/api/subs/"):
             self.send(404, b"", "text/vtt")
+        elif method == "POST" and getattr(server, "fail_play", False) and re.fullmatch(r"/api/play/\d+", path):
+            server.fail_play = False
+            self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
         else:
             return False
         return True
@@ -1696,7 +1700,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.stall_provider = 0
                     server.broken_tracks, server.bad_originals, server.silent_tracks = set(), set(), set()
                     server.slow_play, server.play_hls = 0, False
-                    server.fail_input_info, server.fail_subtitles = False, False
+                    server.fail_input_info, server.fail_subtitles, server.fail_play = False, False, False
                     server.request_state = new_request_state()
                     server.family_state = new_family_state()
                     server.sendto = None
@@ -1752,7 +1756,7 @@ class Handler(BaseHTTPRequestHandler):
                     name = hook.replace("-", "_") + "s"
                     setattr(server, name, getattr(server, name, set()) | {int(number)})
                     payload = b"{}"
-                elif method == "POST" and path in ("/mock/play-hls", "/mock/fail-input-info", "/mock/fail-subtitles"):
+                elif method == "POST" and path in ("/mock/play-hls", "/mock/fail-input-info", "/mock/fail-subtitles", "/mock/fail-play"):
                     setattr(server, path.rsplit("/", 1)[1].replace("-", "_"), True)
                     payload = b"{}"
                 elif method == "POST" and re.fullmatch(r"/mock/(slow-run|stall-provider|slow-play|resume-hls)/\d+", path):

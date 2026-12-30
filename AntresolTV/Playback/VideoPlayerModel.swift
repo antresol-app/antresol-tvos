@@ -648,8 +648,9 @@ final class VideoPlayerModel {
         guard !isReloading else { return }
         isReloading = true
         playPressed = nil
+        let asked = streamGeneration
         Task {
-            let generation = await runReloads()
+            let generation = await runReloads(for: asked)
             isReloading = false
             // another file opened meanwhile looks after its own spinner
             if generation == streamGeneration { isSwitching = false }
@@ -658,12 +659,13 @@ final class VideoPlayerModel {
 
     /// Replaces the stream (§5.4: the server drops the old HLS session) until nothing more is asked
     /// for. Returns the generation it last worked for.
-    private func runReloads() async -> Int {
-        var generation = streamGeneration
+    private func runReloads(for asked: Int) async -> Int {
+        var generation = asked
         while !isStopped, !isSuspended, state == .playing, let session {
-            generation = streamGeneration
             if pendingOptions == options { pendingOptions = nil }
             guard pendingOptions != nil || pendingRestart != nil else { break }
+            // only where there is work: another file's spinner is not this loop's to end
+            generation = streamGeneration
             let wanted = pendingOptions ?? options
             let position = wantedPosition ?? currentFilePosition ?? requestedPosition
             do {
@@ -698,10 +700,13 @@ final class VideoPlayerModel {
                     fail(error)
                     break
                 }
-                pendingOptions = nil
+                // Only the failed pick is undone: one made while it was asked for is asked for next.
+                pendingOptions = pendingOptions?.dropping(wanted, keeping: options)
+                if pendingOptions == options { pendingOptions = nil }
                 if let message = appState?.message(for: error) { timedNotice.show(message) }
                 // The old stream stays: a seek made meanwhile is done in it, or asks for one that reaches it.
-                if pendingRestart == nil, let seek = wantedPosition, let source {
+                // With another pick to ask for, the new stream stands there.
+                if pendingOptions == nil, pendingRestart == nil, let seek = wantedPosition, let source {
                     if source.canSeekInPlayer(toFilePosition: seek) {
                         wantedPosition = nil
                         player.seek(to: CMTime(seconds: source.playerTime(filePosition: seek), preferredTimescale: 600),

@@ -17,6 +17,21 @@ public struct PlaybackOptions: Hashable, Sendable {
         self.burnSubtitle = burnSubtitle
         self.enhanceDialogue = enhanceDialogue
     }
+
+    /// These options once `failed` (asked for, not got) is given up for `kept` (what plays): what was
+    /// picked since `failed` was asked for stays, the rest is `kept`'s again.
+    public func dropping(_ failed: PlaybackOptions, keeping kept: PlaybackOptions) -> PlaybackOptions {
+        var result = self
+        if quality == failed.quality { result.quality = kept.quality }
+        // a track is its index and, for a file beside the video, its id
+        if audioIndex == failed.audioIndex, audioSrc == failed.audioSrc {
+            result.audioIndex = kept.audioIndex
+            result.audioSrc = kept.audioSrc
+        }
+        if burnSubtitle == failed.burnSubtitle { result.burnSubtitle = kept.burnSubtitle }
+        if enhanceDialogue == failed.enhanceDialogue { result.enhanceDialogue = kept.enhanceDialogue }
+        return result
+    }
 }
 
 /// What the player should load, plus the mapping between player and file time.

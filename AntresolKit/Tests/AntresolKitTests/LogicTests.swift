@@ -51,6 +51,23 @@ final class URLBuilderTests: XCTestCase {
 }
 
 final class PlaybackLogicTests: XCTestCase {
+    func testAFailedPickIsGivenUpAndALaterOneStays() {
+        let kept = PlaybackOptions(audioIndex: 1, enhanceDialogue: "auto")
+        let failed = PlaybackOptions(quality: .p720, audioIndex: 1, enhanceDialogue: "auto")
+        XCTAssertEqual(failed.dropping(failed, keeping: kept), kept)
+        var later = failed
+        later.audioIndex = 2000
+        later.audioSrc = "voice"
+        XCTAssertEqual(later.dropping(failed, keeping: kept),
+                       PlaybackOptions(audioIndex: 2000, audioSrc: "voice", enhanceDialogue: "auto"))
+        later = failed
+        later.quality = .p480
+        later.burnSubtitle = 3
+        later.enhanceDialogue = "on"
+        XCTAssertEqual(later.dropping(failed, keeping: kept),
+                       PlaybackOptions(quality: .p480, audioIndex: 1, burnSubtitle: 3, enhanceDialogue: "on"))
+    }
+
     func testPlaybackSourceTimeline() throws {
         let hls = try Samples.decode(PlayResponse.self, "play-transcode-quality.json")
         let source = PlaybackSource(response: hls, url: URL(string: "http://x/a.m3u8")!)

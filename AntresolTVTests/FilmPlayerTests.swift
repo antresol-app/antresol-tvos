@@ -60,6 +60,40 @@ extension PlayerModelTests {
         XCTAssertEqual(Double(saved.last ?? 0), 40_000, accuracy: 3_000, "saved: \(saved)")
     }
 
+    func testAPickMadeWhileAFailingOneIsAskedForIsAskedForNext() async throws {
+        let model = try await startFilm()
+        _ = try await mock("POST", "/mock/slow-play/2")
+        _ = try await mock("POST", "/mock/fail-play")
+        let asked = try await playBodies().count
+        model.selectQuality(.p720)
+        try await wait("the request that fails") { try await playBodies().count > asked }
+        model.selectAudio(2)
+        try await wait("the request for the audio") { try await playBodies().count > asked + 1 && !model.isSwitching }
+        let last = try await playBodies().last
+        XCTAssertEqual(last?["audioIndex"] as? Int, 2)
+        XCTAssertNotEqual(last?["quality"] as? String, "720", "the failed pick was asked for again")
+        await model.stop()
+    }
+
+    func testNextEpisodeDuringAReloadKeepsTheSpinnerUntilItPlays() async throws {
+        let model = VideoPlayerModel(request: .init(card: Card(id: 4, kind: .episode, title: "Episode"), start: .beginning))
+        model.player.isMuted = true
+        await model.start(appState: appState, coordinator: coordinator)
+        try await wait("the next episode's offer") { model.player.currentItem?.nextContentProposal != nil }
+        _ = try await mock("POST", "/mock/slow-play/2")
+        let asked = try await playBodies().count
+        model.selectQuality(.p720)
+        try await wait("the request for the new stream") { try await playBodies().count > asked }
+        // the next episode's stream is still on its way when the old request is answered
+        _ = try await mock("POST", "/mock/slow-play/6")
+        let old = model.player.currentItem
+        model.acceptUpNext()
+        try await wait("the spinner to go") { !model.isSwitching }
+        XCTAssertNotNil(model.player.currentItem, "the spinner went with nothing loaded")
+        XCTAssertFalse(model.player.currentItem === old)
+        await model.stop()
+    }
+
     func testAFailedSubtitleNoticeGoesAway() async throws {
         _ = try await mock("POST", "/mock/fail-subtitles")
         let model = try await startFilm()
