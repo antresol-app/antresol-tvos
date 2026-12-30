@@ -267,8 +267,8 @@ private struct LiveBanner: View {
                 .padding(.vertical, 32)
                 .padding(.horizontal, 40)
                 // A dark backing keeps the glass legible over a bright, saturated picture.
-                .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous))
-                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 12, style: .continuous), highlighted: false, interactive: false)
+                .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.overlayPanel, style: .continuous))
+                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.overlayPanel, style: .continuous), highlighted: false, interactive: false)
                 .padding(.horizontal, Theme.Layout.margin)
                 .padding(.bottom, 60)
             }
@@ -496,8 +496,8 @@ private struct TrackMenu: View {
         }
         .padding(24)
         .frame(width: 720, alignment: .leading)
-        .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 8, style: .continuous))
-        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.sheet + 8, style: .continuous), highlighted: false, interactive: false)
+        .background(Theme.Colors.scrim, in: RoundedRectangle(cornerRadius: Theme.Radius.overlayMenu, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.overlayMenu, style: .continuous), highlighted: false, interactive: false)
         .focusSection()
         .defaultFocus($focused, selected)
         // Keyed on the opening, not on the list's appearance: a list opened again while

@@ -32,10 +32,12 @@ final class SourceGuardTests: XCTestCase {
     /// Corner radii are tokens (`Theme.Radius`): no sums of them and no numbers of a view's own.
     func testViewsTakeTheirRadiiFromTheTheme() throws {
         var own: [String] = []
-        for folder in ["AntresolTV/Views", "AntresolTV/Design"] {
+        for folder in ["AntresolTV/Views", "AntresolTV/Design", "AntresolTV/Playback"] {
             for file in try files(folder, ["swift"]) where file.name != "Theme.swift" {
                 for (number, line) in file.lines.enumerated()
-                where line.firstMatch(of: #/Radius\.\w+\s*[-+*\/]|cornerRadius:\s*[1-9]|[Rr]adius(: CGFloat)? = [1-9]/#) != nil {
+                // a shadow's blur is not a corner
+                where !line.contains("shadowBlurRadius")
+                    && line.firstMatch(of: #/Radius\.\w+\s*[-+*\/]|cornerRadius:\s*[1-9]|[Rr]adius(: CGFloat)? = [1-9]/#) != nil {
                     own.append("\(file.name):\(number + 1) \(line.trimmingCharacters(in: .whitespaces))")
                 }
             }
