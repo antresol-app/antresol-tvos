@@ -153,6 +153,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
             container.addSubview(overlay)
         }
         context.coordinator.subtitleView = overlay
+        context.coordinator.systemInfoActions = controller.infoViewActions
         context.coordinator.offerUp.install(on: controller.view)
         return controller
     }
@@ -172,9 +173,10 @@ private struct WayPlayerController: UIViewControllerRepresentable {
         if context.coordinator.menu != menu {
             context.coordinator.menu = menu
             controller.transportBarCustomMenuItems = menuItems()
-            // The info panel's own «Play From Beginning» (nil keeps it) goes to where the player's item starts: for a
-            // stream resumed in the middle that is not the film's beginning, so «Start Over» stands there too.
-            controller.infoViewActions = canStartOver ? [startOverAction()] : nil
+            // The info panel's own «From Beginning» goes to where the player's item starts: for a stream resumed in
+            // the middle that is not the film's beginning, so «Start Over» stands there too. The system's one is put
+            // back by hand: assigning nil leaves the panel with no action.
+            controller.infoViewActions = canStartOver ? [startOverAction()] : context.coordinator.systemInfoActions
         }
     }
 
@@ -254,6 +256,7 @@ private struct WayPlayerController: UIViewControllerRepresentable {
 
         var subtitleView: SubtitleOverlayView?
         var menu: MenuState?
+        var systemInfoActions: [UIAction] = []
         let offerUp = OfferUpTrigger()
     }
 }

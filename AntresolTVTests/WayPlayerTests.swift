@@ -98,8 +98,8 @@ extension PlayerModelTests {
         await model.stop()
     }
 
-    /// The info panel has a «Play From Beginning» of the system's own, which goes to where the stream was resumed:
-    /// for such a stream «Start Over» stands there, as in the transport bar.
+    /// The info panel has a «From Beginning» of the system's own, which goes to where the stream was resumed: for such
+    /// a stream «Start Over» stands there, as in the transport bar, and the system's one comes back after it.
     func testTheInfoPanelOfAResumedStreamStartsOverToo() async throws {
         let startOver = String(localized: "Start Over", bundle: .localized)
 
@@ -107,6 +107,14 @@ extension PlayerModelTests {
         let resumed = try await showPlayer()
         try await wait("«Start Over» in the info panel") { resumed.player.infoViewActions.map(\.title) == [startOver] }
         XCTAssertTrue(resumed.player.transportBarCustomMenuItems.contains { $0.title == startOver })
+        try XCTUnwrap(resumed.player.infoViewActions.first).performWithSender(nil, target: nil)
+        try await wait("the system's own action back") {
+            let titles = resumed.player.infoViewActions.map(\.title)
+            return !titles.isEmpty && !titles.contains(startOver)
+        }
+        XCTAssertFalse(resumed.player.transportBarCustomMenuItems.contains { $0.title == startOver })
+        let asked = try await bodies("POST", "/api/play/input/\(Self.input)")
+        XCTAssertEqual(asked.last?["startSec"] as? Double, 0, "chosen there, it did not start from the beginning")
         resumed.window.rootViewController = nil
 
         _ = try await mock("POST", "/mock/reset")
