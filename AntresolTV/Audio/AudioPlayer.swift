@@ -92,6 +92,8 @@ final class AudioPlayer {
     /// The stream stopped coming inside the song and was let go: «play» goes on from the same place. It stays so
     /// until the song opens again (or another play starts).
     @ObservationIgnored private var isInterrupted = false
+    /// The song on screen has been heard since it was started (a seek or a retry of its stream keeps this).
+    @ObservationIgnored private var wasHeard = false
     @ObservationIgnored private var stallWatch: Task<Void, Never>?
     /// How long a song may wait for data before it is given up (a short drop mends itself well within it).
     @ObservationIgnored var stallTimeout: Duration = .seconds(30)
@@ -579,10 +581,7 @@ final class AudioPlayer {
         guard let info = loaded[id] else { return }
         switch playerItem.status {
         case .readyToPlay:
-            if playerItem === player.currentItem {
-                consecutiveFailures = 0
-                isInterrupted = false
-            }
+            if playerItem === player.currentItem { isInterrupted = false }
             if playerItem === player.currentItem, let seek = pendingSeek {
                 pendingSeek = nil
                 let entry = queue.current.flatMap { $0.id == info.entryId ? $0 : nil }
@@ -694,13 +693,26 @@ final class AudioPlayer {
             guard !Task.isCancelled, let self else { return }
             self.stallWatch = nil
             guard self.player.currentItem === item, self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
-            self.stalled()
+            self.waitedTooLong(for: item)
         }
     }
 
     private func cancelStallWatch() {
         stallWatch?.cancel()
         stallWatch = nil
+    }
+
+    /// The stall watch ran out. A song that was heard, or has data to play, keeps its place (`stalled`). One that
+    /// gave nothing at all since it was started is passed like a failed one, so it does not hold the queue.
+    private func waitedTooLong(for item: AVPlayerItem) {
+        let hasData = item.loadedTimeRanges.contains { $0.timeRangeValue.duration.seconds > 0 }
+        guard !wasHeard, !hasData, !isInterrupted, let index = queue.currentIndex,
+              let next = queue.nextIndex, next != index else { return stalled() }
+        consecutiveFailures += 1
+        guard consecutiveFailures < min(queue.count, Self.maxConsecutiveFailures) else { return stalled() }
+        showNotice(String(localized: "Couldn’t play “\(queue.items[index].element.title)”.", bundle: .localized))
+        emptyPlayer()
+        start(entryAt: next, keepingWish: true)
     }
 
     /// The song waited for data too long (a cut connection, a silent server): the player says so and rests.
@@ -719,6 +731,10 @@ final class AudioPlayer {
         let time = player.currentTime().seconds
         guard time.isFinite else { return }
         position = info.offset + time
+        if player.timeControlStatus == .playing, time > 0.5 {
+            wasHeard = true
+            consecutiveFailures = 0
+        }
         if isPlaying, var tracker = scrobble {
             if tracker.advance(to: position) {
                 recordPlay(trackId: tracker.trackId)
@@ -731,6 +747,7 @@ final class AudioPlayer {
     private func startedItem(_ entry: PlayQueue<Item>.Entry) {
         let track = entry.element.track
         scrobble = ScrobbleTracker(trackId: track.id, durationMs: track.durationMs)
+        wasHeard = false
         nowPlaying.update()
     }
 

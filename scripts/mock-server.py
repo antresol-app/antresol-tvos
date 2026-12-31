@@ -45,6 +45,7 @@ The second port also keeps what it was asked, for the UI tests (never on the mai
     POST /mock/broken-track/<id>   the song <id> answers 500, whatever is asked for
     POST /mock/bad-original/<id>   the song <id> as it is is not audio; with `format=aac` it is
     POST /mock/silent-track/<id>   the song <id> is a transcode that sends its first seconds and then nothing
+    POST /mock/mute-track/<id>     the song <id> is a transcode that sends its headers and then nothing
     POST /mock/slow-play/<seconds>  `POST /api/play/<id>` answers that much later
     POST /mock/play-hls            a library file plays as a growing HLS stream (`/api/hls/mockinput/…`) that
                                    starts where it was asked for
@@ -1664,6 +1665,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, b"not audio at all" * 200, "audio/mp4")
         elif method == "GET" and track and int(track.group(1)) in getattr(server, "silent_tracks", ()):
             self.send_silent()
+        elif method == "GET" and track and int(track.group(1)) in getattr(server, "mute_tracks", ()):
+            self.send_silent(head=0)
         elif method == "GET" and getattr(server, "fail_input_info", False) and re.fullmatch(r"/api/play/input/[0-9a-f]+", path):
             server.fail_input_info = False
             self.send(503, json.dumps({"error": "Server is busy"}).encode(), "application/json")
@@ -1699,6 +1702,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.resume_hls = 0
                     server.stall_provider = 0
                     server.broken_tracks, server.bad_originals, server.silent_tracks = set(), set(), set()
+                    server.mute_tracks = set()
                     server.slow_play, server.play_hls = 0, False
                     server.fail_input_info, server.fail_subtitles, server.fail_play = False, False, False
                     server.request_state = new_request_state()
@@ -1751,7 +1755,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "POST" and path == "/mock/external-audio":
                     server.channels["externalAudio"] = True
                     payload = b"{}"
-                elif method == "POST" and re.fullmatch(r"/mock/(broken-track|bad-original|silent-track)/\d+", path):
+                elif method == "POST" and re.fullmatch(r"/mock/(broken-track|bad-original|silent-track|mute-track)/\d+", path):
                     hook, number = path.split("/")[2:4]
                     name = hook.replace("-", "_") + "s"
                     setattr(server, name, getattr(server, name, set()) | {int(number)})
@@ -1930,8 +1934,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
-    def send_silent(self):
-        """The head of a transcoded song, then silence on an open connection."""
+    def send_silent(self, head=25_000):
+        """The first `head` bytes of a transcoded song, then silence on an open connection."""
         self.send_response(200)
         self.send_header("Content-Type", "audio/aac")
         self.send_header("Accept-Ranges", "none")
@@ -1940,7 +1944,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         try:
-            self.wfile.write(TRANSCODED.read_bytes()[:25_000])
+            self.wfile.write(TRANSCODED.read_bytes()[:head])
             self.wfile.flush()
             # until the client leaves
             select.select([self.connection], [], [], 120)

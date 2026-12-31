@@ -90,12 +90,12 @@ extension PlayerModelTests {
     func testAnOriginalFileThatDoesNotOpenAfterAStallKeepsThePlace() async throws {
         let audio = try music()
         defer { audio.shutdown() }
-        // given up at once, before it has opened
+        // given up at once, before it has opened; the last song, so the queue has nothing to go on to
         audio.stallTimeout = .milliseconds(1)
-        audio.play(tracks: songs(40, 41))
+        audio.play(tracks: songs(39, 40), startAt: 1)
         try await wait("the stall") { audio.notice != nil && !audio.isPlaying && audio.player.currentItem == nil }
         audio.stallTimeout = .seconds(30)
-        for id in 40...41 { _ = try await mock("POST", "/mock/broken-track/\(id)") }
+        _ = try await mock("POST", "/mock/broken-track/40")
 
         audio.seek(to: 8)
         try await wait("both tries") { try await queries(of: 40).contains { $0.contains("format=aac") } }
@@ -132,6 +132,29 @@ extension PlayerModelTests {
         _ = try await mock("POST", "/mock/reset")
         audio.togglePlayPause()
         try await wait("the song to go on") { audio.isPlaying && audio.position > at + 1 }
+    }
+
+    /// A song that never fails and never plays is passed like a failed one.
+    func testASongThatNeverStartsComingIsSkipped() async throws {
+        _ = try await mock("POST", "/mock/mute-track/30")
+        let audio = try music()
+        defer { audio.shutdown() }
+        audio.stallTimeout = .seconds(3)
+        audio.play(tracks: songs(30, 31))
+        try await playing(audio, 31)
+    }
+
+    func testSongsThatNeverStartComingStopTheMusic() async throws {
+        for id in 30...33 { _ = try await mock("POST", "/mock/mute-track/\(id)") }
+        let audio = try music()
+        defer { audio.shutdown() }
+        audio.stallTimeout = .seconds(3)
+        audio.play(tracks: songs(30, 31, 32, 33))
+        try await wait("the music to stop at the third") {
+            audio.currentTrack?.id == 32 && !audio.isPlaying && !audio.isBuffering && audio.notice != nil && audio.player.currentItem == nil
+        }
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertEqual(audio.currentTrack?.id, 32)
     }
 
     func testTheEndOfTheQueueRestsAndGoesOnFromThere() async throws {
