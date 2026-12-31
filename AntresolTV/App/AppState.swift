@@ -650,13 +650,13 @@ final class AppState {
     /// The old server's tokens stay stored under its id and are sent nowhere.
     @discardableResult
     private func follow(_ server: ServerConnection, timeout: TimeInterval = 5) async -> ServerIdentity {
-        let identity = await server.client.identity(of: server.serverId, timeout: timeout)
-        guard identity == .another,
-              let connection = try? await ServerConnection.connect(to: server.url, language: language.serverCode),
-              // nothing was changed meanwhile, and the viewer is not choosing a server
-              server.serverId == self.server?.serverId, phaseBeforeServerChange == nil
+        let (identity, health) = await server.client.identify(server.serverId, timeout: timeout)
+        guard identity == .another, let health,
+              // the connection asked about is still the current one (not the same server joined at another
+              // address meanwhile), and the viewer is not choosing a server
+              server.client === self.server?.client, phaseBeforeServerChange == nil
         else { return identity }
-        adopt(connection, url: server.url)
+        adopt(ServerConnection(url: server.url, language: language.serverCode, health: health), url: server.url)
         phase = .needsProfile
         return identity
     }
@@ -945,6 +945,17 @@ struct ServerConnection {
     let serverId: String
     let version: String
 
+    init(client: APIClient, health: ServerHealth) {
+        self.client = client
+        serverId = health.serverId
+        version = health.version
+    }
+
+    /// The server at `url` that has already answered `health`.
+    init(url: URL, language: String, health: ServerHealth) {
+        self.init(client: APIClient(baseURL: url, language: language), health: health)
+    }
+
     var url: URL { client.baseURL }
 
     /// "host:port" for display.
@@ -957,7 +968,6 @@ struct ServerConnection {
 
     static func connect(to url: URL, language: String) async throws -> ServerConnection {
         let client = APIClient(baseURL: url, language: language)
-        let health = try await client.health()
-        return ServerConnection(client: client, serverId: health.serverId, version: health.version)
+        return ServerConnection(client: client, health: try await client.health())
     }
 }

@@ -90,16 +90,22 @@ public final class APIClient: Sendable {
     /// http `/api/health`, asked without the token, must name that server. This is against
     /// accidents (another device took the address), not an impostor: the id is no secret.
     public func identity(of serverId: String?, timeout: TimeInterval = 5) async -> ServerIdentity {
-        if baseURL.scheme?.lowercased() == "https" { return .same }
-        guard let serverId, !serverId.isEmpty else { return .unknown }
+        await identify(serverId, timeout: timeout).identity
+    }
+
+    /// `identity`, with the health answer it was read from (nil when nothing was asked or understood): a move to
+    /// another server is made on that one answer, without asking again.
+    public func identify(_ serverId: String?, timeout: TimeInterval = 5) async -> (identity: ServerIdentity, health: ServerHealth?) {
+        if baseURL.scheme?.lowercased() == "https" { return (.same, nil) }
+        guard let serverId, !serverId.isEmpty else { return (.unknown, nil) }
         let anonymous = APIClient(baseURL: baseURL, language: language, transport: transport)
-        guard var request = try? anonymous.makeRequest(.get, "/api/health") else { return .unknown }
+        guard var request = try? anonymous.makeRequest(.get, "/api/health") else { return (.unknown, nil) }
         request.timeoutInterval = timeout
         guard let (data, _) = try? await anonymous.perform(request),
               let health = try? Self.decoder.decode(ServerHealth.self, from: data),
               !health.serverId.isEmpty
-        else { return .unknown }
-        return health.serverId.lowercased() == serverId.lowercased() ? .same : .another
+        else { return (.unknown, nil) }
+        return (health.serverId.lowercased() == serverId.lowercased() ? .same : .another, health)
     }
 
     /// Whether this address may still be taken for server `serverId` (`identity`).

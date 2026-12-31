@@ -154,6 +154,29 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(StubServers.tokensSent, [])
         XCTAssertEqual(appState.server?.serverId, Self.newSid)
         XCTAssertEqual(tokens.token(for: key), "tok")
+        // the answer that told of the new server is the one it is joined on
+        XCTAssertEqual(StubServers.requests.filter { $0.url?.path == "/api/health" }.count, 1)
+    }
+
+    /// The answer about a replaced server comes after the viewer joined it at another address: that address stays.
+    func testACheckAnsweredAfterTheAddressWasChangedMovesNothingBack() async throws {
+        let profile = try anna()
+        try await appState.connect(to: "tv-a.lan")
+        StubServers.answer { request in
+            request.url?.host == "tv-a.lan" && request.url?.path == "/api/health"
+                ? (200, #"{"ok":true,"serverId":"ffffffffffffffffffffffffffffffff","version":"1"}"#) : nil
+        }
+        StubServers.hold("tv-a.lan")
+        let asked = StubServers.requests.count
+        let pick = Task { try await appState.selectProfile(profile) }
+        try await wait("the check") { StubServers.requests.count > asked }
+        try await appState.connect(to: "tv-b.lan")
+        StubServers.releaseAll()
+        _ = await pick.result
+
+        XCTAssertEqual(appState.server?.url.host, "tv-b.lan")
+        XCTAssertEqual(appState.server?.serverId, Self.sid)
+        XCTAssertEqual(settings.serverURL?.host, "tv-b.lan")
     }
 
     /// The server is replaced while the sign-in code is up: the token a phone approves is the new server's.
