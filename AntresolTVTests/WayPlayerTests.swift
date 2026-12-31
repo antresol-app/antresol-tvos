@@ -222,9 +222,14 @@ extension PlayerModelTests {
 
     /// The input player's stream in the app's own player screen, on a window: what its `AVPlayerViewController` got.
     private func showPlayer() async throws -> (window: UIWindow, player: AVPlayerViewController) {
+        try await show(WayPlayerView(request: wayRequest(.input(Self.input))))
+    }
+
+    /// `screen` on a window, and the `AVPlayerViewController` it comes to.
+    func show(_ screen: some View) async throws -> (window: UIWindow, player: AVPlayerViewController) {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: WayPlayerView(request: wayRequest(.input(Self.input)))
+        window.rootViewController = UIHostingController(rootView: screen
             .environment(appState)
             .environment(AddonWays())
             .environment(coordinator))

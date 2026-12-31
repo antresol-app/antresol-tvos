@@ -146,6 +146,9 @@ final class VideoPlayerModel {
         self.asksOwnMark = request.asksOwnMark
     }
 
+    /// The player's 0 is not the film's: a stream resumed in the middle, as HLS the server cannot give whole.
+    var canStartOver: Bool { state == .playing && (source?.timelineOffset ?? 0) > 0 }
+
     // MARK: - Lifecycle
 
     func start(appState: AppState, coordinator: PlaybackCoordinator) async {
@@ -725,6 +728,12 @@ final class VideoPlayerModel {
         pendingOptions = nil
         pendingRestart = nil
         wantedPosition = nil
+    }
+
+    /// «Start Over»: the film from its beginning, playing, as a seek there that the stream on screen cannot make.
+    func startOver() {
+        guard canStartOver else { return }
+        restart(reason: nil, at: 0, play: true)
     }
 
     /// Decides where a transport-bar seek goes. A growing (EVENT) playlist only covers

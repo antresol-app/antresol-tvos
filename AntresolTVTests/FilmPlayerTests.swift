@@ -1,5 +1,6 @@
-import AVFoundation
+import AVKit
 import AntresolKit
+import SwiftUI
 import XCTest
 @testable import AntresolTV
 
@@ -103,6 +104,33 @@ extension PlayerModelTests {
         try await wait("the notice to go", seconds: 12) { model.notice == nil }
         model.selectSubtitle(nil)
         await model.stop()
+    }
+
+    // MARK: - From the beginning
+
+    /// The system's «From Beginning» goes to where the player's item starts: a film resumed in a stream the server is
+    /// still making starts there, so the app's «Start Over», from the film's beginning, stands in its place.
+    func testTheInfoPanelOfAResumedFilmStartsOverFromTheFilmsBeginning() async throws {
+        let startOver = String(localized: "Start Over", bundle: .localized)
+        _ = try await mock("POST", "/mock/play-hls")
+        let request = PlaybackCoordinator.Request(card: Card(id: 19, kind: .movie, title: "Sample Film"), start: .at(20))
+        let shown = try await show(VideoPlayerView(request: request))
+        try await wait("«Start Over» in the info panel") { shown.player.infoViewActions.map(\.title) == [startOver] }
+        try await wait("the resumed film") { shown.player.player?.timeControlStatus == .playing }
+        let asked = try await playBodies().count
+
+        try XCTUnwrap(shown.player.infoViewActions.first).performWithSender(nil, target: nil)
+        try await wait("the system's own action back") {
+            let titles = shown.player.infoViewActions.map(\.title)
+            return !titles.isEmpty && !titles.contains(startOver)
+        }
+        let bodies = try await playBodies()
+        XCTAssertGreaterThan(bodies.count, asked)
+        XCTAssertEqual(bodies.last?["startSec"] as? Double, 0)
+        try await wait("the film from its beginning") {
+            shown.player.player?.timeControlStatus == .playing && (shown.player.player?.currentTime().seconds ?? 99) < 10
+        }
+        shown.window.rootViewController = nil
     }
 
     // MARK: - Helpers

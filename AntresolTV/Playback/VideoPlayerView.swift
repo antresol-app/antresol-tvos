@@ -37,6 +37,7 @@ struct VideoPlayerView: View {
             case .playing:
                 PlayerViewController(
                     model: model, subtitle: model.subtitleText, subtitleRaised: model.isPaused, menus: model.menus, skip: model.skipOverlay,
+                    canStartOver: model.canStartOver,
                     offerWaiting: appState.offer != nil && !offerArmed, onOfferUp: { offerArmed = true }
                 )
                     .ignoresSafeArea()
@@ -151,6 +152,7 @@ private struct PlayerViewController: UIViewControllerRepresentable {
     let subtitleRaised: Bool
     let menus: PlayerMenuState
     let skip: SkipOverlay
+    let canStartOver: Bool
     /// An offer waits with its buttons down: Up brings them (`onOfferUp`).
     let offerWaiting: Bool
     let onOfferUp: () -> Void
@@ -172,6 +174,7 @@ private struct PlayerViewController: UIViewControllerRepresentable {
         }
         context.coordinator.subtitleView = overlay
         context.coordinator.offerUp.install(on: controller.view)
+        context.coordinator.systemInfoActions = controller.infoViewActions
         return controller
     }
 
@@ -192,6 +195,19 @@ private struct PlayerViewController: UIViewControllerRepresentable {
             controller.contextualActions = Self.actions(for: skip.button, model: model)
         }
         context.coordinator.skip = skip
+        if context.coordinator.canStartOver != canStartOver {
+            context.coordinator.canStartOver = canStartOver
+            // The info panel's own «From Beginning» goes to where the player's item starts: for a stream resumed in
+            // the middle that is not the film's beginning, so «Start Over» stands there. The system's one is put back
+            // by hand: assigning nil leaves the panel with no action.
+            controller.infoViewActions = canStartOver ? [startOverAction()] : context.coordinator.systemInfoActions
+        }
+    }
+
+    private func startOverAction() -> UIAction {
+        UIAction(title: String(localized: "Start Over", bundle: .localized), image: UIImage(systemName: "arrow.counterclockwise")) { [weak model] _ in
+            MainActor.assumeIsolated { model?.startOver() }
+        }
     }
 
     /// The skip pill: a contextual action over the video, or the first button of the
@@ -228,6 +244,8 @@ private struct PlayerViewController: UIViewControllerRepresentable {
         var subtitleView: SubtitleOverlayView?
         var menus: PlayerMenuState?
         var skip = SkipOverlay()
+        var canStartOver = false
+        var systemInfoActions: [UIAction] = []
         let offerUp = OfferUpTrigger()
 
         init(model: VideoPlayerModel) {
