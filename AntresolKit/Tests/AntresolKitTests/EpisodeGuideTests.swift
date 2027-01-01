@@ -61,6 +61,21 @@ final class EpisodeGuideTests: XCTestCase {
         XCTAssertEqual(guide.seasons[1].episodes.map(\.card?.id), [12])
     }
 
+    /// «Downloaded» and «Not downloaded» are said only where a show has both.
+    func testDownloadsAreMarkedOnlyWhereTheyDiffer() throws {
+        func marks(_ library: [Int], _ listed: [Int]) throws -> Bool {
+            let rows = listed.map { number in
+                #"{"season":1,"number":\#(number),"name":"E\#(number)","airDate":"2026-01-0\#(number)"\#(library.contains(number) ? #","sources":[{"kind":"library","meta":{"itemId":\#(number)}}]"# : "")}"#
+            }
+            let answer = try JSONDecoder().decode(TrackingEpisodes.self, from: Data(#"{"episodes":[\#(rows.joined(separator: ","))]}"#.utf8))
+            return EpisodeGuide(library: [], tracking: answer, today: "2026-11-14").marksDownloads
+        }
+        XCTAssertTrue(try marks([1], [1, 2]))
+        XCTAssertFalse(try marks([1, 2], [1, 2]), "wholly in the library")
+        XCTAssertFalse(try marks([], [1, 2]), "wholly off it")
+        XCTAssertFalse(EpisodeGuide(library: [], tracking: nil, today: "2026-11-14").marksDownloads)
+    }
+
     func testAnEpisodeAiringTodayHasAired() throws {
         let answer = TrackingEpisodes(title: TrackingTitle(), episodes: [
             TrackingEpisode(season: 1, number: 1, airDate: "2026-11-14"),

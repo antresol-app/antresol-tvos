@@ -270,6 +270,14 @@ public struct EpisodeGuide: Hashable, Sendable {
         released = GuideGroup.released(seasons: built, anime: tracking.animeSeasons)
     }
 
+    /// Whether «downloaded» and «not downloaded» tell the episodes apart: the full list has some of both. A show wholly
+    /// in the library, or wholly off it, would say the same on every card.
+    public var marksDownloads: Bool {
+        guard isFull else { return false }
+        let episodes = seasons.flatMap(\.episodes)
+        return episodes.contains { $0.card != nil } && episodes.contains { $0.state == .missing }
+    }
+
     /// The season to open: the one holding `preferredItemId` (a season or episode item),
     /// else the first with a downloaded episode, else the first.
     public func initialSeason(preferredItemId: Int?) -> Int? {

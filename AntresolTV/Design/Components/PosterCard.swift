@@ -146,6 +146,15 @@ struct WideCard: View {
     }
 }
 
+extension Card {
+    /// The card on a page that says its context line itself: the caption falls back to the year.
+    var withoutSubtitle: Card {
+        var copy = self
+        copy.subtitle = ""
+        return copy
+    }
+}
+
 /// Title, secondary line and badges under a card.
 struct CardCaption: View {
     let card: Card
@@ -165,6 +174,8 @@ struct CardCaption: View {
                     .font(Theme.Typography.cardMeta)
                     .foregroundStyle(Theme.Colors.label2)
                     .lineLimit(1)
+                    // a long show's name gives way, not the season and episode after it
+                    .truncationMode(card.kind == .episode || card.kind == .season ? .middle : .tail)
             }
             if showsBadges, !card.badges.isEmpty {
                 BadgeRow(badges: Array(card.badges.prefix(2)))

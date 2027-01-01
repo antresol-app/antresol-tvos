@@ -157,7 +157,8 @@ struct RequestActions: View {
                     .font(Theme.Typography.meta)
                     .foregroundStyle(Theme.Colors.label2)
                     .lineLimit(2)
-                    .frame(maxWidth: 700, alignment: .leading)
+                    // a width of its own: the row scrolls sideways and proposes none to wrap at
+                    .frame(width: 700, alignment: .leading)
             }
         } else if let why = requests.book.blockedReason(kind: ask.kind, state: state) {
             Button {} label: {
@@ -169,7 +170,8 @@ struct RequestActions: View {
                 .font(Theme.Typography.meta)
                 .foregroundStyle(Theme.Colors.label2)
                 .lineLimit(2)
-                .frame(maxWidth: 700, alignment: .leading)
+                // a width of its own: the row scrolls sideways and proposes none to wrap at
+                .frame(width: 700, alignment: .leading)
         } else {
             Button {
                 Task { await requests.ask(ask, slot: slot, using: appState) }

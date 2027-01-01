@@ -154,7 +154,7 @@ public final class BestOffer {
     private var looking = false
     /// A start is on its way: nothing else can be picked.
     public var locked: Bool { starting && !looking }
-    /// The press waits on past `playWaits`, for a stream: the line under the button says so.
+    /// The press waits on past `playWaits`, for a stream.
     public private(set) var searching = false
     /// The stream offered while the start now running is a slow one; nil with none.
     public private(set) var instead: OfferInstead?
@@ -215,15 +215,7 @@ public final class BestOffer {
         return rows.first { $0.id == row.id } ?? row
     }
 
-    /// The line under «Play»: the picture and the sound of the offer it starts, and `missing`'s words for the
-    /// series' habitual voice in the sound's place, before it, when no offer has it; "" with nothing to say.
-    public func detail(sound: (RankedOffer) -> String, missing: (String) -> String) -> String {
-        let offer = shown?.offer
-        let lacking = missingVoice.isEmpty ? nil : missing(missingVoice)
-        return [offer?.quality, lacking, offer.map(sound)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    /// The habitual voice `detail` says is not there: the part of it that gives way when the line is too long.
+    /// The series' habitual voice when no offer has it: the menu says so above its rows; "" with nothing to say.
     public var missingVoice: String {
         guard let habit, !habit.here, shown?.offer.habit != true else { return "" }
         return habit.voice

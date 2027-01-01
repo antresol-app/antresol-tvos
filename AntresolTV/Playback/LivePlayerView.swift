@@ -221,11 +221,12 @@ private struct LiveBanner: View {
                                 .lineLimit(1)
                             HStack(spacing: 24) {
                                 ProgressCapsule(value: now.progress(at: context.date), height: 8)
-                                    .frame(width: 420)
+                                    .frame(maxWidth: 420)
                                 Text(verbatim: now.timeRange(locale))
                                     .font(Theme.Typography.meta)
                                     .monospacedDigit()
                                     .foregroundStyle(Theme.Colors.label2)
+                                    .fixedSize()
                             }
                             .padding(.top, 4)
                         } else {
@@ -454,8 +455,7 @@ private struct TrackMenu: View {
                 .id(entry.name)
             }
             if let tw = cleanedTwin {
-                row(id: "clean", title: String(localized: "Clean voice-over", bundle: .localized),
-                    detail: String(localized: "Without the original speech under it", bundle: .localized), isOn: cleanedOn) {
+                row(id: "clean", title: String(localized: "Clean voice-over", bundle: .localized), isOn: cleanedOn) {
                     model.selectAudio(cleanedOn ? (all.first { $0.name == selected } ?? tw) : tw)
                 }
                 .id("clean")
@@ -590,7 +590,7 @@ private struct LiveChannelPanel: View {
     @State private var order: [Int]?
 
     static let channelWidth: CGFloat = 700
-    static let categoryWidth: CGFloat = 420
+    static let categoryWidth: CGFloat = 560
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -770,6 +770,8 @@ private struct PanelChannelRow: View {
                             .padding(.top, 2)
                     }
                 }
+                // a channel with nothing on is as tall as one with its progress bar
+                .frame(minHeight: 84)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 10)

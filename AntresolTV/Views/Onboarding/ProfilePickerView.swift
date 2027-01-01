@@ -282,6 +282,7 @@ struct ProfileTile: View {
             HStack(spacing: 10) {
                 Text(verbatim: name)
                     .lineLimit(nameLines)
+                    .minimumScaleFactor(0.7)
                     .multilineTextAlignment(.center)
                 if showsLock {
                     Image(systemName: "lock.fill")

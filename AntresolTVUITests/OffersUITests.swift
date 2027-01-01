@@ -31,7 +31,6 @@ final class OffersUITests: XCTestCase {
         let provider = language == "ru" ? "Провайдер" : "Provider"
         let cards = app.buttons.matching(identifier: "catalog.card")
         let play = app.buttons["way-play"]
-        let rows = app.buttons.matching(identifier: "offer.row")
 
         XCTAssertTrue(openSection(tr("Movies"), showing: app.buttons[provider]), "no switch on Movies: \(focusedLabel)")
         sleep(2)
@@ -43,7 +42,7 @@ final class OffersUITests: XCTestCase {
         XCTAssertTrue(app.buttons["catalog.sort"].exists, "no sort pill")
         snapshot("01-catalog-grid")
 
-        // a title the server knows: its page, with the offer under «Play»
+        // a title the server knows: its page, with a plain «Play»
         walk(to: cards.element(boundBy: 0))
         snapshot("02-catalog-focus")
         // Up from the grid, along the switch and the pills, and Down back into the grid from each
@@ -66,18 +65,25 @@ final class OffersUITests: XCTestCase {
         walk(to: cards.element(boundBy: 0))
         remote.press(.select)
         XCTAssertTrue(play.waitForExistence(timeout: 30), "no title page: \(focusedLabel)")
-        XCTAssertTrue(waitForLabel(play, contains: "4K Dolby Vision"), "no offer under Play: \(play.label)")
+        XCTAssertEqual(play.label, tr("Play"), "Play says more than its word")
         sleep(3)
         snapshot("03-title-offer")
         walk(to: app.buttons["way-menu"])
         remote.press(.select)
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "the list did not open: \(focusedLabel)")
+        // the system's menu: the best offer first, every offer a row
+        XCTAssertTrue(menuRow("4K Dolby Vision").waitForExistence(timeout: 10), "the menu has no offers: \(app.debugDescription.suffix(2500))")
+        XCTAssertTrue(menuRow("720p").exists, "the last offer is not there")
         sleep(2)
-        XCTAssertEqual(rows.count, 6, "six offers")
-        XCTAssertTrue(app.buttons["offer.other"].exists, "no «Audio & quality…»")
         snapshot("04-offer-list")
-        remote.press(.menu)
-        XCTAssertTrue(play.waitForExistence(timeout: 10), "the list did not close")
+        walk(to: menuRow(tr("Audio & quality…")))
+        remote.press(.select)
+        XCTAssertTrue(menuRow("Watch here").waitForExistence(timeout: 5), "«Audio & quality…» does not show the ways")
+        snapshot("04a-offer-ways")
+        for _ in 0..<3 where !play.isHittable || menuRow("4K Dolby Vision").exists || menuRow("Watch here").exists {
+            remote.press(.menu)
+            _ = menuRow("Watch here").waitForNonExistence(timeout: 3)
+        }
+        XCTAssertTrue(app.buttons["way-menu"].waitForExistence(timeout: 10), "the menu did not close")
         sleep(2)
         remote.press(.menu)
         XCTAssertTrue(waitForLift(cards.element(boundBy: 0), beside: cards.element(boundBy: 2)), "focus did not come back to the card")
@@ -147,11 +153,10 @@ final class OffersUITests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(play.waitForExistence(timeout: 30), "no show page: \(focusedLabel)")
         sleep(4)
-        XCTAssertEqual(play.label, tr("Play"), "a show in progress names no offer")
         snapshot("10-show-in-progress")
         walk(to: app.buttons["way-menu"])
         remote.press(.select)
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "the show's list did not open: \(focusedLabel)")
+        XCTAssertTrue(menuRow("4K Dolby Vision").waitForExistence(timeout: 10), "the show's menu has no offers: \(focusedLabel)")
         sleep(2)
         snapshot("11-show-offer-list")
         remote.press(.menu)
@@ -164,7 +169,8 @@ final class OffersUITests: XCTestCase {
         sleep(2)
         walk(to: cards.element(boundBy: 0))
         remote.press(.select)
-        XCTAssertTrue(waitForLabel(play, contains: "4K Dolby Vision"), "no offer under Play: \(play.label)")
+        XCTAssertTrue(play.waitForExistence(timeout: 30), "no title page again: \(focusedLabel)")
+        sleep(3)
         walk(to: play)
         remote.press(.select)
         sleep(8)
@@ -303,12 +309,9 @@ final class OffersUITests: XCTestCase {
         return false
     }
 
-    private func waitForLabel(_ element: XCUIElement, contains text: String) -> Bool {
-        for _ in 0..<30 {
-            if element.exists && element.label.contains(text) { return true }
-            usleep(500_000)
-        }
-        return false
+    /// A row of an open menu by its first words (a menu's rows are not buttons to accessibility on every system).
+    private func menuRow(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
     private var focusedLabel: String {

@@ -680,8 +680,9 @@ def addon_step(addon, body):
 
 
 def mock_offers(russian):
-    """With `--offers`: the ranked offers of any title, the longest words a row can carry among them. `way`
-    and `ref` run through the two addons above."""
+    """With `--offers`: the ranked offers of any title, the longest words a row can carry among them, and the gaps real
+    sources leave (no picture named, no sound, a voice that names nobody). `way` and `ref` run through the two addons
+    above."""
     def offer(addon, ref, resolution, label, start="now", **more):
         way = "go" if addon == "alpha" else "view"
         return dict({"addonId": addon, "label": label, "way": way, "ref": ref, "class": resolution, "plays": "yes",
@@ -695,8 +696,8 @@ def mock_offers(russian):
         offer("beta", "rel-1", 1080, far, original=True, voiceLang="en"),
         offer("alpha", "mirror-1:1080", 1080, mine, dub="multi",
               studio="Студия с очень длинным названием" if russian else "A Studio With A Very Long Name"),
-        offer("beta", "rel-9", 1080, far, start="prepare", dub="multi"),
-        offer("alpha", "mirror-4:720", 720, mine, voiceLang="ru", dub="single"),
+        offer("beta", "rel-9", 0, far, start="prepare", voice="Многоголосый", voiceLang="ru", dub="multi"),
+        offer("alpha", "mirror-4:720", 720, mine),
     ]
 
 

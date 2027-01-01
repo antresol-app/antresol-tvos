@@ -22,7 +22,7 @@ struct SeasonSection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Layout.cardSpacing) {
                         ForEach(group.rows) { row in
-                            cell(for: row, marked: guide.isFull)
+                            cell(for: row, marked: guide.marksDownloads)
                         }
                     }
                     .padding(.horizontal, Theme.Layout.margin)
@@ -60,7 +60,7 @@ struct SeasonSection: View {
                     appState.showNotice(String(localized: "Not in the library", bundle: .localized))
                 }
             } label: {
-                EpisodeCardView(guide: episode, playable: wayTarget(for: episode, inLibrary: false).map { addons.menu(for: $0) != nil } ?? false, numbered: row)
+                EpisodeCardView(guide: episode, playable: wayTarget(for: episode, inLibrary: false).map { addons.menu(for: $0) != nil } ?? false, numbered: row, marked: marked)
                     .wayBusy(wayTarget(for: episode, inLibrary: false).map { addons.isRunning(for: $0) } ?? false)
             }
             .buttonStyle(CardButtonStyle())
@@ -84,7 +84,7 @@ struct SeasonSection: View {
     @ViewBuilder
     private func wayItems(for episode: GuideEpisode, inLibrary: Bool) -> some View {
         if let target = wayTarget(for: episode, inLibrary: inLibrary) {
-            EpisodeWayMenu(target: target, card: wayCard(for: episode))
+            EpisodeWayMenu(target: target, card: wayCard(for: episode), afterLibrary: inLibrary)
         }
     }
 
@@ -135,6 +135,8 @@ struct EpisodeCardView: View {
     let airDay: Date?
     /// An addon's way plays this episode (it is not in the library): it is not dimmed.
     let playable: Bool
+    /// «Not downloaded» is said (`EpisodeGuide.marksDownloads`).
+    var marked = true
     var width: CGFloat = Theme.Layout.episodeWidth
     /// The other profiles who are in this episode (small faces on its tile).
     var family: [FamilyMember] = []
@@ -161,7 +163,7 @@ struct EpisodeCardView: View {
     }
 
     /// An episode not in the library; `playable`: an addon's way plays it. `numbered`: see above.
-    init(guide episode: GuideEpisode, playable: Bool = false, numbered: GuideRow? = nil, width: CGFloat = Theme.Layout.episodeWidth) {
+    init(guide episode: GuideEpisode, playable: Bool = false, numbered: GuideRow? = nil, marked: Bool = true, width: CGFloat = Theme.Layout.episodeWidth) {
         let number = numbered?.number ?? episode.number
         title = episode.name.isEmpty ? String(localized: "E\(number)", bundle: .localized) : episode.name
         artwork = []
@@ -175,6 +177,7 @@ struct EpisodeCardView: View {
         state = episode.state
         airDay = episode.airDay()
         self.playable = playable
+        self.marked = marked
         self.width = width
     }
 
@@ -249,11 +252,12 @@ struct EpisodeCardView: View {
         state?.opacity(isFocused: isFocused, playable: playable) ?? 1
     }
 
-    /// "Downloaded", "Not downloaded", "Airs 1 Dec".
+    /// "Downloaded", "Not downloaded", "Airs 1 Dec". Beside the duration there is room for one chip, so a
+    /// downloaded episode that is new says only that.
     private var mark: String? {
         switch state {
-        case .downloaded: return String(localized: "Downloaded", bundle: .localized)
-        case .missing: return String(localized: "Not downloaded", bundle: .localized)
+        case .downloaded: return isNew ? nil : String(localized: "Downloaded", bundle: .localized)
+        case .missing: return marked ? String(localized: "Not downloaded", bundle: .localized) : nil
         case .upcoming:
             guard let airDay else { return String(localized: "Upcoming", bundle: .localized) }
             let sameYear = Calendar.current.component(.year, from: airDay) == Calendar.current.component(.year, from: Date())

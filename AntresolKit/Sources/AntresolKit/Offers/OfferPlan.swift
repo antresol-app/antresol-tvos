@@ -59,14 +59,6 @@ public enum OfferRules {
         return Array(rows.filter { seen.insert($0.id).inserted }.prefix(maxRows))
     }
 
-    /// An open list that newer offers come to: its rows keep their places (with what is now said of them), new
-    /// ones go below, at most `maxRows`.
-    public static func addBelow(_ held: [OfferRow], _ newer: [OfferRow]) -> [OfferRow] {
-        let now = Dictionary(newer.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let known = Set(held.map(\.id))
-        return Array((held.map { now[$0.id] ?? $0 } + newer.filter { !known.contains($0.id) }).prefix(maxRows))
-    }
-
     /// The row of `rows` that is the chosen one: the same picture first, else the same sound of that addon.
     public static func find(_ choice: OfferChoice, in rows: [OfferRow]) -> OfferRow? {
         let same = rows.filter { $0.offer.addonId == choice.addonId && $0.offer.way == choice.way && $0.offer.sound == choice.sound }

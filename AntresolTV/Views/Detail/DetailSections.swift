@@ -101,7 +101,7 @@ struct AboutPanel: View {
                                 Text(verbatim: fact.value)
                                     .font(Theme.Typography.cardMeta)
                                     .foregroundStyle(Theme.Colors.label2)
-                                    .lineLimit(3)
+                                    .lineLimit(10)
                             }
                         }
                     }

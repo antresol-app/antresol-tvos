@@ -1,18 +1,11 @@
 import AntresolKit
 import SwiftUI
 
-/// What the list of a title's offers was closed with: acted on once it is gone (a player cannot come up over it).
-enum OfferListChoice {
-    case offer(OfferRow)
-    case way(AddonWay)
-    case audioAndQuality(AddonWay)
-}
-
 /// The words of an offer's sound: its name, else that it is the original, its studio, kind or language; "" when
 /// unknown.
 extension RankedOffer {
     var soundText: String {
-        if !voice.isEmpty { return voice }
+        if !voice.isEmpty, !VoiceWords.sayNothing(voice) { return voice }
         if original { return String(localized: "Original", bundle: .localized) }
         if !studio.isEmpty { return studio }
         switch dub {
@@ -25,9 +18,15 @@ extension RankedOffer {
         }
     }
 
-    /// The quiet end of a row: where it comes from, or that it has to be fetched first.
+    /// A row's words: «1080p HDR · Дубляж», of them what is known; where it comes from when nothing is.
+    var rowTitle: String {
+        let known = [quality, soundText].filter { !$0.isEmpty }.joined(separator: " · ")
+        return known.isEmpty ? label : known
+    }
+
+    /// The quiet line under a row: where it comes from, or that it has to be fetched first; "" when the row's words say it.
     var sourceText: String {
-        prepares ? String(localized: "needs preparing", bundle: .localized) : label
+        prepares ? String(localized: "needs preparing", bundle: .localized) : rowTitle == label ? "" : label
     }
 }
 
@@ -81,13 +80,6 @@ struct InsteadButton: View {
 }
 
 extension BestOffer {
-    /// The line under «Play»: «4K HDR · Дубляж», with «“X” пока нет» before the sound when the series' habitual voice
-    /// is not offered.
-    var line: String {
-        if searching { return String(localized: "Finding the best source…", bundle: .localized) }
-        return detail(sound: \.soundText) { String(localized: "No “\($0)” yet", bundle: .localized) }
-    }
-
     /// The offers of a title's page, wired to the session, the ways and the player. `card`: the title's card for
     /// the chooser and the player.
     static func page(
@@ -133,171 +125,46 @@ extension BestOffer {
     }
 }
 
-/// The list behind the arrow beside «Play»: what can start the title, best first (the one «Play» starts ticked),
-/// then «Audio & quality…», today's choice by steps. Rows that come while it is open are added below.
-struct OfferListView: View {
-    let title: String
+/// The rows of the menu beside «Play» where the server says what can start the title, best first: the one «Play» starts
+/// is ticked, a row plays and is the title's choice from now on. Then «Audio & quality…», the choice by steps, of the
+/// one way or of each in a menu of its own. The system draws all of it.
+struct OfferMenuItems: View {
     let offers: BestOffer
-    /// The title's ways and the one «Play» runs without offers.
-    let menu: WayMenu
-    let choose: (OfferListChoice) -> Void
-
-    @State private var held: [OfferRow] = []
-    /// «Audio & quality…» with several ways shows them first.
-    @State private var showsWays = false
-    @FocusState private var focused: String?
-
-    private static let otherKey = "other"
+    /// What the menu shows: the model's rows, or those it was opened with.
+    let rows: [OfferRow]
+    let ways: [AddonWay]
+    /// «Audio & quality…» of a way.
+    let choose: (AddonWay) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: title)
-                    .font(Theme.Typography.eyebrow)
-                    .tracking(2)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Theme.Colors.label2)
-                    .lineLimit(2)
-                Text(showsWays ? LocalizedStringKey("Ways to Watch") : LocalizedStringKey("Watch"))
-                    .font(Theme.Typography.pageTitle)
-                    .foregroundStyle(Theme.Colors.label)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if showsWays {
-                        ways
-                    } else {
-                        offerRows
-                    }
-                }
-                .padding(.horizontal, Theme.Layout.listRowInset)
-                .padding(.vertical, 12)
-            }
-            .scrollClipDisabled()
-            .listRowOutdent()
-        }
-        .frame(maxWidth: Theme.Layout.offerListWidth, alignment: .leading)
-        .padding(.horizontal, Theme.Layout.margin)
-        .padding(.vertical, 56)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Colors.background.ignoresSafeArea())
-        .defaultFocus($focused, offers.shown?.id ?? offers.rows.first?.id)
-        .onAppear { held = offers.rows }
-        .onChange(of: offers.rows) { _, rows in held = OfferRules.addBelow(held, rows) }
-        // Menu from the ways goes back to the offers
-        .onExitCommand(perform: showsWays ? { showsWays = false } : nil)
-    }
-
-    @ViewBuilder
-    private var offerRows: some View {
         let ticked = offers.shown?.id
-        ForEach(held) { row in
-            Button {
-                choose(.offer(row))
-            } label: {
-                OfferRowLabel(offer: row.offer, ticked: row.id == ticked)
-            }
-            .buttonStyle(ListRowButtonStyle())
-            .focused($focused, equals: row.id)
-            .accessibilityAddTraits(row.id == ticked ? .isSelected : [])
-            .accessibilityIdentifier("offer.row")
-        }
-        Rectangle()
-            .fill(Theme.Colors.hairline)
-            .frame(height: 2)
-            .padding(.horizontal, Theme.Layout.listRowInset)
-            .padding(.vertical, 10)
-        Button {
-            if menu.rows.count > 1 {
-                showsWays = true
-                focused = menu.defaultWay.id
-            } else {
-                choose(.audioAndQuality(menu.defaultWay))
-            }
-        } label: {
-            HStack(spacing: 24) {
-                Color.clear.frame(width: Theme.Layout.offerCheck, height: 1)
-                Text("Audio & quality…")
-                    .font(Theme.Typography.headline)
-                Spacer(minLength: 24)
-                Image(systemName: "chevron.right")
-                    .font(Theme.Typography.headline)
-                    .opacity(0.6)
-            }
-            .padding(.vertical, 14)
-        }
-        .buttonStyle(ListRowButtonStyle())
-        .focused($focused, equals: Self.otherKey)
-        .accessibilityIdentifier("offer.other")
-    }
-
-    /// The menu of the ways, as it is without offers.
-    @ViewBuilder
-    private var ways: some View {
-        ForEach(menu.rows) { row in
-            Button {
-                choose(.way(row.way))
-            } label: {
-                HStack(spacing: 24) {
-                    Image(systemName: "checkmark")
-                        .font(Theme.Typography.headline)
-                        .opacity(row.isDefault ? 1 : 0)
-                        .frame(width: Theme.Layout.offerCheck)
-                    Text(verbatim: row.title)
-                        .font(Theme.Typography.headline)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
+        // where every row comes from is said only where it tells the rows apart
+        let sources = Set(rows.map(\.offer.sourceText)).count > 1
+        Section {
+            ForEach(rows) { row in
+                Toggle(isOn: Binding(get: { row.id == ticked }, set: { _ in offers.pick(row) })) {
+                    Text(verbatim: row.offer.rowTitle)
+                    if sources, !row.offer.sourceText.isEmpty { Text(verbatim: row.offer.sourceText) }
                 }
-                .padding(.vertical, 14)
+                .accessibilityIdentifier("offer.row")
             }
-            .buttonStyle(ListRowButtonStyle())
-            .focused($focused, equals: row.id)
+        } header: {
+            if !offers.missingVoice.isEmpty { Text("No “\(offers.missingVoice)” yet") }
         }
-        Button {
-            choose(.audioAndQuality(menu.defaultWay))
-        } label: {
-            HStack(spacing: 24) {
-                Image(systemName: WayIcon.list.symbolName)
-                    .font(Theme.Typography.headline)
-                    .frame(width: Theme.Layout.offerCheck)
-                Text("Audio & quality…")
-                    .font(Theme.Typography.headline)
-                Spacer(minLength: 0)
+        Section {
+            if ways.count > 1 {
+                Menu {
+                    ForEach(ways) { way in
+                        Button { choose(way) } label: { Text(verbatim: way.label) }
+                    }
+                } label: {
+                    Label("Audio & quality…", systemImage: WayIcon.list.symbolName)
+                }
+                .accessibilityIdentifier("offer.other")
+            } else if let way = ways.first {
+                Button { choose(way) } label: { Label("Audio & quality…", systemImage: WayIcon.list.symbolName) }
+                    .accessibilityIdentifier("offer.other")
             }
-            .padding(.vertical, 14)
         }
-        .buttonStyle(ListRowButtonStyle())
-    }
-}
-
-/// One offer: the tick, the picture, the sound and, quiet at the end, the source.
-private struct OfferRowLabel: View {
-    let offer: RankedOffer
-    let ticked: Bool
-
-    var body: some View {
-        HStack(spacing: 24) {
-            Image(systemName: "checkmark")
-                .font(Theme.Typography.headline)
-                .opacity(ticked ? 1 : 0)
-                .frame(width: Theme.Layout.offerCheck)
-            Text(verbatim: offer.quality)
-                .font(Theme.Typography.headline)
-                .lineLimit(1)
-                .frame(width: Theme.Layout.offerQuality, alignment: .leading)
-            Text(verbatim: offer.soundText)
-                .font(Theme.Typography.headline)
-                .lineLimit(2)
-            Spacer(minLength: 24)
-            Text(verbatim: offer.sourceText)
-                .font(Theme.Typography.meta)
-                .opacity(0.7)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }

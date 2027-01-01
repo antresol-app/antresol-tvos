@@ -364,17 +364,13 @@ final class BestOfferTests: XCTestCase {
         XCTAssertEqual(world.todays, 0)
     }
 
-    private func line(_ model: BestOffer) -> String {
-        model.detail(sound: \.voice) { "no \($0)" }
-    }
-
-    func testTheHabitualVoiceThatIsNotOfferedIsSaidBeforeTheOneThatPlays() async {
+    func testTheHabitualVoiceThatIsNotOfferedIsSaid() async {
         let world = OfferWorld()
         world.answers = [OffersAnswer(offers: [offer("a", resolution: 2160, voice: "Dub"), offer("b", voice: "B"), offer("c", voice: "B")],
                                       habit: VoiceHabit(voice: "Mine", here: false))]
         let model = world.model()
         await world.clock.advance(1)
-        XCTAssertEqual(line(model), "4K · no Mine · Dub")
+        XCTAssertEqual(model.missingVoice, "Mine")
         // a row picked by hand goes with the voices there were
         model.pick(model.rows[1])
         await world.clock.settle()
@@ -388,7 +384,7 @@ final class BestOfferTests: XCTestCase {
         let model = world.model()
         await world.clock.advance(1)
         XCTAssertNil(model.shown)
-        XCTAssertEqual(line(model), "no Mine")
+        XCTAssertEqual(model.missingVoice, "Mine")
     }
 
     func testStreamsThatFailWaitForTheNextOne() async {
@@ -666,7 +662,8 @@ final class BestOfferTests: XCTestCase {
         world.answers = [OffersAnswer(offers: [offer("a")], habit: VoiceHabit(voice: "Dub", here: true))]
         let model = world.model()
         await world.clock.advance(1)
-        XCTAssertEqual(line(model), "1080p · Dub")
+        XCTAssertEqual(model.shown?.offer.quality, "1080p")
+        XCTAssertEqual(model.shown?.offer.voice, "Dub")
     }
 
     func testAnErrorTheWholeAppAnswersTriesNothingElse() async {
@@ -764,13 +761,6 @@ final class OfferRulesTests: XCTestCase {
         XCTAssertEqual(OfferRules.list(rows).map(\.offer.ref), ["a", "b"])
         let many = OfferRules.rows((0..<9).map { offer("r\($0)", voice: "v\($0)") }, ways: ways)
         XCTAssertEqual(OfferRules.list(many).count, 6)
-    }
-
-    func testNewRowsAreAddedBelowAndNeverReorder() {
-        let first = OfferRules.rows([offer("a", resolution: 720), offer("b", resolution: 480)], ways: ways)
-        let later = OfferRules.rows(
-            [offer("c", resolution: 2160), offer("b2", resolution: 480), offer("a", resolution: 720)], ways: ways)
-        XCTAssertEqual(OfferRules.addBelow(first, later).map(\.offer.ref), ["a", "b2", "c"])
     }
 
     func testTheChosenRowIsFoundByPictureThenBySound() {

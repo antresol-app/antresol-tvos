@@ -85,6 +85,8 @@ private struct RequestRowContent: View {
                 cornerRadius: Theme.Radius.control, maxPixelSize: 300, showsPlaceholderTitle: false
             )
             .frame(width: request.isVideo ? 72 : 108, height: 108)
+            // one slot for both shapes: the names start at one line
+            .frame(width: 108)
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: title)
                     .font(Theme.Typography.headline)

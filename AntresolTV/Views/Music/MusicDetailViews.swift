@@ -71,7 +71,7 @@ struct AlbumDetailView: View {
                 ErrorStateView(message: message) { Task { await load() } }
                     .frame(minHeight: 500)
             case .loaded(let album):
-                TrackList(tracks: album.tracks, groupsByDisc: true, showsAlbumLink: false)
+                TrackList(tracks: album.tracks, groupsByDisc: true, pageArtist: album.artist?.name, showsAlbumLink: false)
             }
         }
         .task(id: card.id) { await load() }
@@ -111,6 +111,8 @@ struct TrackList: View {
     var groupsByDisc = false
     var leading: TrackRow.Leading = .number
     var showsArtist = false
+    /// The artist the page names: a song says its own only when it is another.
+    var pageArtist: String?
     /// Off on the album's own page, where "Go to Album" would push it again.
     var showsAlbumLink = true
 
@@ -141,7 +143,7 @@ struct TrackList: View {
                 TrackRow(
                     track: track,
                     leading: leading,
-                    showsArtist: showsArtist || track.artist != tracks.first?.artist,
+                    showsArtist: showsArtist || track.artist != (pageArtist ?? tracks.first?.artist),
                     showsAlbumLink: showsAlbumLink
                 ) {
                     audio.play(tracks: tracks, startAt: index)
@@ -273,7 +275,8 @@ struct ArtistDetailView: View {
                 }
                 if !artist.albums.isEmpty {
                     ShelfRow(title: String(localized: "Albums", bundle: .localized), items: artist.albums, id: \.uniqueKey) { album in
-                        NavigationLink(value: Route.item(album)) { PosterCard(card: album) }
+                        // the page names the artist: the card says the year
+                        NavigationLink(value: Route.item(album)) { PosterCard(card: album.withoutSubtitle) }
                             .buttonStyle(CardButtonStyle())
                             .playsOnPlayPause(album)
                     }

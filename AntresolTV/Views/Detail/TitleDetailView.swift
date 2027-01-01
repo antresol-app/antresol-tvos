@@ -128,10 +128,8 @@ struct TitleDetailView: View {
     @State private var showsFamily = false
     @State private var familySheet = SheetWatch()
     @Environment(KidRequests.self) private var requests
-    /// What can start the title (the server's offers), and its list behind the arrow.
+    /// What can start the title (the server's offers).
     @State private var offers: BestOffer?
-    @State private var showsOffers = false
-    @State private var listChoice: OfferListChoice?
     @State private var onScreen = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -178,14 +176,6 @@ struct TitleDetailView: View {
             guard let run, run.target.kind == model.target.kind, run.target.tmdbId == model.target.tmdbId else { return }
             offers?.chose(way: run.wayId)
         }
-        .sheet(isPresented: $showsOffers, onDismiss: offerListClosed) {
-            if let offers, let menu = addons.menu(for: model.target) {
-                OfferListView(title: card.title, offers: offers, menu: menu) {
-                    listChoice = $0
-                    showsOffers = false
-                }
-            }
-        }
         .sheet(isPresented: $showsFamily, onDismiss: familySheet.dismissed) {
             if let line = familyLine {
                 FamilySheetView(title: card.title, line: line, jump: continueFrom)
@@ -213,7 +203,7 @@ struct TitleDetailView: View {
 
     /// Offers are asked only while the page is the one on screen.
     private var offersVisible: Bool {
-        (onScreen || showsOffers) && scenePhase == .active && playback.presented == nil && playback.presentedWay == nil
+        onScreen && scenePhase == .active && playback.presented == nil && playback.presentedWay == nil
             && playback.presentedChannel == nil && playback.presentedTrailer == nil
     }
 
@@ -226,22 +216,6 @@ struct TitleDetailView: View {
         offers?.ways = subject.map { addons.ways(for: $0.target, role: .watch) } ?? []
         offers?.attach(subject)
         offers?.setVisible(offersVisible)
-    }
-
-    private func offerListClosed() {
-        guard let choice = listChoice else { return }
-        listChoice = nil
-        switch choice {
-        case .offer(let row):
-            offers?.pick(row)
-        case .way(let way):
-            addons.remember(way, for: model.target)
-            offers?.chose(way: way.id)
-            addons.start(WayLaunch(way: way, target: model.target, card: card), choose: false, appState: appState, playback: playback)
-        case .audioAndQuality(let way):
-            offers?.stopWaiting()
-            addons.start(WayLaunch(way: way, target: model.target, card: card), choose: true, appState: appState, playback: playback)
-        }
     }
 
     // MARK: Family
@@ -417,7 +391,7 @@ struct TitleDetailView: View {
             if let info = model.info, let state = info.kidRequest {
                 RequestActions(ask: KidRequestAsk(kind: info.kind, tmdbId: info.tmdbId, title: card.title), state: state)
             }
-            WayWatchButtons(target: model.target, card: card, hasPlay: false, offers: offers) { showsOffers = true }
+            WayWatchButtons(target: model.target, card: card, hasPlay: false, offers: offers)
             if let instead = offers?.instead {
                 InsteadButton(instead: instead, action: instead.start)
             }
@@ -481,7 +455,7 @@ private struct TitleSeasonSection: View {
                 addons.start(WayLaunch(way: way, target: target, card: wayCard(for: episode)), choose: false, appState: appState, playback: playback)
             }
         } label: {
-            EpisodeCardView(guide: episode, playable: target.map { addons.menu(for: $0) != nil } ?? false, numbered: row)
+            EpisodeCardView(guide: episode, playable: target.map { addons.menu(for: $0) != nil } ?? false, numbered: row, marked: false)
                 .wayBusy(target.map { addons.isRunning(for: $0) } ?? false)
         }
         .buttonStyle(CardButtonStyle())

@@ -624,7 +624,8 @@ struct ChannelRow: View {
                         Text(verbatim: channel.name)
                             .font(Theme.Typography.rowTitle)
                             .foregroundStyle(primary)
-                            .lineLimit(1)
+                            // beside the still a name has little width, and the tall row has the room
+                            .lineLimit(showsStill ? 2 : 1)
                         if channel.favorite {
                             Image(systemName: "star.fill")
                                 .font(Theme.Typography.glyphSmall)

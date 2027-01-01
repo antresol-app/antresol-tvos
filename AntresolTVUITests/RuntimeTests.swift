@@ -956,7 +956,8 @@ final class RuntimeTests: XCTestCase {
         func element(_ predicate: String, _ value: String) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: predicate, value)).firstMatch
         }
-        XCTAssertTrue(element("label CONTAINS %@", "Watch here — Starts right away").waitForExistence(timeout: 10),
+        // the hint is the row's second line: how a system joins the two in the label is its own affair
+        XCTAssertTrue(element("label BEGINSWITH %@", "Watch here").waitForExistence(timeout: 10),
                       "the menu beside the pill did not open: \(focusedLabel)")
         XCTAssertTrue(element("label == %@", "Audio & quality…").exists, "no «Audio & quality…» in the menu")
         snapshot("rt-60b-way-menu")
